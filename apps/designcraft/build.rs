@@ -18,11 +18,6 @@ fn die(message: &str) -> ! {
 }
 
 fn main() {
-    let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
-    let ico_path = manifest_dir.join("../../assets/app-icon/designcraft.ico");
-    let ico_canonical = ico_path.canonicalize().unwrap_or(ico_path);
-    let ico_str = ico_canonical.display().to_string().replace('\\', "/");
-
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=Cargo.toml");
     println!("cargo:rerun-if-env-changed=DESIGNCRAFT_BUILD_CHANNEL");

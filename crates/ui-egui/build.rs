@@ -217,7 +217,6 @@ fn locales(dir: &std::path::Path) -> Result<Vec<LocaleEntry>, String> {
     }
     out.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(out)
->>>>>>> main
 }
 
 fn read<T>(path: &std::path::Path, fallback: &str, parse: impl Fn(&str) -> Result<T, String>) -> Option<T> {
