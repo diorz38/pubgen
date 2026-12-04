@@ -15,27 +15,35 @@
 /plan/pubgen/samples/*.csv
 /plan/pubgen/**/*.designcraft
 /plan/pubgen/*.designcraft
-*.key
-~$*
-/.kilo/
-.env
-# The Simentor project config ships beside the executable; the real one holds a
-# publishable key only, but it is per-deployment, not repository content.
+# Keep the generated-output check fixtures in plan/pubgen/outputs/ untracked.
+/plan/pubgen/outputs/
+# Keep appsettings.json / .env untracked so Supabase credentials are never committed.
 appsettings.json
-!packaging/windows/appsettings.example.json
-/ai_image_cover/
-/ai_cover_generation/old/
-/ai_cover_generation/test01/
-*.zip
-*.csv
-test.md
-# The Terminology pane's starter sheet is documentation, not generated output.
-!docs/pubgen-glossary.example.csv
-*.geojson
-/assets/pubgen/maps/
-/pubgen/
+.env
+# Python venvs created by local tooling or tests.
+.venv/
+/test_output/
+/temp_extract/
+/target_build/
+/target-check/
+/target-test/
+/target_test/
+/target-clippy/
+/target-clippy2/
+# Windows MSVC / link artifacts generated if build runs outside target/
+*.pdb
+*.lib
+*.exp
+# Scratch scripts or temp files at repo root
+*.py
+!crates/**/*.py
+!xtask/**/*.py
+!docs/**/*.py
 /standalone/
 /0.8.4/
 /.ui-shots/
 test.md
-/temp_extract/
+/.nightly-tools
+/.nightly-input
+/craft-i18n
+__pycache__/
