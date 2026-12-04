@@ -354,9 +354,6 @@ pub(crate) struct SimentorFields {
     pub slots: Option<(i64, i64)>,
     /// This Windows account's registered device id, when one is stored.
     pub device_id: Option<String>,
-    /// Services whose credential decrypted successfully in this dialog session
-    /// (handoff §8.4: `Copy` enabled only after a decrypt succeeded).
-    pub decrypted: Vec<String>,
 }
 
 impl SimentorFields {
@@ -369,7 +366,6 @@ impl SimentorFields {
             status: None,
             slots: None,
             device_id: simentor::enroll::device_id().ok().flatten(),
-            decrypted: Vec::new(),
         }
     }
 

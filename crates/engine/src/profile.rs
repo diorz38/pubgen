@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 /// A file with this name next to the executable makes the install portable: settings, logs and
 /// recovery data are kept in [`PORTABLE_DATA_DIR`] beside it. The Windows portable zip ships one.
-pub(crate) const PORTABLE_MARKER: &str = "portable.txt";
+pub const PORTABLE_MARKER: &str = "portable.txt";
 const PORTABLE_DATA_DIR: &str = "DesignCraftData";
 
 /// The settings folder. A nightly profile replaces every data root at once: settings, logs, GPU
