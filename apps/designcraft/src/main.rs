@@ -31,7 +31,7 @@ mod nightly_session;
 #[cfg(target_os = "macos")]
 mod pointer;
 mod process_identity;
-mod profile;
+use designcraft_engine::profile;
 mod window_frame;
 
 use designcraft_engine::Session;
