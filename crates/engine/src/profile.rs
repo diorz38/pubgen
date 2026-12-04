@@ -12,9 +12,6 @@ const PORTABLE_DATA_DIR: &str = "DesignCraftData";
 /// state and recovery all live under it, so the `craft-nightly` fence covers the whole of
 /// Nightly's user state (the engine's `Prefs`, `ui.json` and `recovery` included).
 pub fn config_dir() -> Option<PathBuf> {
-    if let Some(root) = craft_nightly::current_root() {
-        return Some(root.to_path_buf());
-    }
     config_dir_with(std::env::consts::OS, |key| std::env::var_os(key), executable_dir().as_deref())
 }
 

@@ -1,9 +1,7 @@
 use super::common::{bool_s, color_percent, p, pkg_root, tint_value, with_props};
 use super::item::text_frame_pref;
 use super::story::with_list_tab;
-use super::{
-    CHAR_BUILTINS, El, Ex, NO_PARA_ID, OBJECT_BUILTINS, PARA_BUILTINS, Rule, document, escape_id, names, num, st, toc_style_id, toc_style_name,
-};
+use super::{CHAR_BUILTINS, El, Ex, NO_PARA_ID, OBJECT_BUILTINS, PARA_BUILTINS, Rule, document, names, num, st, toc_style_id, toc_style_name};
 
 impl<'a> Ex<'a> {
     // ---------- Styles.xml ----------
