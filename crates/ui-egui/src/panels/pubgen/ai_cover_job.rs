@@ -126,6 +126,63 @@ impl ImageGenProvider for CloudflareProvider {
     }
 }
 
+/// Provider implementation using Simentor's `9router` OpenAI-compatible `/v1/images/generations`.
+pub struct OpenAiImageProvider {
+    client: imagegen::openai::OpenAiImageClient,
+    cred_id: String,
+}
+
+impl OpenAiImageProvider {
+    pub fn new(proxy_url: &str, api_key: &str, model: &str) -> Self {
+        Self {
+            client: imagegen::openai::OpenAiImageClient::with_model(proxy_url, api_key, model),
+            cred_id: format!("9router:{}", proxy_url.trim().trim_end_matches('/')),
+        }
+    }
+}
+
+impl ImageGenProvider for OpenAiImageProvider {
+    fn generate(&self, req: &imagegen::GenRequest, cancel: &AtomicBool) -> Result<Vec<u8>, imagegen::ImageGenError> {
+        self.client.generate(req, cancel)
+    }
+
+    fn cred_id(&self) -> String {
+        self.cred_id.clone()
+    }
+}
+
+/// Resolved cover generation credentials: either Direct Cloudflare or Simentor `9router`.
+#[derive(Clone, Debug)]
+pub enum CoverBackendCreds {
+    Cloudflare { account_id: String, api_token: String },
+    SimentorRouter { proxy_url: String, api_key: String, model: String },
+}
+
+impl CoverBackendCreds {
+    pub fn into_provider(self) -> Box<dyn ImageGenProvider> {
+        match self {
+            Self::Cloudflare { account_id, api_token } => Box::new(CloudflareProvider::new(&account_id, &api_token)),
+            Self::SimentorRouter { proxy_url, api_key, model } => Box::new(OpenAiImageProvider::new(&proxy_url, &api_key, &model)),
+        }
+    }
+
+    pub fn generate(&self, req: &imagegen::GenRequest, cancel: &AtomicBool) -> Result<Vec<u8>, imagegen::ImageGenError> {
+        match self {
+            Self::Cloudflare { account_id, api_token } => imagegen::cloudflare::CloudflareClient::new(account_id, api_token).generate(req, cancel),
+            Self::SimentorRouter { proxy_url, api_key, model } => {
+                imagegen::openai::OpenAiImageClient::with_model(proxy_url, api_key, model).generate(req, cancel)
+            }
+        }
+    }
+
+    pub fn cloudflare_account_id(&self) -> Option<String> {
+        match self {
+            Self::Cloudflare { account_id, .. } => Some(account_id.clone()),
+            Self::SimentorRouter { .. } => None,
+        }
+    }
+}
+
 /// Fake provider for tests.
 #[cfg(test)]
 pub struct FakeImageGenProvider<F>(pub F)
@@ -263,6 +320,28 @@ impl CoverJob {
             unapplied: Vec::new(),
             cover_remaining,
         }
+    }
+
+    /// Spawn a cover generation job with resolved backend credentials.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn spawn_creds(creds: CoverBackendCreds, req: imagegen::GenRequest, output_path: PathBuf, ctx: egui::Context) -> Self {
+        Self::spawn_with_provider(creds.into_provider(), req, output_path, ctx)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn spawn_creds(_creds: CoverBackendCreds, _req: imagegen::GenRequest, _output_path: PathBuf, _ctx: egui::Context) -> Self {
+        Self::spawn("", "", _req, _output_path, _ctx)
+    }
+
+    /// Spawn a batch cover generation job with resolved backend credentials.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn spawn_batch_creds(creds: CoverBackendCreds, items: Vec<CoverBatchItem>, ctx: egui::Context) -> Self {
+        Self::spawn_batch_with_provider(creds.into_provider(), items, ctx)
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn spawn_batch_creds(_creds: CoverBackendCreds, _items: Vec<CoverBatchItem>, _ctx: egui::Context) -> Self {
+        Self::spawn_batch("", "", _items, _ctx)
     }
 
     /// Spawn a batch cover generation job.

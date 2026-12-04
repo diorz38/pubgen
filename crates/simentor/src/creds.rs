@@ -1,10 +1,10 @@
-//! Service-credential fetch, local ciphertext cache and decrypt-at-use.
+//! `9router` shared configuration fetch, local encrypted cache, and read-at-use.
 //!
-//! Handoff §4.2 (`fetch_mine`) and §6: the cache holds ciphertext + metadata
-//! only, encrypted at rest with a key kept in the OS vault, and plaintext exists
-//! in caller memory just long enough to use it. Ciphertext survives sign-out,
-//! unregister and revocation, and works offline — that is the documented
-//! compromise model: only rotating the upstream key invalidates it.
+//! 9router handoff §2B & §3: `service-credentials` (`fetch_mine`) returns
+//! `{ success: true, config: { proxy_url, api_key, key_version, updated_at } }`.
+//! The config is stored encrypted at rest with a 32-byte key kept in the OS
+//! vault (Windows Credential Manager / DPAPI), and `api_key` exists in caller
+//! memory only at use time.
 
 use std::path::Path;
 
@@ -12,121 +12,86 @@ use chacha20poly1305::aead::{Aead, KeyInit};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use serde_json::Value;
 
-use crate::{Error, Result, auth, client, crypto, enroll, vault};
+use crate::{Error, Result, auth, client, enroll, vault};
 
-/// The service name of the managed Groq translation credential.
-pub const SERVICE_GROQ: &str = "groq";
-/// The service name of the managed Cloudflare cover credential.
-pub const SERVICE_CLOUDFLARE: &str = "cloudflare";
 /// The cache file name inside the app settings directory.
 pub const CACHE_FILE: &str = "simentor_credentials.json";
 /// The vault entry holding the cache's own encryption key (32 random bytes).
 pub const CACHE_KEY_ENTRY: &str = "cache_key";
+/// Current cache envelope version (version 3 = 9router config).
+const CACHE_VERSION: u64 = 3;
 
-/// One cached credential row: ciphertext plus the metadata the UI shows.
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+/// Shared `9router` configuration fetched for this enrolled device.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
-pub struct CachedCred {
-    pub service_name: String,
-    pub credential_name: String,
-    pub ciphertext: String,
-    pub cipher_alg: String,
+pub struct RouterConfig {
+    pub proxy_url: String,
+    pub api_key: String,
+    pub ai_translate_model: String,
+    pub ai_cover_image_model: String,
     pub key_version: i64,
+    pub updated_at: String,
     pub cached_at: i64,
 }
 
-/// Fetch the caller's credential ciphertext for this active device and replace
-/// the local cache. Returns how many credentials were stored.
-pub fn fetch_and_cache(settings_dir: &Path) -> Result<usize> {
+/// Fetch the shared `9router` configuration for this active device and cache it
+/// encrypted at rest.
+pub fn fetch_and_cache(settings_dir: &Path) -> Result<RouterConfig> {
     let token = auth::access_token()?;
     let device_id = enroll::device_id()?.ok_or_else(|| Error::NotFound("this device is not registered — sign in again".into()))?;
     let reply =
         client::post("/functions/v1/service-credentials", &serde_json::json!({ "action": "fetch_mine", "device_id": device_id }), Some(&token))?;
-    let list = reply.get("credentials").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let creds: Vec<CachedCred> = list
-        .into_iter()
-        .map(|row| {
-            let get_str = |k: &str| row.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
-            CachedCred {
-                service_name: get_str("service_name"),
-                credential_name: get_str("credential_name"),
-                ciphertext: get_str("ciphertext"),
-                cipher_alg: get_str("cipher_alg"),
-                key_version: row.get("key_version").and_then(|v| v.as_i64()).unwrap_or(1),
-                cached_at: now,
-            }
-        })
-        .filter(|c| !c.service_name.is_empty() && !c.ciphertext.is_empty() && c.cipher_alg.eq_ignore_ascii_case(crate::KEY_ALG))
-        .collect();
-    if creds.is_empty() {
-        // Handoff §4.1: enrolment grants nothing; a grant is a separate admin step.
-        return Err(Error::Cache("no credential is addressed to this device yet — ask the admin to issue one in Simentor".into()));
+    let cfg = parse_fetch_reply(&reply)?;
+    write_cache(settings_dir, &cfg)?;
+    Ok(cfg)
+}
+
+/// Parse and validate the `fetch_mine` reply (`config: { proxy_url, api_key, ... }`).
+pub fn parse_fetch_reply(reply: &Value) -> Result<RouterConfig> {
+    let cfg = reply.get("config").ok_or_else(|| Error::Cache("server reply carried no 9router config".into()))?;
+    let get_str = |k: &str| cfg.get(k).and_then(|v| v.as_str()).unwrap_or_default().trim().to_string();
+    let proxy_url = get_str("proxy_url").trim_end_matches('/').to_string();
+    let api_key = get_str("api_key");
+    if proxy_url.is_empty() || (!proxy_url.starts_with("https://") && !is_loopback_http(&proxy_url)) {
+        return Err(Error::Cache("9router config has an invalid or missing proxy_url".into()));
     }
-    write_cache(settings_dir, &creds)?;
-    Ok(creds.len())
-}
-
-/// The cached rows (cheap: no decrypt). Empty when no cache exists.
-pub fn cached(settings_dir: &Path) -> Vec<CachedCred> {
-    read_cache(settings_dir).unwrap_or_default()
-}
-
-/// Which services have a cached credential — the per-frame readiness check.
-pub fn cached_services(settings_dir: &Path) -> Vec<String> {
-    cached(settings_dir).into_iter().map(|c| c.service_name).collect()
-}
-
-/// The managed Groq key, decrypted in memory for immediate use only.
-pub fn groq_key(settings_dir: &Path) -> Result<String> {
-    let plain = decrypt_service(settings_dir, SERVICE_GROQ)?;
-    let key = String::from_utf8(plain).map_err(|_| Error::Crypto("credential is not valid UTF-8".into()))?;
-    let key = key.trim().to_string();
-    if key.is_empty() {
-        return Err(Error::Cache("the stored groq credential is empty".into()));
+    if api_key.is_empty() {
+        return Err(Error::Cache("9router config has an empty api_key".into()));
     }
-    Ok(key)
+    let ai_translate_model = get_str("ai_translate_model");
+    let ai_cover_image_model = get_str("ai_cover_image_model");
+    let key_version = cfg.get("key_version").and_then(|v| v.as_i64()).unwrap_or(1);
+    let updated_at = get_str("updated_at");
+    let cached_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    Ok(RouterConfig { proxy_url, api_key, ai_translate_model, ai_cover_image_model, key_version, updated_at, cached_at })
 }
 
-/// Any cached credential, decrypted for an explicit user action (handoff §8.4:
-/// `Copy` is enabled only after a successful decrypt). Callers must not persist
-/// the bytes.
-pub fn decrypt_any(settings_dir: &Path, service: &str) -> Result<Vec<u8>> {
-    decrypt_service(settings_dir, service)
+fn is_loopback_http(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else { return false };
+    let host = rest.split(['/', ':']).next().unwrap_or_default();
+    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
 }
 
-/// The managed Cloudflare credentials (account id, api token), decrypted in
-/// memory for immediate use only.
-pub fn cloudflare(settings_dir: &Path) -> Result<(String, String)> {
-    let plain = decrypt_service(settings_dir, SERVICE_CLOUDFLARE)?;
-    let text = String::from_utf8(plain).map_err(|_| Error::Crypto("credential is not valid UTF-8".into()))?;
-    parse_cloudflare_plaintext(&text)
+/// Cheap existence check for the UI (no decryption per frame).
+pub fn has_cached_config(settings_dir: &Path) -> bool {
+    settings_dir.join(CACHE_FILE).is_file()
 }
 
-/// The Cloudflare credential plaintext format: JSON `{"account_id", "api_token"}`
-/// (camelCase accepted). A bare token cannot identify the account, so it is an
-/// error that names the expected shape for the issuing admin.
-pub fn parse_cloudflare_plaintext(text: &str) -> Result<(String, String)> {
-    let v: Value =
-        serde_json::from_str(text.trim()).map_err(|_| Error::Crypto("expected {\"account_id\",\"api_token\"} JSON from the issuer".into()))?;
-    let field =
-        |names: &[&str]| names.iter().find_map(|n| v.get(n).and_then(|f| f.as_str()).map(str::trim)).filter(|s| !s.is_empty()).map(str::to_string);
-    let account = field(&["account_id", "accountId"]);
-    let token = field(&["api_token", "apiToken", "token"]);
-    match (account, token) {
-        (Some(a), Some(t)) => Ok((a, t)),
-        _ => Err(Error::Crypto("the cloudflare credential JSON needs non-empty account_id and api_token".into())),
+/// Read and decrypt the cached `9router` configuration in memory for immediate use.
+pub fn router_config(settings_dir: &Path) -> Result<RouterConfig> {
+    let cfg = read_cache(settings_dir)?;
+    if cfg.proxy_url.trim().is_empty() || cfg.api_key.trim().is_empty() {
+        return Err(Error::Cache("cached 9router config is incomplete — fetch again".into()));
     }
+    Ok(cfg)
 }
 
 // ---------------------------------------------------------------------------
-// Cache at rest: AEAD with a key held in the OS vault (handoff §6)
+// Cache at rest: AEAD with a key held in the OS vault (handoff §3)
 // ---------------------------------------------------------------------------
 
-/// Encrypt and store the rows. Legacy plaintext caches from an earlier build are
-/// overwritten in the same step, so the upgrade needs no user action.
-fn write_cache(settings_dir: &Path, creds: &[CachedCred]) -> Result<()> {
-    let doc = serde_json::json!({ "version": 2, "credentials": creds }).to_string();
+fn write_cache(settings_dir: &Path, cfg: &RouterConfig) -> Result<()> {
+    let doc = serde_json::to_string(cfg).map_err(|e| Error::Cache(e.to_string()))?;
     let sealed = seal_local(doc.as_bytes())?;
     let path = settings_dir.join(CACHE_FILE);
     if let Some(parent) = path.parent() {
@@ -136,31 +101,24 @@ fn write_cache(settings_dir: &Path, creds: &[CachedCred]) -> Result<()> {
     Ok(())
 }
 
-fn read_cache(settings_dir: &Path) -> Result<Vec<CachedCred>> {
+fn read_cache(settings_dir: &Path) -> Result<RouterConfig> {
     let text = std::fs::read_to_string(settings_dir.join(CACHE_FILE)).map_err(|e| Error::Cache(e.to_string()))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| Error::Cache(e.to_string()))?;
-    let doc = if v.get("version").and_then(|n| n.as_u64()) == Some(2) {
-        let plain = open_local(&v)?;
-        serde_json::from_slice::<Value>(&plain).map_err(|e| Error::Cache(e.to_string()))?
-    } else {
-        v // a pre-encryption cache: ciphertext only, re-encrypted on the next fetch
-    };
-    let list = doc.get("credentials").and_then(|c| c.as_array()).cloned().unwrap_or_default();
-    Ok(list
-        .into_iter()
-        .filter_map(|row| serde_json::from_value::<CachedCred>(row).ok())
-        .filter(|c| !c.service_name.is_empty() && !c.ciphertext.is_empty())
-        .collect())
+    if v.get("version").and_then(|n| n.as_u64()) != Some(CACHE_VERSION) {
+        return Err(Error::Cache("legacy or incompatible Simentor cache — fetch 9router config again".into()));
+    }
+    let plain = open_local(&v)?;
+    serde_json::from_slice::<RouterConfig>(&plain).map_err(|e| Error::Cache(e.to_string()))
 }
 
-/// AEAD envelope: `{"version":2,"nonce":b64,"data":b64}`, key in the vault.
+/// AEAD envelope: `{"version":3,"nonce":b64,"data":b64}`, key in the vault.
 fn seal_local(plain: &[u8]) -> Result<Value> {
     let key = cache_key()?;
     let cipher = ChaCha20Poly1305::new(Key::from_slice(&key));
     let mut nonce_bytes = [0u8; 12];
     getrandom::fill(&mut nonce_bytes).map_err(|e| Error::Vault(format!("no random source: {e}")))?;
     let data = cipher.encrypt(Nonce::from_slice(&nonce_bytes), plain).map_err(|_| Error::Cache("cannot encrypt the cache".into()))?;
-    Ok(serde_json::json!({ "version": 2, "nonce": crate::crypto_b64(&nonce_bytes), "data": crate::crypto_b64(&data) }))
+    Ok(serde_json::json!({ "version": CACHE_VERSION, "nonce": crate::crypto_b64(&nonce_bytes), "data": crate::crypto_b64(&data) }))
 }
 
 fn open_local(v: &Value) -> Result<Vec<u8>> {
@@ -187,17 +145,6 @@ fn cache_key() -> Result<[u8; 32]> {
     Ok(key)
 }
 
-fn decrypt_service(settings_dir: &Path, service: &str) -> Result<Vec<u8>> {
-    let rows = read_cache(settings_dir)?;
-    let row = rows
-        .iter()
-        .find(|c| c.service_name.eq_ignore_ascii_case(service))
-        .ok_or_else(|| Error::Cache(format!("no cached '{service}' credential — sign in and fetch first")))?;
-    let kp = enroll::keypair()?;
-    let sealed = decode(row.ciphertext.trim())?;
-    crypto::open(&kp, &sealed)
-}
-
 fn decode(text: &str) -> Result<Vec<u8>> {
     use base64::Engine as _;
     base64::engine::general_purpose::STANDARD.decode(text).map_err(|e| Error::Crypto(format!("not valid base64: {e}")))
@@ -207,8 +154,6 @@ fn decode(text: &str) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// A folder of this test's own: two tests run in parallel and each removes
-    /// what it made, so the pid alone would let them delete each other's files.
     fn dir(name: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("simentor-creds-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -216,67 +161,63 @@ mod tests {
         d
     }
 
-    fn row(service: &str) -> CachedCred {
-        CachedCred {
-            service_name: service.into(),
-            credential_name: "shared".into(),
-            ciphertext: "AA".into(),
-            cipher_alg: crate::KEY_ALG.into(),
-            key_version: 1,
-            cached_at: 7,
-        }
+    #[test]
+    fn parse_fetch_reply_validates_9router_config() {
+        let ok = serde_json::json!({
+            "success": true,
+            "config": {
+                "proxy_url": "https://ai.simentor.id/",
+                "api_key": "sk-test-123",
+                "ai_translate_model": "gemini-2.5-flash",
+                "ai_cover_image_model": "gemini-2.5-flash-image",
+                "key_version": 2,
+                "updated_at": "2026-12-04T00:00:00.000Z"
+            }
+        });
+        let cfg = parse_fetch_reply(&ok).unwrap();
+        assert_eq!(cfg.proxy_url, "https://ai.simentor.id");
+        assert_eq!(cfg.api_key, "sk-test-123");
+        assert_eq!(cfg.ai_translate_model, "gemini-2.5-flash");
+        assert_eq!(cfg.ai_cover_image_model, "gemini-2.5-flash-image");
+        assert_eq!(cfg.key_version, 2);
+
+        let missing_key = serde_json::json!({"success": true, "config": {"proxy_url": "https://ai.simentor.id", "api_key": ""}});
+        assert!(parse_fetch_reply(&missing_key).is_err());
+
+        let plain_http = serde_json::json!({"success": true, "config": {"proxy_url": "http://ai.simentor.id", "api_key": "sk-test"}});
+        assert!(parse_fetch_reply(&plain_http).is_err());
     }
 
-    /// The cache on disk must not contain the ciphertext or the metadata in
-    /// clear text (handoff §6), and must round-trip through the vault key.
     #[cfg(windows)]
     #[test]
     fn cache_is_encrypted_at_rest_and_round_trips() {
-        let d = dir("encrypted");
-        write_cache(&d, &[row("groq"), row("cloudflare")]).unwrap();
+        let d = dir("encrypted-9router");
+        let cfg = RouterConfig {
+            proxy_url: "https://ai.simentor.id".into(),
+            api_key: "sk-secret-key".into(),
+            key_version: 3,
+            updated_at: "2026-12-04T00:00:00.000Z".into(),
+            cached_at: 42,
+        };
+        write_cache(&d, &cfg).unwrap();
         let raw = std::fs::read_to_string(d.join(CACHE_FILE)).unwrap();
-        assert!(!raw.contains("groq"), "service name must not be plaintext: {raw}");
-        assert!(!raw.contains("AA"), "ciphertext must not be plaintext: {raw}");
-        assert_eq!(cached_services(&d), vec!["groq".to_string(), "cloudflare".to_string()]);
+        assert!(!raw.contains("sk-secret-key"), "api_key must not be plaintext: {raw}");
+        assert!(!raw.contains("ai.simentor.id"), "proxy_url must not be plaintext: {raw}");
+        assert!(has_cached_config(&d));
+        assert_eq!(router_config(&d).unwrap(), cfg);
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// A cache file copied from another Windows account cannot be opened.
     #[cfg(windows)]
     #[test]
     fn a_cache_written_with_another_key_does_not_open() {
-        let d = dir("other-key");
-        write_cache(&d, &[row("groq")]).unwrap();
+        let d = dir("other-key-9router");
+        let cfg = RouterConfig { proxy_url: "https://ai.simentor.id".into(), api_key: "sk-1".into(), ..Default::default() };
+        write_cache(&d, &cfg).unwrap();
         let mut text: Value = serde_json::from_str(&std::fs::read_to_string(d.join(CACHE_FILE)).unwrap()).unwrap();
         text["data"] = serde_json::json!(crate::crypto_b64(&[0u8; 32]));
         std::fs::write(d.join(CACHE_FILE), text.to_string()).unwrap();
         assert!(read_cache(&d).is_err());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn cloudflare_plaintext_accepts_snake_and_camel_and_rejects_wrong_shapes() {
-        assert_eq!(parse_cloudflare_plaintext(r#"{"account_id":"acct","api_token":"tok"}"#).unwrap(), ("acct".into(), "tok".into()));
-        assert_eq!(parse_cloudflare_plaintext(r#"{"accountId":"a","apiToken":"t"}"#).unwrap(), ("a".into(), "t".into()));
-        assert!(parse_cloudflare_plaintext("bare-token").is_err());
-        assert!(parse_cloudflare_plaintext(r#"{"account_id":"","api_token":"t"}"#).is_err());
-    }
-
-    #[test]
-    fn a_legacy_plaintext_cache_still_lists_its_services() {
-        let d = dir("legacy");
-        let doc = serde_json::json!({
-            "version": 1,
-            "credentials": [
-                {"serviceName": "groq", "credentialName": "shared", "ciphertext": "AA", "cipherAlg": "libsodium-sealed-box", "keyVersion": 1, "cachedAt": 7},
-                {"serviceName": "", "ciphertext": "BB"},
-                {"serviceName": "cloudflare"}
-            ]
-        });
-        std::fs::write(d.join(CACHE_FILE), doc.to_string()).unwrap();
-        assert_eq!(cached_services(&d), vec!["groq".to_string()]);
-        // Missing cache behaves like an empty one, never as an error to the UI.
-        assert!(cached_services(&d.join("nope")).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 }

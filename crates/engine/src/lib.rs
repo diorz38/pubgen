@@ -321,7 +321,7 @@ fn default_local_base_url() -> String {
 
 /// The AI Base cover credential source before anyone picks one.
 fn default_cover_ai_provider() -> String {
-    "user".to_string()
+    "simentor".to_string()
 }
 
 impl Prefs {

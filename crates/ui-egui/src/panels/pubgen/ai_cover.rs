@@ -241,64 +241,71 @@ pub fn get_credentials(prefs: &designcraft_engine::Prefs) -> (String, String) {
 
 impl AiCoverSetupDialog {
     pub fn open(app: &DesignApp) -> Self {
-        let provider = if app.session.prefs.cover_ai_provider.eq_ignore_ascii_case("simentor") { "simentor" } else { "user" }.to_string();
-        let (account_id, token) = if provider == "simentor" { (String::new(), String::new()) } else { get_credentials(&app.session.prefs) };
+        let provider = if app.session.prefs.cover_ai_provider.eq_ignore_ascii_case("user") { "user" } else { "simentor" }.to_string();
+        let (account_id, token) = get_credentials(&app.session.prefs);
         Self { account_id, token, error: None, close_requested: false, simentor: super::ai::SimentorFields::open(&app.session.prefs), provider }
     }
 
     /// Is a usable-looking credential configured? (Checked without the network and,
-    /// for Simentor, without decrypting — the ciphertext cache merely has to hold a
-    /// cloudflare row; a wrong-device cache surfaces its error at use time.)
+    /// for Simentor, without decrypting — the encrypted cache merely has to exist;
+    /// a wrong-device cache surfaces its error at use time.)
     pub fn key_configured(app: &DesignApp) -> bool {
-        if app.session.prefs.cover_ai_provider.eq_ignore_ascii_case("simentor") {
-            return super::ai::simentor_cache_dir().is_some_and(|dir| {
-                simentor::creds::cached_services(&dir).iter().any(|s| s.eq_ignore_ascii_case(simentor::creds::SERVICE_CLOUDFLARE))
-            });
+        if !app.session.prefs.cover_ai_provider.eq_ignore_ascii_case("user") {
+            return super::ai::simentor_cache_dir().is_some_and(|dir| simentor::creds::has_cached_config(&dir));
         }
         let (acct, tok) = get_credentials(&app.session.prefs);
         !acct.is_empty() && !tok.is_empty()
     }
 
     /// The credentials covers should generate with right now, decrypting the
-    /// managed ciphertext at call time when `coverAiProvider` is "simentor".
+    /// managed `9router` config at call time when `coverAiProvider` is "simentor".
     /// `None` when the selected source is not configured; callers must not
     /// fall back to the other source.
-    pub fn cover_credentials(prefs: &designcraft_engine::Prefs) -> Option<(String, String)> {
-        if prefs.cover_ai_provider.eq_ignore_ascii_case("simentor") {
-            return super::ai::simentor_cache_dir().and_then(|dir| simentor::creds::cloudflare(&dir).ok());
+    pub fn cover_credentials(prefs: &designcraft_engine::Prefs) -> Option<super::ai_cover_job::CoverBackendCreds> {
+        if !prefs.cover_ai_provider.eq_ignore_ascii_case("user") {
+            return super::ai::simentor_cache_dir().and_then(|dir| simentor::creds::router_config(&dir).ok()).map(|cfg| {
+                super::ai_cover_job::CoverBackendCreds::SimentorRouter {
+                    proxy_url: cfg.proxy_url,
+                    api_key: cfg.api_key,
+                    model: cfg.ai_cover_image_model,
+                }
+            });
         }
         let (acct, tok) = get_credentials(prefs);
-        (!acct.is_empty() && !tok.is_empty()).then_some((acct, tok))
+        (!acct.is_empty() && !tok.is_empty()).then_some(super::ai_cover_job::CoverBackendCreds::Cloudflare { account_id: acct, api_token: tok })
     }
 
-    /// Prove the credentials with one tiny real generation (256 px, one step: a few
-    /// Neurons), then persist through prefs.set. Returns false (with self.error set)
-    /// when the check fails — the dialog stays open so the user can fix the setup.
+    /// Prove the credentials with one tiny real generation, then persist through
+    /// prefs.set. Returns false (with self.error set) when the check fails — the
+    /// dialog stays open so the user can fix the setup.
     pub fn verify_and_accept(&mut self, app: &mut DesignApp) -> bool {
         self.error = None;
         if !imagegen::compiled_in() {
             self.error = Some("This build has no online image generation (compile with --features ai-cover-online).".into());
             return false;
         }
-        let managed = self.provider.eq_ignore_ascii_case("simentor");
-        let (account_id, token) = if managed {
-            match Self::cover_credentials(&app.session.prefs) {
-                Some(pair) => pair,
-                None => {
-                    self.error = Some("No usable Simentor cloudflare credential — sign in, register this device and fetch credentials first.".into());
-                    return false;
-                }
-            }
+        let managed = !self.provider.eq_ignore_ascii_case("user");
+        let creds = if managed {
+            let Some(cfg) = super::ai::simentor_cache_dir().and_then(|dir| simentor::creds::router_config(&dir).ok()) else {
+                self.error = Some("No usable Simentor 9router config — sign in, enroll this device, and fetch 9router config first.".into());
+                return false;
+            };
+            super::ai_cover_job::CoverBackendCreds::SimentorRouter { proxy_url: cfg.proxy_url, api_key: cfg.api_key, model: cfg.ai_cover_image_model }
         } else {
-            (self.account_id.clone(), self.token.clone())
+            let acct = self.account_id.trim().to_string();
+            let tok = self.token.trim().to_string();
+            if acct.is_empty() || tok.is_empty() {
+                self.error = Some("Enter both Cloudflare Account ID and API Key / Token.".into());
+                return false;
+            }
+            super::ai_cover_job::CoverBackendCreds::Cloudflare { account_id: acct, api_token: tok }
         };
-        let client = imagegen::cloudflare::CloudflareClient::new(&account_id, &token);
         let req = imagegen::GenRequest::new("flat grey rectangle", "", imagegen::Aspect::Iso, 1);
         let cancel = std::sync::atomic::AtomicBool::new(false);
-        match client.generate(&req, &cancel) {
+        match creds.generate(&req, &cancel) {
             Ok(_) => {
                 // The managed mode persists only the provider choice — the
-                // credential stays in the OS vault / ciphertext cache, never Prefs.
+                // 9router config stays encrypted at rest, never in Prefs.
                 let prefs = if managed {
                     json!({ "coverAiProvider": "simentor" })
                 } else {
@@ -315,9 +322,13 @@ impl AiCoverSetupDialog {
             Err(e) => {
                 self.error = Some(match e {
                     imagegen::ImageGenError::Auth => {
-                        "Cloudflare rejected the credentials — check the account id and the token's Workers AI Edit permission.".into()
+                        if managed {
+                            "Simentor 9router rejected the API key — fetch 9router config again or check your @bps.go.id account.".into()
+                        } else {
+                            "Cloudflare rejected the credentials — check the account id and the token's Workers AI Edit permission.".into()
+                        }
                     }
-                    other => format!("Setup check failed: {other} — fix the account id or token and try again."),
+                    other => format!("Setup check failed: {other} — fix the configuration and try again."),
                 });
                 false
             }
@@ -384,22 +395,22 @@ pub(crate) fn ai_cover_options_pane(app: &mut DesignApp, ui: &mut egui::Ui, st: 
         let mut close = false;
         egui::Window::new("AI Base Cover Setup").collapsible(false).resizable(false).show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
-                ui.radio_value(&mut dialog.provider, "user".to_string(), "Cloudflare account (own key)");
-                ui.radio_value(&mut dialog.provider, "simentor".to_string(), "Simentor Managed (@bps.go.id)");
+                ui.radio_value(&mut dialog.provider, "simentor".to_string(), "Simentor Account (@bps.go.id) — Default");
+                ui.radio_value(&mut dialog.provider, "user".to_string(), "Direct Cloudflare (Account ID & API Key)");
             });
             ui.separator();
-            if dialog.provider == "simentor" {
-                dialog.simentor.section(app, simentor::creds::SERVICE_CLOUDFLARE, ui);
-                ui.label(RichText::new("The managed credential is encrypted for this device and never written to settings.").size(10.0));
+            if dialog.provider != "user" {
+                dialog.simentor.section(app, "9router Cover Image", ui);
+                ui.label(RichText::new("The 9router config is encrypted for this device and never written to settings.").size(10.0));
             } else {
-                ui.label("Cloudflare Workers AI (free tier: ~45 images/day).");
+                ui.label("Direct Cloudflare Workers AI (free tier: ~45 images/day).");
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.label("Account ID:");
                     ui.add(egui::TextEdit::singleline(&mut dialog.account_id).desired_width(220.0));
                 });
                 ui.horizontal(|ui| {
-                    ui.label("API Token:");
+                    ui.label("API Key / Token:");
                     ui.add(egui::TextEdit::singleline(&mut dialog.token).password(true).hint_text("Workers AI · Edit").desired_width(220.0));
                 });
                 ui.hyperlink_to("Create a token", "https://dash.cloudflare.com/profile/api-tokens");
@@ -486,19 +497,18 @@ pub(crate) fn execute_generate_ai_cover(app: &mut DesignApp, st: &PubgenState) -
     let bg_path = match cached {
         Some(path) => path,
         None => {
-            let Some((account_id, token)) = AiCoverSetupDialog::cover_credentials(&app.session.prefs) else {
-                return Err("The selected cover credential source is not usable — sign in and fetch the Simentor credential, or verify your own Cloudflare key.".into());
+            let Some(creds) = AiCoverSetupDialog::cover_credentials(&app.session.prefs) else {
+                return Err("The selected cover credential source is not usable — sign in and fetch the Simentor 9router config, or verify your own Cloudflare key.".into());
             };
             let palette = p.palettes.get(st.cover_ai_palette).unwrap_or(&p.palettes[0]);
             let prompt = build_prompt(p, palette);
             let neg = imagegen::GenRequest::clean_cover_negative_prompt();
             let seed = super::ai_cover_job::seed_from_title(st.cover_title.trim());
             let req = imagegen::GenRequest::new(prompt, neg, super::covers::ai_cover_aspect(), 18).with_seed(seed);
-            let client = imagegen::cloudflare::CloudflareClient::new(&account_id, &token);
             let cancel = std::sync::atomic::AtomicBool::new(false);
             // ponytail: generation runs on the UI thread (up to 120 s). Move to a
             // background job when the compile flow can await completion.
-            let bytes = client.generate(&req, &cancel).map_err(|e| format!("AI cover generation failed: {e}"))?;
+            let bytes = creds.generate(&req, &cancel).map_err(|e| format!("AI cover generation failed: {e}"))?;
             let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             let path = super::covers::ai_cover_output_path(&format!("ai_cover_{}_{}_{}.png", st.cover_style, st.cover_ai_palette, stamp));
             if let Some(parent) = path.parent() {

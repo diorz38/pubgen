@@ -1,15 +1,15 @@
-//! Device enrollment against the `device-enroll` Edge Function (handoff §4.1):
+//! Device enrollment against the `device-enroll` Edge Function (9router handoff §2A):
 //! `register`, `list_mine`, `unregister`. The server enforces the 2-active-device
-//! cap and answers `409`; `active_device_count` is informational because it is
-//! computed before the insert.
+//! cap and answers `409`; `device_fingerprint` is persisted locally in the OS
+//! vault so re-login on the same installation reuses its active slot.
 //!
-//! Id-shape gotcha (handoff §4.1): `register` returns `device_id`, `list_mine`
-//! returns `id`. [`list_mine`] normalizes both.
+//! Id-shape gotcha: `register` returns `device_id`, `list_mine` returns `id`.
+//! [`list_mine`] normalizes both.
 
-use crate::{KEY_ALG, Result, auth, client, crypto, vault};
+use crate::{Result, auth, client, vault};
 
-/// The vault entry holding the device keypair (base64 public ‖ secret).
-pub const KEYPAIR_ENTRY: &str = "device_keypair";
+/// The vault entry holding this installation's persistent device fingerprint.
+pub const FINGERPRINT_ENTRY: &str = "device_fingerprint";
 /// The vault entry holding this device's registered id (from the register reply).
 pub const DEVICE_ID_ENTRY: &str = "device_id";
 
@@ -22,6 +22,8 @@ pub struct Registration {
     pub status: String,
     #[serde(default)]
     pub approval_mode: String,
+    #[serde(default)]
+    pub reused: bool,
     pub active_device_count: Option<i64>,
     pub max_active_devices: Option<i64>,
 }
@@ -59,34 +61,36 @@ pub struct DeviceList {
     pub max_active_devices: Option<i64>,
 }
 
-/// This device's keypair, generated and stored on first use. Immutable for the
-/// device lifetime: a new keypair means the old ciphertext can never be opened.
-pub fn keypair() -> Result<crypto::DeviceKeypair> {
-    if let Some(stored) = vault::get(KEYPAIR_ENTRY)? {
-        return crypto::DeviceKeypair::from_stored(&stored);
+/// Persistent per-installation device fingerprint (64 hex chars), generated once
+/// and stored in the OS vault so re-login on the same PC reuses the active slot.
+pub fn device_fingerprint() -> Result<String> {
+    if let Some(stored) = vault::get(FINGERPRINT_ENTRY)?
+        && !stored.trim().is_empty()
+    {
+        return Ok(stored);
     }
-    let kp = crypto::DeviceKeypair::generate()?;
-    vault::set(KEYPAIR_ENTRY, &kp.to_stored())?;
-    Ok(kp)
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| crate::Error::Vault(format!("no random source: {e}")))?;
+    let fp: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    vault::set(FINGERPRINT_ENTRY, &fp)?;
+    Ok(fp)
 }
 
-/// `register` — enrol this device. Auto-approved for a verified `@bps.go.id`
-/// login. The public key is uploaded; the secret never leaves the vault.
+/// `register` — enrol this device with its persistent `device_fingerprint`
+/// (no `public_key` or `libsodium`, per 9router handoff §2A).
 pub fn register(device_label: &str, app_version: &str) -> Result<Registration> {
     let label = device_label.trim();
     if label.is_empty() || label.chars().count() > 120 {
         return Err(crate::Error::BadRequest("device label must be 1–120 characters".into()));
     }
-    let kp = keypair()?;
-    let public = crate::crypto_b64(&kp.public);
+    let fp = device_fingerprint()?;
     let token = auth::access_token()?;
     let reply = client::post(
         "/functions/v1/device-enroll",
         &serde_json::json!({
             "action": "register",
             "device_label": label,
-            "public_key": public,
-            "key_alg": KEY_ALG,
+            "device_fingerprint": fp,
             "app_version": app_version,
         }),
         Some(&token),

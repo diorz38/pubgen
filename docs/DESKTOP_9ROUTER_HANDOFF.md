@@ -72,6 +72,8 @@ Syarat akun pengguna:
     "config": {
       "proxy_url": "https://...",
       "api_key": "...",
+      "ai_translate_model": "gemini-2.5-flash",
+      "ai_cover_image_model": "gemini-2.5-flash-image",
       "key_version": 1,
       "updated_at": "2026-12-04T00:00:00.000Z"
     }
@@ -93,13 +95,3 @@ Syarat akun pengguna:
   - [ProtectedSessionStore.cs](../desktop/Simentor.Desktop/ProtectedSessionStore.cs)
   - [RouterConfigCache.cs](../desktop/Simentor.Desktop/RouterConfigCache.cs)
   - [ServiceCredentialClient.cs](../desktop/Simentor.Desktop/ServiceCredentialClient.cs)
-
-
-  ### Generate Cover Image
-  
-  ```
-  curl -X POST https://ai.simentor.id/v1/images/generations \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer sk-c61e69f1e519b2bc-ioi2ds-1e203b5c" \
-  -d '{"model":"cf/@cf/black-forest-labs/flux-1-schnell","prompt":"A cute cat wearing a hat","n":1,"size":"auto","quality":"auto","background":"auto","image_detail":"high","output_format":"png","watermark":true,"prompt_extend":true}'
-  ```

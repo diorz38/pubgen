@@ -26,6 +26,22 @@ pub const PROVIDER_CUSTOM: usize = 2;
 pub const PROVIDER_LOCAL: usize = 3;
 pub const PROVIDER_SIMENTOR: usize = 4;
 
+/// Default fallback model routed through Simentor's `9router` proxy when the
+/// server reply does not specify `ai_translate_model`.
+pub const SIMENTOR_TRANSLATE_MODEL: &str = "groq/qwen/qwen3.8-27b";
+
+/// Resolve the AI translate model from `9router` config (falling back to [`SIMENTOR_TRANSLATE_MODEL`]).
+fn simentor_translate_model(cfg: &simentor::creds::RouterConfig) -> String {
+    let m = cfg.ai_translate_model.trim();
+    if m.is_empty() { SIMENTOR_TRANSLATE_MODEL.to_string() } else { m.to_string() }
+}
+
+/// Normalize a `9router` `proxy_url` into an OpenAI-compatible `/v1` base URL.
+fn router_v1_url(proxy_url: &str) -> String {
+    let trimmed = proxy_url.trim().trim_end_matches('/');
+    if trimmed.ends_with("/v1") { trimmed.to_string() } else { format!("{trimmed}/v1") }
+}
+
 /// The user-facing name of a provider id ("groq"/"custom"/"local"/"simentor"): status lines and
 /// the quota popup say which backend actually ran.
 pub(crate) fn provider_label(provider: &str) -> &'static str {
@@ -103,8 +119,7 @@ impl AiSetupDialog {
                 }
             }
         };
-        let simentor_ready = simentor_cache_dir()
-            .is_some_and(|d| simentor::creds::cached_services(&d).iter().any(|s| s.eq_ignore_ascii_case(simentor::creds::SERVICE_GROQ)));
+        let simentor_ready = simentor_cache_dir().is_some_and(|d| simentor::creds::has_cached_config(&d));
         Self {
             provider,
             groq_key,
@@ -250,24 +265,25 @@ impl AiSetupDialog {
         )
     }
 
-    /// Simentor Managed: decrypt the cached managed Groq credential, prove it with
+    /// Simentor Managed: decrypt the cached `9router` config, prove it with
     /// the same tiny live request, then persist the provider choice — the key
-    /// itself stays in the OS vault and the ciphertext cache, never in Prefs.
+    /// itself stays encrypted at rest, never in Prefs.
     pub fn verify_and_accept_simentor(&mut self, app: &mut DesignApp, st: &mut PubgenState) -> bool {
         self.error = None;
         let Some(dir) = simentor_cache_dir() else {
             self.error = Some("The app settings folder is unavailable.".into());
             return false;
         };
-        let key = match simentor::creds::groq_key(&dir) {
-            Ok(k) => k,
+        let cfg = match simentor::creds::router_config(&dir) {
+            Ok(c) => c,
             Err(e) => {
                 self.error = Some(format!("Simentor: {e}"));
                 return false;
             }
         };
-        let model = if self.groq_model.trim().is_empty() { "llama-3.3-70b-versatile".to_string() } else { self.groq_model.trim().to_string() };
-        let mut t = translate::OnlineTranslator::with_endpoint(&key, &model, "https://api.groq.com/openai/v1");
+        let model = simentor_translate_model(&cfg);
+        let base_url = router_v1_url(&cfg.proxy_url);
+        let mut t = translate::OnlineTranslator::with_endpoint(&cfg.api_key, &model, &base_url);
         let email = app.session.prefs.simentor_email.trim().to_string();
         self.verify_and_accept_with(
             app,
@@ -278,7 +294,7 @@ impl AiSetupDialog {
                 "translationGroqModel": model,
                 "simentorEmail": email,
             }),
-            "sign in, register this device and fetch the Simentor credential first",
+            "sign in, enroll this device, and fetch 9router config first",
         )
     }
 
@@ -386,11 +402,8 @@ impl SimentorFields {
             if ui.add_enabled(can_login, egui::Button::new("Sign in & enroll device")).clicked() {
                 self.run_login(app);
             }
-            if ui.add_enabled(signed_in, egui::Button::new("Fetch credentials")).clicked() {
+            if ui.add_enabled(signed_in, egui::Button::new("Fetch 9router config")).clicked() {
                 self.status = Some(simentor_fetch());
-                if self.status.as_ref().is_some_and(|(_, ok)| *ok) {
-                    self.decrypted.clear();
-                }
             }
             if ui.add_enabled(signed_in, egui::Button::new("Sign out")).clicked() {
                 // Handoff §7: the session goes; the device key and cache stay so
@@ -452,7 +465,7 @@ impl SimentorFields {
                 match simentor::enroll::list_mine() {
                     Ok(list) => {
                         self.slots = Some((list.active_device_count.unwrap_or(0), list.max_active_devices.unwrap_or(2)));
-                        ("Signed in. Ask the admin to issue the credential, then Fetch credentials.".into(), true)
+                        ("Signed in. Click Fetch 9router config.".into(), true)
                     }
                     Err(e) => (format!("Signed in, but the device list failed: {e}"), false),
                 }
@@ -461,50 +474,25 @@ impl SimentorFields {
                 Ok(reg) => {
                     self.device_id = Some(reg.device_id);
                     self.slots = Some((reg.active_device_count.unwrap_or(1), reg.max_active_devices.unwrap_or(2)));
-                    ("Signed in and device enrolled. Ask the admin to issue the credential, then Fetch credentials.".into(), true)
+                    ("Signed in and device enrolled. Click Fetch 9router config.".into(), true)
                 }
                 Err(e) => (login_error_text(&e), false),
             },
         }
     }
 
-    /// The cached credential rows: ciphertext-only until an explicit decrypt.
+    /// Cached `9router` config status (no decryption per frame).
     fn credential_list(&mut self, wants: &str, ui: &mut egui::Ui) {
         let Some(dir) = simentor_cache_dir() else { return };
-        let rows = simentor::creds::cached(&dir);
-        if rows.is_empty() {
+        if !simentor::creds::has_cached_config(&dir) {
             ui.label(
-                RichText::new(format!(
-                    "No cached credential yet — the admin issues the {wants} credential in Simentor (enrolment alone grants nothing)."
-                ))
-                .size(9.5),
+                RichText::new(format!("No 9router config cached yet for {wants} — sign in, enroll this device, then click Fetch 9router config."))
+                    .size(9.5),
             );
             return;
         }
         ui.add_space(4.0);
-        ui.label(RichText::new("Cached credentials (ciphertext only):").size(10.0));
-        for row in rows {
-            ui.horizontal(|ui| {
-                let name = if row.credential_name.trim().is_empty() {
-                    row.service_name.clone()
-                } else {
-                    format!("{} · {}", row.service_name, row.credential_name)
-                };
-                let unlocked = self.decrypted.iter().any(|s| s == &row.service_name);
-                ui.label(RichText::new(format!("{name}  {}", if unlocked { "· decrypted" } else { "· Offline · locked" })).size(9.5));
-                if ui.add_enabled(unlocked, egui::Button::new("Copy")).clicked()
-                    && let Ok(bytes) = simentor::creds::decrypt_any(&dir, &row.service_name)
-                {
-                    ui.ctx().copy_text(String::from_utf8_lossy(&bytes).to_string());
-                }
-                if ui.button("Decrypt").clicked() {
-                    match simentor::creds::decrypt_any(&dir, &row.service_name) {
-                        Ok(_) => self.decrypted.push(row.service_name.clone()),
-                        Err(e) => self.status = Some((format!("Decrypt failed: {e}"), false)),
-                    }
-                }
-            });
-        }
+        ui.label(RichText::new(format!("9router config cached locally (encrypted) for {wants}.")).size(9.5));
     }
 }
 
@@ -524,11 +512,11 @@ fn short_id(id: &str) -> String {
     id.chars().take(8).collect()
 }
 
-/// Fetch and cache the credential ciphertext for this device.
+/// Fetch and cache the shared `9router` config for this device.
 fn simentor_fetch() -> (String, bool) {
     let Some(dir) = simentor_cache_dir() else { return ("Simentor is unavailable in this build.".into(), false) };
     match simentor::creds::fetch_and_cache(&dir) {
-        Ok(n) => (format!("{n} credential(s) cached on this device."), true),
+        Ok(cfg) => (format!("9router config cached (v{}, {}).", cfg.key_version, cfg.proxy_url), true),
         Err(e) => (format!("Fetch failed: {e}"), false),
     }
 }
@@ -583,26 +571,26 @@ fn groq_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDial
 }
 
 /// Simentor Managed pane: the shared sign-in/enroll/fetch rows, then the same
-/// live "Use AI" proof with the managed Groq credential.
+/// live "Use AI" proof with the `9router` config (`groq/qwen/qwen3.8-27b`).
 fn simentor_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDialog, ui: &mut egui::Ui) {
     if !simentor::online_available() {
         ui.label(RichText::new("This build has no Simentor support (compile with --features ai-translate-online).").size(10.0));
         return;
     }
-    dialog.simentor.section(app, simentor::creds::SERVICE_GROQ, ui);
-    // A successful fetch may have just cached the credential: re-check cheaply.
+    dialog.simentor.section(app, "9router AI Translate", ui);
+    // A successful fetch may have just cached the config: re-check cheaply.
     if dialog.simentor.status.as_ref().is_some_and(|(_, ok)| *ok)
         && let Some(dir) = simentor_cache_dir()
     {
-        dialog.simentor_ready = simentor::creds::cached_services(&dir).iter().any(|s| s.eq_ignore_ascii_case(simentor::creds::SERVICE_GROQ));
+        dialog.simentor_ready = simentor::creds::has_cached_config(&dir);
     }
     ui.add_space(6.0);
-    ui.label(RichText::new("Managed credentials are encrypted per device; catalog text still goes to Groq's cloud.").size(10.0));
+    ui.label(RichText::new("Model AI Translate & Image Cover ditentukan oleh konfigurasi 9router dari Simentor.").size(10.0));
     if ui.add_enabled(dialog.simentor_ready, egui::Button::new("Use AI")).clicked() {
         dialog.verify_and_accept_simentor(app, st);
     }
     if !dialog.simentor_ready {
-        ui.label(RichText::new("Fetch credentials first — the admin must grant the groq credential to this device.").size(9.5));
+        ui.label(RichText::new("Sign in, enroll this device, and click Fetch 9router config first.").size(9.5));
     }
     if let Some(err) = &dialog.error {
         ui.add_space(4.0);
@@ -2196,21 +2184,14 @@ pub fn backend_config_from_prefs(app: &DesignApp) -> Option<BackendConfig> {
             },
         },
         "simentor" => {
-            let (key, model) = match simentor_cache_dir() {
-                Some(dir) => match simentor::creds::groq_key(&dir) {
-                    Ok(k) => (
-                        k,
-                        if p.translation_groq_model.trim().is_empty() {
-                            "llama-3.3-70b-versatile".to_string()
-                        } else {
-                            p.translation_groq_model.trim().to_string()
-                        },
-                    ),
-                    Err(_) => (String::new(), String::new()),
+            let (key, model, base_url) = match simentor_cache_dir() {
+                Some(dir) => match simentor::creds::router_config(&dir) {
+                    Ok(cfg) => (cfg.api_key.clone(), simentor_translate_model(&cfg), router_v1_url(&cfg.proxy_url)),
+                    Err(_) => (String::new(), String::new(), String::new()),
                 },
-                None => (String::new(), String::new()),
+                None => (String::new(), String::new(), String::new()),
             };
-            BackendConfig { provider: "simentor".into(), key, model, base_url: "https://api.groq.com/openai/v1".into() }
+            BackendConfig { provider: "simentor".into(), key, model, base_url }
         }
         // NLLB is a stub; resolving it would promise a backend that cannot run.
         _ => return None,

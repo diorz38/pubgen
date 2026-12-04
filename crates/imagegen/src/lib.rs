@@ -16,6 +16,7 @@
 #![cfg_attr(test, allow(clippy::expect_used, clippy::unwrap_used, clippy::panic))]
 
 pub mod cloudflare;
+pub mod openai;
 pub mod quota;
 
 /// Cloudflare Workers AI Neurons per generated image on this app's flux endpoint:

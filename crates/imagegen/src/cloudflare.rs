@@ -199,7 +199,7 @@ fn decode_flux_image(raw: &[u8]) -> Result<Vec<u8>, ImageGenError> {
 /// resize to the exact bucket pixels (at most ~1.2× upscale — invisible on flat
 /// vector art). Output is PNG so callers keep the SDXL-era bytes contract.
 #[cfg(feature = "cloudflare")]
-fn to_cover_png(jpeg: &[u8], req: &GenRequest) -> Result<Vec<u8>, ImageGenError> {
+pub(crate) fn to_cover_png(jpeg: &[u8], req: &GenRequest) -> Result<Vec<u8>, ImageGenError> {
     if req.width == 0 || req.height == 0 {
         return Err(ImageGenError::BadResponse(format!("invalid target dimensions {}×{}", req.width, req.height)));
     }
@@ -223,7 +223,7 @@ fn to_cover_png(jpeg: &[u8], req: &GenRequest) -> Result<Vec<u8>, ImageGenError>
 }
 
 #[cfg(feature = "cloudflare")]
-fn truncate(s: &str, n: usize) -> &str {
+pub(crate) fn truncate(s: &str, n: usize) -> &str {
     match s.char_indices().nth(n) {
         Some((i, _)) => &s[..i],
         None => s,

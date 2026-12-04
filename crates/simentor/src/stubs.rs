@@ -36,6 +36,7 @@ pub mod enroll {
     #[derive(Clone, Debug, Default)]
     pub struct Registration {
         pub device_id: String,
+        pub reused: bool,
         pub active_device_count: Option<i64>,
         pub max_active_devices: Option<i64>,
     }
@@ -60,6 +61,9 @@ pub mod enroll {
         pub max_active_devices: Option<i64>,
     }
 
+    pub fn device_fingerprint() -> Result<String> {
+        Err(Error::Unavailable)
+    }
     pub fn keypair() -> Result<DeviceKeypair> {
         Err(Error::Unavailable)
     }
@@ -81,33 +85,27 @@ pub mod creds {
     use super::*;
     use std::path::Path;
 
-    pub const SERVICE_GROQ: &str = "groq";
-    pub const SERVICE_CLOUDFLARE: &str = "cloudflare";
     pub const CACHE_FILE: &str = "simentor_credentials.json";
 
-    /// Placeholder row type: the stub cache is always empty.
-    #[derive(Clone, Debug, Default)]
-    pub struct CachedCred {
-        pub service_name: String,
-        pub credential_name: String,
+    /// Placeholder 9router config: never populated without the online feature.
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    pub struct RouterConfig {
+        pub proxy_url: String,
+        pub api_key: String,
+        pub ai_translate_model: String,
+        pub ai_cover_image_model: String,
+        pub key_version: i64,
+        pub updated_at: String,
+        pub cached_at: i64,
     }
 
-    pub fn fetch_and_cache(_settings_dir: &Path) -> Result<usize> {
+    pub fn fetch_and_cache(_settings_dir: &Path) -> Result<RouterConfig> {
         Err(Error::Unavailable)
     }
-    pub fn cached(_settings_dir: &Path) -> Vec<CachedCred> {
-        Vec::new()
+    pub fn has_cached_config(_settings_dir: &Path) -> bool {
+        false
     }
-    pub fn cached_services(_settings_dir: &Path) -> Vec<String> {
-        Vec::new()
-    }
-    pub fn decrypt_any(_settings_dir: &Path, _service: &str) -> Result<Vec<u8>> {
-        Err(Error::Unavailable)
-    }
-    pub fn groq_key(_settings_dir: &Path) -> Result<String> {
-        Err(Error::Unavailable)
-    }
-    pub fn cloudflare(_settings_dir: &Path) -> Result<(String, String)> {
+    pub fn router_config(_settings_dir: &Path) -> Result<RouterConfig> {
         Err(Error::Unavailable)
     }
 }

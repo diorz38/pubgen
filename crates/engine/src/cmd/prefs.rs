@@ -181,7 +181,7 @@ mod tests {
         assert_eq!(p.translation_provider, "offline");
         assert!(p.translation_custom_base_url.is_empty());
         assert_eq!(p.translation_local_base_url, "http://localhost:11434/v1");
-        assert_eq!(p.cover_ai_provider, "user");
+        assert_eq!(p.cover_ai_provider, "simentor");
         assert!(p.simentor_email.is_empty());
     }
 
