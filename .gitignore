@@ -24,6 +24,15 @@ appsettings.json
 .venv/
 /test_output/
 /temp_extract/
+*.key
+~$*
+/.kilo/
+*.zip
+*.csv
+!docs/pubgen-glossary.example.csv
+*.geojson
+/assets/pubgen/maps/
+/pubgen/
 /target_build/
 /target-check/
 /target-test/
