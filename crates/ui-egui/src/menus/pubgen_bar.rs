@@ -415,7 +415,11 @@ fn content(app: &mut DesignApp, ui: &mut egui::Ui, lang: &str, rtl: bool) {
     );
     ui.separator();
     let dual = [super::cmd_item("pubgen.dualLanguage", serde_json::Value::Null)];
-    super::tree::menu_items(app, ui, &dual, "Publication Tools");
+    let mut pick = None;
+    super::tree::menu_items(app, ui, &dual, "Publication Tools", &mut pick);
+    if let Some(pick) = pick {
+        pick.apply(app);
+    }
     submenu(ui, lang, rtl, "AI Translate", 260.0, |ui| ai_translate(app, ui, lang, has_doc));
 }
 

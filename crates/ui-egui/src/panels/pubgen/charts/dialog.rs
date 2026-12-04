@@ -1168,7 +1168,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                         let combo_w = (ui.available_width() - 110.0).clamp(160.0, 310.0);
 
                         let mut selected_new = None;
-                        craft_ui::ComboBox::from_id_salt("pubgen_chart_table_selector").selected_text(cur_label).width(combo_w).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt("pubgen_chart_table_selector").selected_text(cur_label).width(combo_w).show_ui(ui, |ui| {
                             for tbl in &available_tables {
                                 let is_sel = tbl.page_1_based == dialog.import_page;
                                 if ui.selectable_label(is_sel, &tbl.label).clicked() {
@@ -1225,7 +1225,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                         };
 
                         let combo_w = (ui.available_width() - 10.0).clamp(200.0, 360.0);
-                        craft_ui::ComboBox::from_id_salt("pubgen_chart_placement").selected_text(current_text).width(combo_w).show_ui(ui, |ui| {
+                        egui::ComboBox::from_id_salt("pubgen_chart_placement").selected_text(current_text).width(combo_w).show_ui(ui, |ui| {
                             if ui.selectable_label(dialog.placement == ChartPlacement::SelectedPage, &opt_selected).clicked() {
                                 dialog.placement = ChartPlacement::SelectedPage;
                                 dialog.insert_on_new_page = true;
@@ -1263,7 +1263,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     ChartType::Gauge => "Gauge / Speedometer Chart",
                     ChartType::Map => "Map / Choropleth (Peta Tematik)",
                 };
-                craft_ui::ComboBox::from_id_salt("pubgen_chart_archetype").selected_text(cur_type_name).width(200.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("pubgen_chart_archetype").selected_text(cur_type_name).width(200.0).show_ui(ui, |ui| {
                     for (ct, name) in [
                         (ChartType::BarClustered, "Vertical Clustered Bar"),
                         (ChartType::BarStacked, "Vertical Stacked Bar"),
@@ -1361,7 +1361,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                         stock_maps.first().map(|m| m.display_name.clone()).unwrap_or_else(|| "Pangkalan (Desa)".to_string())
                     };
 
-                    craft_ui::ComboBox::from_id_salt("pubgen_chart_map_stock").selected_text(cur_map_label).width(220.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("pubgen_chart_map_stock").selected_text(cur_map_label).width(220.0).show_ui(ui, |ui| {
                         for (idx, m) in stock_maps.iter().enumerate() {
                             ui.selectable_value(&mut dialog.map_stock_idx, idx, &m.display_name);
                         }
@@ -1381,7 +1381,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     ui.label(RichText::new(crate::i18n::tr(&lang, "Color Theme:")).size(11.0).color(t.text));
                     let cur_pal_name =
                         super::palette::MAP_COLOR_PRESETS.get(dialog.map_palette_idx).map(|(n, _, _)| *n).unwrap_or("BPS Blue (Default)");
-                    craft_ui::ComboBox::from_id_salt("pubgen_chart_map_palette").selected_text(cur_pal_name).width(180.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt("pubgen_chart_map_palette").selected_text(cur_pal_name).width(180.0).show_ui(ui, |ui| {
                         for (idx, (pname, _, _)) in super::palette::MAP_COLOR_PRESETS.iter().enumerate() {
                             ui.selectable_value(&mut dialog.map_palette_idx, idx, *pname);
                         }
@@ -1451,7 +1451,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     ValueFormat::Percent => "Percentage (%)",
                     ValueFormat::CurrencyIdr => "Currency IDR (Rp)",
                 };
-                craft_ui::ComboBox::from_id_salt("pubgen_chart_fmt").selected_text(fmt_str).width(160.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("pubgen_chart_fmt").selected_text(fmt_str).width(160.0).show_ui(ui, |ui| {
                     if ui.selectable_label(dialog.value_format == ValueFormat::Number, "Number (1.234,5)").clicked() {
                         dialog.value_format = ValueFormat::Number;
                     }

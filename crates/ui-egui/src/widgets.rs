@@ -424,6 +424,22 @@ pub fn full_width(ui: &Ui) -> f32 {
     (ui.available_width() - 8.0).max(60.0)
 }
 
+/// A full-row / fixed-width outline button (Pubgen actions).
+pub fn outline_button(ui: &mut Ui, label: &str, width: f32) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let (r, resp) = ui.allocate_exact_size(vec2(width, BUTTON_H), Sense::click());
+    let p = ui.painter();
+    if resp.is_pointer_button_down_on() {
+        p.rect_filled(r, 2.0, t.well);
+    } else if resp.hovered() {
+        p.rect_filled(r, 2.0, t.hover);
+    }
+    p.rect_stroke(r, 2.0, Stroke::new(1.0, t.field_border), StrokeKind::Inside);
+    crate::rtl::paint(p, r.center(), egui::Align2::CENTER_CENTER, label, label_font(), t.text);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    resp
+}
+
 /// `•••` more-options, right-aligned on its own row at the bottom of a section.
 pub fn more_options(ui: &mut Ui, language: &str) -> Response {
     let t = Tokens::get(ui.ctx());

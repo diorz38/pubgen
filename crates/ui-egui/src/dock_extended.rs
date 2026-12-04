@@ -57,21 +57,32 @@ pub const ICON_PANELS: &[(&str, &str, &str)] = &[
 ];
 
 /// Panels that only float, outside the docking layout (they open from a menu).
-pub const FLOATING_PANELS: &[(&str, &str)] = &[("tabs", "Tabs")];
+pub const FLOATING_PANELS: &[(&str, &str, &str)] = &[("tabs", "Tabs", "tab-left"), (crate::story_editor::PANEL, "Story Editor", "story-editor")];
 
 /// The dock panels the Pubgen fork adds: known to the dock, absent upstream.
 pub const PUBGEN_PANELS: &[(&str, &str, &str)] = &[("pubgen", "PubGen", "panel-properties")];
 
+/// Every panel: the default dock's, the iconic column's, Pubgen's, and the float-only ones.
+pub fn all_panels() -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
+    DOCK_TABS.iter().chain(ICON_PANELS).chain(PUBGEN_PANELS).chain(FLOATING_PANELS)
+}
+
 /// The English name of panel `id`.
 pub fn panel_label(id: &str) -> &'static str {
-    DOCK_TABS
-        .iter()
-        .chain(ICON_PANELS)
-        .chain(PUBGEN_PANELS)
-        .map(|p| (p.0, p.1))
-        .chain(FLOATING_PANELS.iter().copied())
-        .find(|p| p.0 == id)
-        .map_or("Panel", |p| p.1)
+    all_panels().find(|p| p.0 == id).map_or("Panel", |p| p.1)
+}
+
+/// The title panel `id` shows in place of its name while it says something that changes.
+pub fn panel_title(app: &DesignApp, id: &str) -> Option<String> {
+    match id {
+        crate::story_editor::PANEL => crate::story_editor::title(app),
+        _ => None,
+    }
+}
+
+/// The panels showing a changing title ([`panel_title`]), with that title.
+pub fn panel_titles(app: &DesignApp) -> Vec<(String, String)> {
+    all_panels().filter_map(|(id, _, _)| panel_title(app, id).map(|title| ((*id).to_owned(), title))).collect()
 }
 
 /// A panel's contents at most `max_h` tall, scrolling past that. The Pages panel scrolls its
@@ -84,9 +95,9 @@ fn scrolled_body(app: &mut DesignApp, ui: &mut egui::Ui, id: &str, max_h: f32) {
     }
 }
 
-/// Panels that lay out their own scrolling parts (the Pages panel: parents, pages, footer).
+/// Panels that lay out their own scrolling parts (the Pages panel: parents, pages, footer; the Story Editor).
 pub fn scrolls_itself(id: &str) -> bool {
-    id == "pages"
+    matches!(id, "pages" | crate::story_editor::PANEL)
 }
 
 /// The contents of an icon-column panel.

@@ -1641,40 +1641,6 @@ pub fn open_table_options(app: &mut DesignApp) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-fn table_options_dialog(app: &mut DesignApp, ui: &mut egui::Ui, d: &mut Dialog) {
-    let lang = &app.ui.language;
-    if !d.b("inTable") {
-        ui.add_space(8.0);
-        crate::rtl::label(
-            ui,
-            egui::RichText::new(crate::i18n::tr(lang, "Place insertion point in a table to edit Table Options."))
-                .color(crate::theme::Tokens::get(ui.ctx()).text_dim),
-        );
-        ui.add_space(8.0);
-        return;
-    }
-
-    crate::rtl::label(ui, egui::RichText::new(crate::i18n::tr(lang, "Headers and Footers")).font(semibold(12.0)));
-    ui.add_space(6.0);
-    egui::Grid::new("tbl_opts_grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-        crate::rtl::label(ui, crate::i18n::tr(lang, "Header Rows:"));
-        text_field(ui, d, "headerRows", 60.0);
-        ui.end_row();
-
-        crate::rtl::label(ui, "");
-        check(ui, d, "repeatHeader", crate::i18n::tr(lang, "Repeat Header Rows"));
-        ui.end_row();
-
-        crate::rtl::label(ui, crate::i18n::tr(lang, "Footer Rows:"));
-        text_field(ui, d, "footerRows", 60.0);
-        ui.end_row();
-
-        crate::rtl::label(ui, "");
-        check(ui, d, "repeatFooter", crate::i18n::tr(lang, "Repeat Footer Rows"));
-        ui.end_row();
-    });
-}
-
 /// Cell Options keys (`table.getCellStroke` names) and whether each belongs to the stroke.
 const CELL_OPTION_KEYS: [(&str, bool); 8] =
     [("weight", true), ("type", true), ("color", true), ("tint", true), ("gapColor", true), ("gapTint", true), ("fill", false), ("fillTint", false)];
