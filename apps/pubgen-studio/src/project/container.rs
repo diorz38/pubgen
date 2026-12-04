@@ -76,7 +76,9 @@ impl PubgenContainer {
         // Read content and extras
         for i in 0..archive.len() {
             if let Ok(mut f) = archive.by_index(i) {
-                let name = f.name().to_string();
+                let Ok(name) = f.name().map(|n| n.to_string()) else {
+                    continue;
+                };
                 if name == MANIFEST_NAME || name == METADATA_NAME || name == GLOSSARY_NAME || name == CACHED_LAYOUT_NAME {
                     continue;
                 }

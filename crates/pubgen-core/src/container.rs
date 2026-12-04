@@ -108,7 +108,7 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
     let mut names = HashSet::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
-        let name = entry.name().to_string();
+        let name = entry.name()?.to_string();
         if name.ends_with('/')
             || name == "pubgen.json"
             || name == "metadata.json"
@@ -327,10 +327,11 @@ mod tests {
         let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for index in 0..archive.len() {
             let mut entry = archive.by_index(index).expect("entry");
-            if entry.is_dir() || entry.name() == skip {
+            let name = entry.name().expect("entry name").to_string();
+            if entry.is_dir() || name == skip {
                 continue;
             }
-            writer.start_file(entry.name().to_string(), options).expect("start entry");
+            writer.start_file(name, options).expect("start entry");
             std::io::copy(&mut entry, &mut writer).expect("copy entry");
         }
         writer.finish().expect("finish");
