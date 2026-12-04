@@ -106,7 +106,8 @@ foreach ($check in $BinChecks) {
     Write-Output "ok $($check[0]): $Arch, PE subsystem $($h.Subsystem)"
   }
 }
-if ((Get-Item -LiteralPath (Join-Path $Bin 'designcraft.exe')).VersionInfo.ProductName -eq 'DesignCraft Nightly') {
+$dcExe = Join-Path $Bin 'designcraft.exe'
+if ((Test-Path $dcExe) -and ((Get-Item -LiteralPath $dcExe).VersionInfo.ProductName -eq 'DesignCraft Nightly')) {
   throw 'a nightly executable cannot be packaged as stable'
 }
 $Stage = Join-Path $TargetDir "windows-package\$Arch"
