@@ -1010,13 +1010,18 @@ pub fn execute_generate_back_cover(app: &mut DesignApp, st: &PubgenState) -> Res
         let mut graphics = Vec::new();
         if let Some(sp) = doc.spreads.get_mut(back_si) {
             let sp = std::sync::Arc::make_mut(sp);
-            sp.items.retain_mut(|arc_it| {
+            let mut kept = Vec::with_capacity(sp.items.len());
+            for mut arc_it in sp.items.iter().cloned() {
                 if before_ids.contains(&arc_it.id) {
-                    return true;
+                    kept.push(arc_it);
+                    continue;
                 }
-                let it = std::sync::Arc::make_mut(arc_it);
-                transform_back_cover_item(it, page_x, &mut graphics)
-            });
+                let it = std::sync::Arc::make_mut(&mut arc_it);
+                if transform_back_cover_item(it, page_x, &mut graphics) {
+                    kept.push(arc_it);
+                }
+            }
+            sp.items = kept.into();
             sp.relayout();
         }
 
@@ -2155,7 +2160,7 @@ pub fn apply_cover_map_overlay(app: &mut DesignApp, st: &PubgenState) -> Result<
             let mut non_map_items = Vec::new();
             let mut map_items = Vec::new();
 
-            for mut it in sp.items.drain(..) {
+            for mut it in sp.items.iter().cloned() {
                 if map_item_ids.contains(&it.id.0) {
                     std::sync::Arc::make_mut(&mut it).label = "cover:map".to_string();
                     map_items.push(it);
@@ -2204,7 +2209,7 @@ pub fn apply_cover_map_overlay(app: &mut DesignApp, st: &PubgenState) -> Result<
             reordered.extend(non_map_items.drain(..insert_idx));
             reordered.extend(map_items);
             reordered.extend(non_map_items);
-            sp.items = reordered;
+            sp.items = reordered.into();
             sp.relayout();
         }
         Ok(serde_json::Value::Null)
