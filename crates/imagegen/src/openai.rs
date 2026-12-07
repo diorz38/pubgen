@@ -1,5 +1,5 @@
 //! OpenAI-compatible `/v1/images/generations` client for `9router`
-//! (e.g. `https://ai.simentor.id/v1/images/generations`).
+//! (e.g. `https://llm.simentor.id/v1/images/generations`).
 //!
 //! Keeps the same bytes-in / cover-bucket-PNG-out contract as
 //! [`crate::cloudflare::CloudflareClient`]. Without the `cloudflare` feature,
@@ -14,7 +14,7 @@ use super::{GenRequest, ImageGenError};
 use std::io::Read as _;
 
 /// Default image model routed through Simentor's `9router` proxy.
-pub const DEFAULT_ROUTER_IMAGE_MODEL: &str = "cf/@cf/black-forest-labs/flux-1-schnell";
+pub const DEFAULT_ROUTER_IMAGE_MODEL: &str = "@cf/black-forest-labs/flux-1-schnell";
 
 #[cfg(feature = "cloudflare")]
 const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
@@ -159,16 +159,16 @@ mod tests {
 
     #[test]
     fn generations_url_avoids_double_v1() {
-        assert_eq!(generations_url("https://ai.simentor.id"), "https://ai.simentor.id/v1/images/generations");
-        assert_eq!(generations_url("https://ai.simentor.id/"), "https://ai.simentor.id/v1/images/generations");
-        assert_eq!(generations_url("https://ai.simentor.id/v1"), "https://ai.simentor.id/v1/images/generations");
+        assert_eq!(generations_url("https://llm.simentor.id"), "https://llm.simentor.id/v1/images/generations");
+        assert_eq!(generations_url("https://llm.simentor.id/"), "https://llm.simentor.id/v1/images/generations");
+        assert_eq!(generations_url("https://llm.simentor.id/v1"), "https://llm.simentor.id/v1/images/generations");
     }
 
     #[test]
     fn request_body_matches_9router_handoff() {
         let req = GenRequest::new("A cute cat wearing a hat", "", crate::Aspect::Iso, 18);
         let v: serde_json::Value = serde_json::from_str(&request_body(DEFAULT_ROUTER_IMAGE_MODEL, &req)).unwrap();
-        assert_eq!(v["model"], "cf/@cf/black-forest-labs/flux-1-schnell");
+        assert_eq!(v["model"], "@cf/black-forest-labs/flux-1-schnell");
         assert_eq!(v["prompt"], "A cute cat wearing a hat");
         assert_eq!(v["n"], 1);
         assert_eq!(v["output_format"], "png");

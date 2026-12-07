@@ -66,9 +66,17 @@ pub fn parse_settings(text: &str) -> Option<(String, String)> {
 fn from_env() -> (String, String) {
     let mut url = std::env::var("SIMENTOR_URL").unwrap_or_default();
     let mut key = std::env::var("SIMENTOR_ANON_KEY").unwrap_or_default();
+    if url.is_empty() {
+        url = std::env::var("VITE_SUPABASE_URL").unwrap_or_default();
+    }
+    if key.is_empty() {
+        key = std::env::var("VITE_SUPABASE_ANON_KEY").unwrap_or_default();
+    }
     if (url.is_empty() || key.is_empty())
         && let Ok(content) = std::fs::read_to_string(".env")
     {
+        let mut vite_url = String::new();
+        let mut vite_key = String::new();
         for line in content.lines() {
             let line = line.trim();
             if line.starts_with('#') || line.is_empty() {
@@ -81,8 +89,18 @@ fn from_env() -> (String, String) {
                     url = v.to_string();
                 } else if key.is_empty() && k.eq_ignore_ascii_case("SIMENTOR_ANON_KEY") {
                     key = v.to_string();
+                } else if vite_url.is_empty() && k.eq_ignore_ascii_case("VITE_SUPABASE_URL") {
+                    vite_url = v.to_string();
+                } else if vite_key.is_empty() && k.eq_ignore_ascii_case("VITE_SUPABASE_ANON_KEY") {
+                    vite_key = v.to_string();
                 }
             }
+        }
+        if url.is_empty() {
+            url = vite_url;
+        }
+        if key.is_empty() {
+            key = vite_key;
         }
     }
     (url.trim().to_string(), key.trim().to_string())

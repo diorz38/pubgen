@@ -15,7 +15,7 @@
 use designcraft_simentor::{Error, client};
 
 fn configured() -> bool {
-    std::env::var("SIMENTOR_URL").is_ok() && std::env::var("SIMENTOR_ANON_KEY").is_ok()
+    designcraft_simentor::config::endpoints().is_ok()
 }
 
 /// The project answers with the publishable/anon key: a wrong password is the

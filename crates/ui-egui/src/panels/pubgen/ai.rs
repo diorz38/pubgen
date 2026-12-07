@@ -28,7 +28,7 @@ pub const PROVIDER_SIMENTOR: usize = 4;
 
 /// Default fallback model routed through Simentor's `9router` proxy when the
 /// server reply does not specify `ai_translate_model`.
-pub const SIMENTOR_TRANSLATE_MODEL: &str = "groq/qwen/qwen3.8-27b";
+pub const SIMENTOR_TRANSLATE_MODEL: &str = "gpt-oss-120b";
 
 /// Resolve the AI translate model from `9router` config (falling back to [`SIMENTOR_TRANSLATE_MODEL`]).
 fn simentor_translate_model(cfg: &simentor::creds::RouterConfig) -> String {
@@ -567,7 +567,7 @@ fn groq_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDial
 }
 
 /// Simentor Managed pane: the shared sign-in/enroll/fetch rows, then the same
-/// live "Use AI" proof with the `9router` config (`groq/qwen/qwen3.8-27b`).
+/// live "Use AI" proof with the `9router` config (`gpt-oss-120b`).
 fn simentor_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDialog, ui: &mut egui::Ui) {
     if !simentor::online_available() {
         ui.label(RichText::new("This build has no Simentor support (compile with --features ai-translate-online).").size(10.0));

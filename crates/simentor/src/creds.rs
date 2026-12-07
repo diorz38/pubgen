@@ -166,25 +166,25 @@ mod tests {
         let ok = serde_json::json!({
             "success": true,
             "config": {
-                "proxy_url": "https://ai.simentor.id/",
+                "proxy_url": "https://llm.simentor.id/v1/",
                 "api_key": "sk-test-123",
-                "ai_translate_model": "gemini-2.5-flash",
-                "ai_cover_image_model": "gemini-2.5-flash-image",
+                "ai_translate_model": "gpt-oss-120b",
+                "ai_cover_image_model": "@cf/black-forest-labs/flux-1-schnell",
                 "key_version": 2,
                 "updated_at": "2026-12-04T00:00:00.000Z"
             }
         });
         let cfg = parse_fetch_reply(&ok).unwrap();
-        assert_eq!(cfg.proxy_url, "https://ai.simentor.id");
+        assert_eq!(cfg.proxy_url, "https://llm.simentor.id/v1");
         assert_eq!(cfg.api_key, "sk-test-123");
-        assert_eq!(cfg.ai_translate_model, "gemini-2.5-flash");
-        assert_eq!(cfg.ai_cover_image_model, "gemini-2.5-flash-image");
+        assert_eq!(cfg.ai_translate_model, "gpt-oss-120b");
+        assert_eq!(cfg.ai_cover_image_model, "@cf/black-forest-labs/flux-1-schnell");
         assert_eq!(cfg.key_version, 2);
 
-        let missing_key = serde_json::json!({"success": true, "config": {"proxy_url": "https://ai.simentor.id", "api_key": ""}});
+        let missing_key = serde_json::json!({"success": true, "config": {"proxy_url": "https://llm.simentor.id/v1", "api_key": ""}});
         assert!(parse_fetch_reply(&missing_key).is_err());
 
-        let plain_http = serde_json::json!({"success": true, "config": {"proxy_url": "http://ai.simentor.id", "api_key": "sk-test"}});
+        let plain_http = serde_json::json!({"success": true, "config": {"proxy_url": "http://llm.simentor.id/v1", "api_key": "sk-test"}});
         assert!(parse_fetch_reply(&plain_http).is_err());
     }
 
@@ -193,8 +193,10 @@ mod tests {
     fn cache_is_encrypted_at_rest_and_round_trips() {
         let d = dir("encrypted-9router");
         let cfg = RouterConfig {
-            proxy_url: "https://ai.simentor.id".into(),
+            proxy_url: "https://llm.simentor.id/v1".into(),
             api_key: "sk-secret-key".into(),
+            ai_translate_model: "gpt-oss-120b".into(),
+            ai_cover_image_model: "@cf/black-forest-labs/flux-1-schnell".into(),
             key_version: 3,
             updated_at: "2026-12-04T00:00:00.000Z".into(),
             cached_at: 42,
@@ -202,7 +204,7 @@ mod tests {
         write_cache(&d, &cfg).unwrap();
         let raw = std::fs::read_to_string(d.join(CACHE_FILE)).unwrap();
         assert!(!raw.contains("sk-secret-key"), "api_key must not be plaintext: {raw}");
-        assert!(!raw.contains("ai.simentor.id"), "proxy_url must not be plaintext: {raw}");
+        assert!(!raw.contains("llm.simentor.id"), "proxy_url must not be plaintext: {raw}");
         assert!(has_cached_config(&d));
         assert_eq!(router_config(&d).unwrap(), cfg);
         let _ = std::fs::remove_dir_all(&d);
@@ -212,7 +214,7 @@ mod tests {
     #[test]
     fn a_cache_written_with_another_key_does_not_open() {
         let d = dir("other-key-9router");
-        let cfg = RouterConfig { proxy_url: "https://ai.simentor.id".into(), api_key: "sk-1".into(), ..Default::default() };
+        let cfg = RouterConfig { proxy_url: "https://llm.simentor.id/v1".into(), api_key: "sk-1".into(), ..Default::default() };
         write_cache(&d, &cfg).unwrap();
         let mut text: Value = serde_json::from_str(&std::fs::read_to_string(d.join(CACHE_FILE)).unwrap()).unwrap();
         text["data"] = serde_json::json!(crate::crypto_b64(&[0u8; 32]));

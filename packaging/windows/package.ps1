@@ -172,12 +172,47 @@ foreach ($f in 'README.md', 'LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE'
   $p = Join-Path $Root $f
   if (Test-Path $p) { Copy-Item $p $Portable }
 }
-# Simentor project config: the template always ships, the real appsettings.json only when the
-# build machine has one (DESKTOP_TEAM_HANDOFF.md §2). It holds a publishable key, never a secret.
+# Simentor project config: the template always ships, and the real appsettings.json is copied from
+# packaging/windows/appsettings.json or repo-root appsettings.json, or synthesized from env / .env
+# (SIMENTOR_URL/SIMENTOR_ANON_KEY or VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY).
+# It holds a publishable key, never a secret (DESKTOP_TEAM_HANDOFF.md §2).
 $SettingsTemplate = Join-Path $PSScriptRoot 'appsettings.example.json'
 if (Test-Path $SettingsTemplate) { Copy-Item $SettingsTemplate $Portable }
-$SettingsReal = Join-Path $PSScriptRoot 'appsettings.json'
-if (Test-Path $SettingsReal) { Copy-Item $SettingsReal $Portable }
+$SettingsReal = @((Join-Path $PSScriptRoot 'appsettings.json'), (Join-Path $Root 'appsettings.json')) |
+  Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($SettingsReal) {
+  Copy-Item $SettingsReal (Join-Path $Portable 'appsettings.json')
+} else {
+  $supabaseUrl = if ($env:SIMENTOR_URL) { $env:SIMENTOR_URL } else { $env:VITE_SUPABASE_URL }
+  $publishableKey = if ($env:SIMENTOR_ANON_KEY) { $env:SIMENTOR_ANON_KEY } else { $env:VITE_SUPABASE_ANON_KEY }
+  $dotEnv = Join-Path $Root '.env'
+  if ((-not $supabaseUrl -or -not $publishableKey) -and (Test-Path $dotEnv)) {
+    $envVals = @{}
+    foreach ($line in Get-Content $dotEnv) {
+      $trimmed = $line.Trim()
+      if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
+      $eq = $trimmed.IndexOf('=')
+      if ($eq -gt 0) {
+        $k = $trimmed.Substring(0, $eq).Trim()
+        $v = $trimmed.Substring($eq + 1).Trim().Trim('"').Trim("'")
+        $envVals[$k] = $v
+      }
+    }
+    if (-not $supabaseUrl) {
+      $supabaseUrl = if ($envVals['SIMENTOR_URL']) { $envVals['SIMENTOR_URL'] } else { $envVals['VITE_SUPABASE_URL'] }
+    }
+    if (-not $publishableKey) {
+      $publishableKey = if ($envVals['SIMENTOR_ANON_KEY']) { $envVals['SIMENTOR_ANON_KEY'] } else { $envVals['VITE_SUPABASE_ANON_KEY'] }
+    }
+  }
+  if ($supabaseUrl -and $publishableKey) {
+    $settingsJson = [ordered]@{
+      SupabaseUrl    = $supabaseUrl.Trim().TrimEnd('/')
+      PublishableKey = $publishableKey.Trim()
+    } | ConvertTo-Json
+    [System.IO.File]::WriteAllText((Join-Path $Portable 'appsettings.json'), "$settingsJson`n", [System.Text.UTF8Encoding]::new($false))
+  }
+}
 # Builds made with craft-fonts (CRAFT_FONTS_DIR) embed its fonts: ship their licences.
 if ($env:CRAFT_FONTS_DIR) {
   foreach ($ofl in Get-ChildItem -Path (Join-Path $env:CRAFT_FONTS_DIR 'fonts\*\OFL.txt') -ErrorAction SilentlyContinue) {

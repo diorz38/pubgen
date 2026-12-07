@@ -15,7 +15,7 @@ ureq = { version = "2", optional = true, default-features = false, features = ["
 # flux-1-schnell replies base64-in-JSON (not raw bytes), and the square reply is
 # re-encoded to the requested cover bucket before it leaves this crate.
 base64 = { version = "0.22", optional = true, default-features = false, features = ["std"] }
-image = { workspace = true, optional = true }
+image = { workspace = true, optional = true, features = ["png", "jpeg"] }
 
 [features]
 default = []
