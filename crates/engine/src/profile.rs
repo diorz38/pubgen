@@ -1,4 +1,8 @@
-//! Native settings and recovery paths, including isolated automation profiles and portable installs.
+//! Where DesignCraft keeps its settings: the platform's settings folder, `DESIGNCRAFT_CONFIG_DIR`,
+//! or a portable install's data folder. The desktop app keeps its preferences there, and
+//! `designcraft-cli mcp` reads the agent settings and the open window's connection file from the
+//! same folder, so both must agree on it. A Nightly profile replaces the folder in the desktop app
+//! (`craft-nightly`); the ArtCraft Launcher doesn't list Nightly for agents.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -8,11 +12,28 @@ use std::path::{Path, PathBuf};
 pub const PORTABLE_MARKER: &str = "portable.txt";
 const PORTABLE_DATA_DIR: &str = "DesignCraftData";
 
-/// The settings folder. A nightly profile replaces every data root at once: settings, logs, GPU
-/// state and recovery all live under it, so the `craft-nightly` fence covers the whole of
-/// Nightly's user state (the engine's `Prefs`, `ui.json` and `recovery` included).
-pub fn config_dir() -> Option<PathBuf> {
+/// The settings folder of a Stable install; `None` when there is none (`DESIGNCRAFT_CONFIG_DIR`
+/// set empty, or no home folder).
+pub fn settings_dir() -> Option<PathBuf> {
     config_dir_with(std::env::consts::OS, |key| std::env::var_os(key), executable_dir().as_deref())
+}
+
+/// Alias for [`settings_dir`] kept for callers that name the config folder `config_dir`.
+pub fn config_dir() -> Option<PathBuf> {
+    settings_dir()
+}
+
+/// The folder that holds settings and recovery data instead of the user's profile, as
+/// [`root_with`] finds it for this process.
+pub fn root() -> Option<OsString> {
+    root_with(|key| std::env::var_os(key), executable_dir().as_deref())
+}
+
+/// The data folder of a portable install that could not be used because it is not writable, for
+/// the start-up warning. None when `DESIGNCRAFT_CONFIG_DIR` is set: the portable folder is not
+/// wanted then.
+pub fn unwritable_portable_dir() -> Option<PathBuf> {
+    unwritable_portable_dir_with(|key| std::env::var_os(key), executable_dir().as_deref())
 }
 
 /// Whether `dir` exists, or can be created, and takes a new file.
@@ -40,7 +61,7 @@ fn config_dir_with(os: &str, env: impl Fn(&str) -> Option<OsString>, exe_dir: Op
 
 /// The folder that holds settings and recovery data instead of the user's profile:
 /// `DESIGNCRAFT_CONFIG_DIR` (empty: none at all), else a portable install's data folder.
-fn root_with(env: impl Fn(&str) -> Option<OsString>, exe_dir: Option<&Path>) -> Option<OsString> {
+pub fn root_with(env: impl Fn(&str) -> Option<OsString>, exe_dir: Option<&Path>) -> Option<OsString> {
     env("DESIGNCRAFT_CONFIG_DIR").or_else(|| exe_dir.and_then(portable_dir).map(PathBuf::into_os_string))
 }
 
@@ -65,13 +86,6 @@ fn writable(dir: &Path) -> bool {
     ensure_writable(dir).is_ok()
 }
 
-/// The data folder of a portable install that could not be used because it is not writable, for
-/// the start-up warning. None when `DESIGNCRAFT_CONFIG_DIR` is set: the portable folder is not
-/// wanted then.
-pub fn unwritable_portable_dir() -> Option<PathBuf> {
-    unwritable_portable_dir_with(|key| std::env::var_os(key), executable_dir().as_deref())
-}
-
 /// The folder holding `X.app` when `exe_dir` is `X.app/Contents/MacOS`.
 fn app_bundle_parent(exe_dir: &Path) -> Option<&Path> {
     let contents = exe_dir.parent().filter(|_| exe_dir.file_name() == Some("MacOS".as_ref()))?;
@@ -86,36 +100,10 @@ fn unwritable_portable_dir_with(env: impl Fn(&str) -> Option<OsString>, exe_dir:
     exe_dir.and_then(marked_data_dir).filter(|data| !writable(data))
 }
 
+/// The folder of this process's executable: the desktop app and `designcraft-cli` sit side by
+/// side, so a portable marker beside one is beside the other.
 fn executable_dir() -> Option<PathBuf> {
     std::env::current_exe().ok()?.parent().map(Path::to_path_buf)
-}
-
-/// The host application's crash-recovery folder: settings root's `Recovery` with this run's own
-/// sub-folder. Native only — wasm has no file system.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn recovery_dir() -> Option<PathBuf> {
-    recovery_dir_with(root_with(|key| std::env::var_os(key), executable_dir().as_deref()), crate::recovery::default_dir).and_then(own_run)
-}
-
-/// This run's folder in the recovery folder `root`. A second running DesignCraft has its own, so
-/// neither writes over the other's documents nor takes them for a crash's.
-#[cfg(not(target_arch = "wasm32"))]
-fn own_run(root: PathBuf) -> Option<PathBuf> {
-    match crate::recovery::run_dir(&root) {
-        Ok(dir) => Some(dir),
-        Err(e) => {
-            log::warn!("recovery is unavailable because this run cannot be isolated: {e}");
-            None
-        }
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn recovery_dir_with(root: Option<OsString>, default: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
-    match root {
-        Some(root) => (!root.is_empty()).then(|| PathBuf::from(root).join("Recovery")),
-        None => default(),
-    }
 }
 
 #[cfg(test)]
@@ -132,12 +120,11 @@ mod tests {
     }
 
     #[test]
-    fn isolated_profile_overrides_every_platform_and_recovery() {
+    fn isolated_profile_overrides_every_platform() {
         for os in ["macos", "windows", "linux"] {
             let dir = config_dir_with(os, |key| if key == "DESIGNCRAFT_CONFIG_DIR" { Some("/isolated".into()) } else { environment(key) }, None);
             assert_eq!(dir, Some(PathBuf::from("/isolated")));
         }
-        assert_eq!(recovery_dir_with(Some("/isolated".into()), || Some("/user/recovery".into())), Some(PathBuf::from("/isolated/Recovery")));
     }
 
     #[test]
@@ -146,7 +133,6 @@ mod tests {
             config_dir_with("macos", |key| { if key == "DESIGNCRAFT_CONFIG_DIR" { Some(OsString::new()) } else { environment(key) } }, None),
             None
         );
-        assert_eq!(recovery_dir_with(Some(OsString::new()), || Some("/user/recovery".into())), None);
     }
 
     /// A folder standing in for the executable's; `marker` puts `portable.txt` in it, or not.
@@ -159,15 +145,11 @@ mod tests {
     }
 
     #[test]
-    fn portable_marker_keeps_settings_and_recovery_next_to_the_executable() {
+    fn portable_marker_keeps_settings_next_to_the_executable() {
         let exe = install("portable", |marker| std::fs::write(marker, "").unwrap());
         for os in ["macos", "windows", "linux"] {
             assert_eq!(config_dir_with(os, environment, Some(&exe)), Some(exe.join("DesignCraftData")));
         }
-        assert_eq!(
-            recovery_dir_with(root_with(environment, Some(&exe)), || Some("/user/recovery".into())),
-            Some(exe.join("DesignCraftData/Recovery"))
-        );
         let _ = std::fs::remove_dir_all(&exe);
     }
 
@@ -190,7 +172,7 @@ mod tests {
         let folder = install("marker-folder", |marker| std::fs::create_dir(marker).unwrap());
         for exe in [&plain, &folder] {
             assert_eq!(config_dir_with("windows", environment, Some(exe)), Some("/roaming/DesignCraft".into()));
-            assert_eq!(recovery_dir_with(root_with(environment, Some(exe)), || Some("/existing/recovery".into())), Some("/existing/recovery".into()));
+            assert_eq!(root_with(environment, Some(exe)), None);
         }
         let _ = std::fs::remove_dir_all(&plain);
         let _ = std::fs::remove_dir_all(&folder);
@@ -213,7 +195,7 @@ mod tests {
             return;
         }
         assert_eq!(config_dir_with("windows", environment, Some(&exe)), Some("/roaming/DesignCraft".into()));
-        assert_eq!(recovery_dir_with(root_with(environment, Some(&exe)), || Some("/user/recovery".into())), Some("/user/recovery".into()));
+        assert_eq!(root_with(environment, Some(&exe)), None);
         assert_eq!(unwritable_portable_dir_with(environment, Some(&exe)), Some(exe.join("DesignCraftData")));
         set_mode(&exe, 0o755);
         // DesignCraftData is there, but nothing can be written in it
@@ -238,10 +220,8 @@ mod tests {
         let exe = install("override", |marker| std::fs::write(marker, "").unwrap());
         let isolated = |key: &str| if key == "DESIGNCRAFT_CONFIG_DIR" { Some("/isolated".into()) } else { environment(key) };
         assert_eq!(config_dir_with("windows", isolated, Some(&exe)), Some("/isolated".into()));
-        assert_eq!(recovery_dir_with(root_with(isolated, Some(&exe)), || None), Some("/isolated/Recovery".into()));
         let empty = |key: &str| if key == "DESIGNCRAFT_CONFIG_DIR" { Some(OsString::new()) } else { environment(key) };
         assert_eq!(config_dir_with("windows", empty, Some(&exe)), None);
-        assert_eq!(recovery_dir_with(root_with(empty, Some(&exe)), || Some("/user/recovery".into())), None);
         let _ = std::fs::remove_dir_all(&exe);
     }
 
@@ -254,31 +234,5 @@ mod tests {
             config_dir_with("linux", |key| if key == "HOME" { environment(key) } else { None }, None),
             Some("/user/.config/designcraft".into())
         );
-        assert_eq!(recovery_dir_with(None, || Some("/existing/recovery".into())), Some("/existing/recovery".into()));
-    }
-
-    #[test]
-    fn a_run_has_its_own_recovery_folder_when_one_can_be_made() {
-        let dir = std::env::temp_dir().join(format!("designcraft-profile-run-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let root = dir.join("Recovery");
-        assert_eq!(own_run(root.clone()).as_deref().and_then(|dir| dir.parent()), Some(root.as_path()));
-        // Failure must not fall back to the shared root.
-        let blocked = dir.join("blocked");
-        std::fs::write(&blocked, "a file where the folder should be").unwrap();
-        assert_eq!(own_run(blocked.join("Recovery")), None, "isolation failure must not select the shared root");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn an_exhausted_run_namespace_never_falls_back_to_shared_recovery() {
-        let root = std::env::temp_dir().join(format!("designcraft-profile-exhausted-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        for n in 0..64 {
-            std::fs::create_dir(root.join(format!("run-{}-{n}", std::process::id()))).unwrap();
-        }
-        assert_eq!(own_run(root.clone()), None, "a shared root would restore inter-process UID collisions");
-        let _ = std::fs::remove_dir_all(&root);
     }
 }

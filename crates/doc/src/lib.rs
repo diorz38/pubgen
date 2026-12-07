@@ -27,6 +27,7 @@ pub mod header_footer;
 pub mod ids;
 pub mod index;
 pub mod item;
+pub mod items;
 pub mod mojikumi;
 pub mod notes;
 pub mod numbering;
@@ -35,6 +36,7 @@ pub mod page;
 pub mod ruby;
 pub mod selection;
 mod slice;
+pub mod stories;
 pub mod story;
 pub mod styles;
 mod swatch_refs;
@@ -64,9 +66,11 @@ pub use header_footer::*;
 pub use ids::*;
 pub use index::{INDEX_MARK, IndexRef};
 pub use item::*;
+pub use items::{ItemFlags, ItemList};
 pub use notes::{FOOTNOTE_REF, FOOTNOTE_TABLE, Footnote, FootnoteOptions};
 pub use page::*;
 pub use selection::*;
+pub use stories::StoryMap;
 pub use story::*;
 pub use styles::*;
 pub use table::*;
@@ -984,7 +988,7 @@ pub struct Document {
     pub parents: Vec<Arc<Spread>>,
     /// Top of the list = frontmost layer (Layers panel order).
     pub layers: Vec<Layer>,
-    pub stories: BTreeMap<StoryId, Arc<Story>>,
+    pub stories: StoryMap,
     pub styles: Arc<Styles>,
     pub swatches: Vec<Swatch>,
     /// Swatches panel colour groups (folders), in panel order; swatches not in a group sit at
