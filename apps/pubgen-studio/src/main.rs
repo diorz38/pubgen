@@ -42,7 +42,37 @@ fn app_icon() -> Option<egui::IconData> {
     eframe::icon_data::from_png_bytes(png).ok()
 }
 
+fn init_dev_logger() {
+    struct StderrLogger;
+    impl log::Log for StderrLogger {
+        fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+            let t = metadata.target();
+            t.starts_with("pgs") || t.starts_with("designcraft") || t.starts_with("pubgen")
+        }
+        fn log(&self, record: &log::Record<'_>) {
+            if self.enabled(record.metadata()) {
+                eprintln!("[{} {}] {}", record.level(), record.target(), record.args());
+            }
+        }
+        fn flush(&self) {}
+    }
+    static LOGGER: StderrLogger = StderrLogger;
+    let level = if cfg!(debug_assertions) || std::env::var_os("PGS_LOG").is_some() || std::env::var_os("RUST_LOG").is_some() {
+        log::LevelFilter::Info
+    } else {
+        log::LevelFilter::Warn
+    };
+    if log::set_logger(&LOGGER).is_ok() {
+        log::set_max_level(level);
+    }
+}
+
 fn main() -> eframe::Result<()> {
+    #[cfg(windows)]
+    if let Some(result) = craft_update::self_update::finish(&designcraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
+        std::process::exit(i32::from(result.is_err()));
+    }
+    init_dev_logger();
     // Automatically associate .pubgen files with PGS in Windows Registry (per-user)
     file_assoc::register_pubgen_file_association();
 
@@ -87,6 +117,8 @@ fn main() -> eframe::Result<()> {
             let mut app = DesignApp::new(session, services());
             app.integrated_titlebar = cfg!(target_os = "macos");
             app.custom_titlebar = cfg!(target_os = "windows");
+            app.install_framework(&cc.egui_ctx);
+            app.set_startup_update_check(true);
             app.services.window_frame = window_frame::service(cc, app.custom_titlebar);
 
             // Seed the engine's provider prefs from Studio's own settings.json so the

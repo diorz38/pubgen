@@ -6436,6 +6436,7 @@ version = "0.22.0-pgs.0.9.8"
 dependencies = [
  "arboard",
  "chrono",
+ "craft-update",
  "designcraft-engine",
  "designcraft-ui-egui",
  "eframe",

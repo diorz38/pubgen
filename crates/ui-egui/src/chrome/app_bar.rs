@@ -336,7 +336,7 @@ mod framework {
         let native_menu = app.native_menu;
         let no_doc = app.session.active().is_none();
         let asks: RefCell<Vec<Ask>> = RefCell::new(Vec::new());
-        let app_ref: &DesignApp = app;
+        let app_cell = RefCell::new(app);
         let mut close = false;
         let resp = egui::Panel::top("app_bar").frame(egui::Frame::NONE).resizable(false).show(ui, |ui| {
             let out = TitleBar::new().title_when_native().show_titled(
@@ -355,11 +355,27 @@ mod framework {
                     if home.clicked() {
                         asks.borrow_mut().push(Ask::Home);
                     }
+                    #[cfg(feature = "pubgen")]
+                    {
+                        let mut app_mut = app_cell.borrow_mut();
+                        crate::menus::pubgen_bar::render_mode_switch(&mut app_mut, ui);
+                    }
                     if !native_menu {
-                        menu_bar(app_ref, ui, &asks);
+                        #[cfg(feature = "pubgen")]
+                        let pubgen_drawn = {
+                            let mut app_mut = app_cell.borrow_mut();
+                            crate::menus::pubgen_bar::framework_menu_bar(&mut app_mut, ui)
+                        };
+                        #[cfg(not(feature = "pubgen"))]
+                        let pubgen_drawn = false;
+                        if !pubgen_drawn {
+                            let app_ref = app_cell.borrow();
+                            menu_bar(&app_ref, ui, &asks);
+                        }
                     }
                 },
                 |ui, _| {
+                    let app_ref = app_cell.borrow();
                     // Always one click away: the ArtCraft community Discord.
                     if crate::about::discord_framework(ui, "Discord".to_owned(), "app_bar_discord") {
                         asks.borrow_mut().push(Ask::Run("help.discord", json!({})));
@@ -371,12 +387,13 @@ mod framework {
                     if share.clicked() {
                         asks.borrow_mut().push(Ask::Share);
                     }
-                    workspace_menu(app_ref, ui, &asks);
-                    search(app_ref, ui, &asks);
+                    workspace_menu(&app_ref, ui, &asks);
+                    search(&app_ref, ui, &asks);
                 },
             );
             close = out.close_requested;
         });
+        let app = app_cell.into_inner();
         let r = resp.response.rect;
         ui.painter().line_segment([egui::pos2(r.min.x, r.max.y), egui::pos2(r.max.x, r.max.y)], egui::Stroke::new(1.0, t.border));
         for ask in asks.into_inner() {

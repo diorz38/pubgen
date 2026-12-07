@@ -50,7 +50,15 @@ pub(crate) fn install_with(ctx: &egui::Context, chrome: craft_host::target::Wind
     use craft_host::target::{ShellInfo, WindowInfo, WindowKind};
     // The running platform's window services, so floating dock panels open OS windows of their own where it allows.
     let shell = ShellInfo::default().window(WindowInfo::new(WindowKind::Main).chrome(chrome));
-    let spec = craft_ui_widgets::InstallSpec::new(shell, std::sync::Arc::new(craft_window_sdk::system::SystemWindows));
+    let mut spec = craft_ui_widgets::InstallSpec::new(shell, std::sync::Arc::new(craft_window_sdk::system::SystemWindows));
+    if matches!(chrome, craft_host::target::WindowChrome::Integrated | craft_host::target::WindowChrome::Inset) {
+        let decision = craft_window_sdk::policy::decide_for(
+            craft_window_sdk::Prefix::default(),
+            craft_window_sdk::policy::Backend::from_env(),
+            craft_window_sdk::policy::TitleBarPref::Integrated,
+        );
+        spec = spec.frame(decision);
+    }
     match craft_ui_widgets::install(ctx, spec) {
         Ok(()) | Err(craft_ui_widgets::InstallError::AlreadyInstalled) => crate::panel_docking::note_runtime(ctx),
         Err(error) => log::warn!("the craft UI runtime was not installed; the interface takes no input: {error}"),

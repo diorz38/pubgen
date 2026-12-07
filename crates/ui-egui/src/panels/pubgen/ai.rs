@@ -1167,6 +1167,14 @@ impl TranslateJob {
         // Batch-by-batch from the worker: whatever finished before a Cancel or an
         // error is kept and reported, so a re-run only translates the rest.
         let spawned = std::thread::Builder::new().name("designcraft-translate".into()).spawn(move || {
+            log::info!(
+                "ai-translate: starting job provider={} model={} base_url={} units={} glossary={}",
+                config.provider,
+                config.model,
+                config.base_url,
+                total,
+                glossary.len(),
+            );
             let mut done_pairs: Vec<(String, String)> = Vec::new();
             // Every provider (Groq, custom endpoint, local server) speaks the same
             // OpenAI-compatible chat API; only the endpoint differs.
@@ -1206,14 +1214,17 @@ impl TranslateJob {
                     &mut |_, _| {},
                 ) {
                     Ok(out) => {
+                        log::info!("ai-translate: batch base={base} len={len} ok (returned={})", out.len());
                         for (i, o) in out.into_iter().enumerate() {
                             if let Some(slot) = done.get_mut(base + i) {
                                 *slot = Some(o);
                             }
                         }
                         let _ = tx_thread.send(JobMsg::Progress(complete_units(&spans, &done), plan.len()));
+                        ctx.request_repaint();
                     }
                     Err(e) => {
+                        log::warn!("ai-translate: batch base={base} len={len} error: {e}");
                         // One batch the provider refused must not end the whole run: with 178
                         // texts and a 15-requests-per-minute cap, stopping at 8 of 178 threw away
                         // everything the user had already waited for. Keep the first error for the
@@ -1276,6 +1287,12 @@ impl TranslateJob {
                 dropped = still;
             }
             let note = drop_note(&dropped);
+            log::info!(
+                "ai-translate: job finished done={} dropped={} err={:?}",
+                done_pairs.len(),
+                dropped.len(),
+                err.as_ref().map(ToString::to_string),
+            );
             let outcome = err.map_or(Ok(()), Err);
             let _ = match outcome {
                 Ok(()) => tx_thread.send(JobMsg::Done(done_pairs, note)),
@@ -1863,33 +1880,45 @@ pub fn same_words(id: &str, en: &str) -> bool {
     !a.is_empty() && a == norm(en)
 }
 
-/// One table, two lines per cell: \`id\u{2028}en\` for translatable cells with a
+fn pair_single_cell(cell: &str, translations: &HashMap<String, String>, glossary: &BpsGlossary) -> String {
+    let t = cell.trim();
+    if t.is_empty() || t.contains('\u{2028}') || t.contains('\n') || t.contains(" / ") {
+        return cell.to_string();
+    }
+    if let Some(en) = alias_en(t, glossary) {
+        if same_words(t, en) {
+            return cell.to_string();
+        }
+        return format!("{t}\u{2028}{en}");
+    }
+    if !translatable_cell(t, glossary) {
+        return cell.to_string();
+    }
+    match translations.get(t).map(String::as_str).filter(|s| !s.is_empty()) {
+        Some(en) if !same_words(t, en) => format!("{t}\u{2028}{en}"),
+        _ => cell.to_string(),
+    }
+}
+
+/// One table, two lines per cell: `id\u{2028}en` for translatable cells with a
 /// translation; every skipped cell stays single-line. Same rows × cols by construction.
+/// Merged header cells in row 0 (`Group--Child`) have each level paired independently so
+/// `tables.rs` can still split on `--` and merge ancestor levels.
 pub fn pair_cells(matrix: &[Vec<String>], translations: &HashMap<String, String>, glossary: &BpsGlossary) -> Vec<Vec<String>> {
     matrix
         .iter()
-        .map(|row| {
+        .enumerate()
+        .map(|(row_idx, row)| {
             if super::excel::is_table_note_or_source_row(row) {
                 return row.clone();
             }
             row.iter()
                 .map(|cell| {
                     let t = cell.trim();
-                    if t.is_empty() || t.contains('\u{2028}') || t.contains('\n') || t.contains(" / ") {
-                        return cell.clone();
-                    }
-                    if let Some(en) = alias_en(t, glossary) {
-                        if same_words(t, en) {
-                            return cell.clone();
-                        }
-                        return format!("{t}\u{2028}{en}");
-                    }
-                    if !translatable_cell(t, glossary) {
-                        return cell.clone();
-                    }
-                    match translations.get(t).map(String::as_str).filter(|s| !s.is_empty()) {
-                        Some(en) if !same_words(t, en) => format!("{t}\u{2028}{en}"),
-                        _ => cell.clone(),
+                    if row_idx == 0 && t.contains("--") {
+                        t.splitn(3, "--").map(|part| pair_single_cell(part, translations, glossary)).collect::<Vec<_>>().join("--")
+                    } else {
+                        pair_single_cell(cell, translations, glossary)
                     }
                 })
                 .collect()
@@ -2183,9 +2212,15 @@ pub fn backend_config_from_prefs(app: &DesignApp) -> Option<BackendConfig> {
             let (key, model, base_url) = match simentor_cache_dir() {
                 Some(dir) => match simentor::creds::router_config(&dir) {
                     Ok(cfg) => (cfg.api_key.clone(), simentor_translate_model(&cfg), router_v1_url(&cfg.proxy_url)),
-                    Err(_) => (String::new(), String::new(), String::new()),
+                    Err(e) => {
+                        log::warn!("ai-translate: simentor router_config failed: {e}");
+                        (String::new(), String::new(), String::new())
+                    }
                 },
-                None => (String::new(), String::new(), String::new()),
+                None => {
+                    log::warn!("ai-translate: simentor_cache_dir unavailable");
+                    (String::new(), String::new(), String::new())
+                }
             };
             BackendConfig { provider: "simentor".into(), key, model, base_url }
         }
@@ -2196,9 +2231,11 @@ pub fn backend_config_from_prefs(app: &DesignApp) -> Option<BackendConfig> {
     // right here, at job-spawn time, and never persisted. Unconfigured (no cache,
     // wrong device, stub build) resolves to None — never a fallback to Groq.
     if cfg.provider == "simentor" && cfg.key.is_empty() {
+        log::warn!("ai-translate: simentor backend rejected (empty key)");
         return None;
     }
     if cfg.model.is_empty() || cfg.base_url.is_empty() {
+        log::warn!("ai-translate: backend rejected (provider={} model_empty={} base_url_empty={})", cfg.provider, cfg.model.is_empty(), cfg.base_url.is_empty());
         return None;
     }
     if !cfg.base_url.starts_with("http://") && !cfg.base_url.starts_with("https://") {
@@ -3046,11 +3083,17 @@ pub fn apply_table_page_result(app: &mut DesignApp, st: &PubgenState, target: &T
 pub fn execute_translate_selected_page(app: &mut DesignApp, st: &mut PubgenState, ctx: egui::Context) {
     let page_idx = app.session.active().and_then(|s| s.selection.page).or_else(|| crate::canvas::current_page(app));
     let Some(page_idx) = page_idx else {
+        log::warn!("ai-translate: execute_translate_selected_page: no active page selected");
         st.header_status = Some(("No active page selected.".into(), false));
         return;
     };
     let review_target = detect_page_target(app, page_idx);
     let table_target = detect_table_page_target(app, page_idx);
+    log::info!(
+        "ai-translate: selected page={page_idx} review_target={} table_target={}",
+        review_target.is_some(),
+        table_target.is_some()
+    );
 
     if let Some(target) = table_target {
         let mut units = collect_table_page_units(app, &target, &st.glossary);
@@ -3159,6 +3202,7 @@ pub fn collect_untranslated_review_targets(app: &DesignApp) -> Vec<PageTarget> {
 /// that turns the "copied to keep the layout" state into real English, in one job.
 pub fn execute_translate_untranslated_reviews(app: &mut DesignApp, st: &mut PubgenState, ctx: egui::Context) {
     let targets = collect_untranslated_review_targets(app);
+    log::info!("ai-translate: untranslated review targets={}", targets.len());
     if targets.is_empty() {
         st.header_status = Some(("No review page is showing untranslated Indonesian.".into(), true));
         return;

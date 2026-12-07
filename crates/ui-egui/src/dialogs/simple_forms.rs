@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 pub(crate) const ALERT: Form = Form::new(alert).width(440.0);
 /// Unsaved Changes: Save, Cancel and Don't Save, which accepts with `discard` set.
 pub(crate) const CLOSE_DOCUMENT: Form = Form::new(close_document).width(380.0).extra(&[("Don't Save", "discard")]);
+pub(crate) const CLOSE_WORKSPACE: Form = Form::new(close_workspace).width(380.0).extra(&[("Don't Save", "discard")]);
 /// Delete Pages: the warning for pages that hold objects.
 pub(crate) const DELETE_PAGES: Form = Form::new(delete_pages).width(380.0);
 /// Save as IDML: what IDML would lose, with Save Anyway (accepting), Save as DesignCraft (the extra
@@ -140,6 +141,12 @@ fn alert(app: &mut DesignApp, ui: &mut Ui, d: &mut Dialog) -> Option<bool> {
 
 fn close_document(app: &mut DesignApp, ui: &mut Ui, d: &mut Dialog) -> Option<bool> {
     let text = tr(app, "“{}” has changes that are not saved. Save them before closing?").replace("{}", &d.s("title"));
+    Text::new(text).show(ui);
+    None
+}
+
+fn close_workspace(app: &mut DesignApp, ui: &mut Ui, _d: &mut Dialog) -> Option<bool> {
+    let text = tr(app, "You have an active Publication Workspace. Save it before closing?");
     Text::new(text).show(ui);
     None
 }

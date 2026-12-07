@@ -22,7 +22,21 @@
 
 /// DesignCraft as craft-update knows it, with its 128 px icon and accent colour: the update
 /// prompt shows both, and an AppImage's menu entry gets the icon.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "pubgen"))]
+pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
+    id: "pgs",
+    name: "PubGen Studio",
+    tagline: "Publication Orchestrator & Layout Studio",
+    repo: "diorz38/pubgen",
+    former_ids: &["designcraft"],
+    former_names: &["DesignCraft"],
+    icon_png: Some(include_bytes!("../../../assets/app-icon/pgs_icon_256.png")),
+    accent: Some([0x2d, 0x7a, 0xd6]),
+    developer: "BPS",
+    bundle_id_override: Some("id.go.bps.pubgen"),
+};
+
+#[cfg(all(not(target_arch = "wasm32"), not(feature = "pubgen")))]
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
     icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.designcraft.png")),
     accent: Some([0x7b, 0xb5, 0x1c]),

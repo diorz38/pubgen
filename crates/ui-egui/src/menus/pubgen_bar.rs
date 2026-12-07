@@ -47,7 +47,7 @@ fn mode_tab_button(ui: &mut egui::Ui, label: &str, active: bool, tip: &str) -> e
     let t = crate::theme::Tokens::get(ui.ctx());
     let font = crate::theme::semibold(11.5);
     let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), if active { t.text_strong } else { t.text_dim });
-    let size = egui::vec2(galley.size().x + 14.0, 20.0);
+    let size = egui::vec2(galley.size().x + 14.0, 22.0);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.to_string()));
     let p = ui.painter();
@@ -94,7 +94,7 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
             let _ = app.run("window.panel.activate", serde_json::json!({"panel": "pubgen"}));
         }
 
-        ui.add_space(8.0);
+        ui.add_space(4.0);
     });
 }
 
@@ -515,6 +515,333 @@ fn ai_translate(app: &mut DesignApp, ui: &mut egui::Ui, lang: &str, has_doc: boo
             st.ai_dialog = Some(crate::dock::pubgen::ai::AiSetupDialog::open(app, st));
         });
         ui.close();
+    }
+}
+
+/// Renders the Orchestrator menu bar using the craft UI framework (`MenuBar` / `MenuTitle` / `MenuItem`),
+/// matching DesignCraft's borderless title-bar menu styling. Returns `false` when DesignCraft's menu bar should be drawn.
+pub fn framework_menu_bar(app: &mut DesignApp, ui: &mut egui::Ui) -> bool {
+    if !pubgen_menus_on(ui.ctx()) {
+        return false;
+    }
+    framework::show(app, ui);
+    true
+}
+
+mod framework {
+    use super::{is_orchestrator_mode, pubgen_menus_on, set_orchestrator_mode, set_pubgen_menus_on};
+    use crate::DesignApp;
+    use crate::menus::{self, Item};
+    use craft_ui_widgets::contract::{Props as _, Show as _};
+    use craft_ui_widgets::display::Divider;
+    use craft_ui_widgets::menu::{Menu, MenuBar, MenuItem, MenuTitle};
+    use std::cell::RefCell;
+
+    enum Ask {
+        Cmd(String, serde_json::Value),
+        SetOrchestrator(bool),
+        SetPubgenMenus(bool),
+        ApplyProfile(crate::dock::pubgen::PubgenProfile),
+        CustomizeProfile,
+        ApplyProfileMargins,
+        TranslateSelectedPage,
+        TranslateReviewPages,
+        TranslateTablePages,
+        AiSetup,
+        ShowAbout,
+    }
+
+    type Asks<'a> = &'a RefCell<Vec<Ask>>;
+
+    fn cmd_rows(app: &DesignApp, ui: &mut egui::Ui, items: &[Item], path: &str, asks: Asks<'_>) {
+        let lang = &app.ui.language;
+        for (i, it) in items.iter().enumerate() {
+            match it {
+                Item::Sep => {
+                    if menus::has_shown_item(app, &items[i + 1..]) {
+                        Divider::horizontal().show(ui);
+                    }
+                }
+                Item::Sub(name, children) => {
+                    let sub = format!("{path}/{name}");
+                    let shown = crate::i18n::tr(lang, name).to_owned();
+                    let _ = Menu::submenu_row(ui, shown, |ui, _| {
+                        cmd_rows(app, ui, children, &sub, asks);
+                    });
+                }
+                Item::Cmd { id, .. } if !menus::shown(app, id) => {}
+                Item::Cmd { label, id, params, .. } => {
+                    let mut row = MenuItem::new(crate::i18n::tr(lang, label).to_owned())
+                        .id_salt(("pg_cmd", path.to_owned(), i))
+                        .enabled(menus::menu_enabled(app, id));
+                    if let Some(on) = menus::checked(app, id, params) {
+                        row = row.check(on);
+                    }
+                    if let Some(sc) = menus::shortcut_label(app, id, params) {
+                        row = row.shortcut(sc);
+                    }
+                    if row.show(ui).ran {
+                        asks.borrow_mut().push(Ask::Cmd(id.clone(), params.clone()));
+                    }
+                }
+            }
+        }
+    }
+
+    fn cmd_ids(app: &DesignApp, ui: &mut egui::Ui, ids: &[&str], path: &str, asks: Asks<'_>) {
+        let items: Vec<Item> = ids.iter().map(|id| crate::menus::cmd_item(id, serde_json::Value::Null)).collect();
+        cmd_rows(app, ui, &items, path, asks);
+    }
+
+    fn cmd_submenu(app: &DesignApp, ui: &mut egui::Ui, lang: &str, label: &str, ids: &[&str], asks: Asks<'_>) {
+        let shown = crate::i18n::tr(lang, label).to_owned();
+        let path = format!("pubgen/{label}");
+        let _ = Menu::submenu_row(ui, shown, |ui, _| {
+            cmd_ids(app, ui, ids, &path, asks);
+        });
+    }
+
+    fn action_item(ui: &mut egui::Ui, lang: &str, id_salt: impl std::hash::Hash + std::fmt::Debug, label: &str, enabled: bool, checked: Option<bool>) -> bool {
+        let mut row = MenuItem::new(crate::i18n::tr(lang, label).to_owned()).id_salt(id_salt).enabled(enabled);
+        if let Some(on) = checked {
+            row = row.check(on);
+        }
+        row.show(ui).ran
+    }
+
+    fn profiles_submenu(ui: &mut egui::Ui, lang: &str, has_doc: bool, asks: Asks<'_>) {
+        let (active_id, custom) = crate::dock::pubgen::with_state(ui.ctx(), |st| (st.active_profile_id.clone(), st.profile_custom.clone()));
+        for p in crate::dock::pubgen::ProfileManager::builtin_profiles() {
+            let is_active = active_id == p.id;
+            if MenuItem::new(p.name.clone()).id_salt(("pg_prof", p.id.clone())).check(is_active).show(ui).ran {
+                asks.borrow_mut().push(Ask::ApplyProfile(p));
+            }
+        }
+        if let Some(cust) = custom {
+            let is_active = active_id == "custom";
+            if MenuItem::new(cust.name.clone()).id_salt("pg_prof_custom").check(is_active).show(ui).ran {
+                asks.borrow_mut().push(Ask::ApplyProfile(cust));
+            }
+        }
+        Divider::horizontal().show(ui);
+        if action_item(ui, lang, "pg_prof_customize", "Customize Active Profile…", true, None) {
+            asks.borrow_mut().push(Ask::CustomizeProfile);
+        }
+        if action_item(ui, lang, "pg_prof_margins", "Apply Profile Margins", has_doc, None) {
+            asks.borrow_mut().push(Ask::ApplyProfileMargins);
+        }
+    }
+
+    fn ai_translate_submenu(app: &DesignApp, ui: &mut egui::Ui, lang: &str, has_doc: bool, asks: Asks<'_>) {
+        let backend_ready = crate::dock::pubgen::ai::backend_config_from_prefs(app).is_some();
+        let is_bilingual = crate::dock::pubgen::with_state(ui.ctx(), |st| st.bilingual_output);
+        let cur_page = app.session.active().and_then(|s| s.selection.page).or_else(|| crate::canvas::current_page(app));
+        let is_review = cur_page.and_then(|p| crate::dock::pubgen::ai::detect_page_target(app, p)).is_some();
+        let is_table = cur_page.and_then(|p| crate::dock::pubgen::ai::detect_table_page_target(app, p)).is_some();
+        let can_page_ai = has_doc && (is_review || is_table) && backend_ready && is_bilingual;
+        let page_label = if is_table {
+            "Translate Table on this Page"
+        } else if is_review {
+            "Translate Review on this Page"
+        } else {
+            "Translate Selected Page"
+        };
+        if action_item(ui, lang, "pg_ai_page", page_label, can_page_ai, None) {
+            asks.borrow_mut().push(Ask::TranslateSelectedPage);
+        }
+        let total_pages = app.session.active().map(|s| s.doc.page_count()).unwrap_or(0);
+        let can_batch_reviews = has_doc && total_pages > 0 && backend_ready;
+        if action_item(ui, lang, "pg_ai_reviews", "Translate Review Pages", can_batch_reviews, None) {
+            asks.borrow_mut().push(Ask::TranslateReviewPages);
+        }
+        if action_item(ui, lang, "pg_ai_tables", "Translate Table Pages…", has_doc && total_pages > 0, None) {
+            asks.borrow_mut().push(Ask::TranslateTablePages);
+        }
+        Divider::horizontal().show(ui);
+        if action_item(ui, lang, "pg_ai_setup", "Setup…", true, None) {
+            asks.borrow_mut().push(Ask::AiSetup);
+        }
+    }
+
+    pub(super) fn show(app: &mut DesignApp, ui: &mut egui::Ui) {
+        let lang = app.ui.language.clone();
+        let has_doc = app.session.active().is_some();
+        let asks: RefCell<Vec<Ask>> = RefCell::new(Vec::new());
+        let app_ref: &DesignApp = app;
+        let tr = |s: &str| crate::i18n::tr(&lang, s).to_owned();
+
+        let covering = crate::dock::pubgen::with_state(ui.ctx(), |st| st.cover_job.is_some());
+        #[cfg(not(target_arch = "wasm32"))]
+        let compiling = crate::dock::pubgen::with_state(ui.ctx(), |st| st.compile_job.is_some());
+        #[cfg(target_arch = "wasm32")]
+        let compiling = false;
+
+        let titles = vec![
+            MenuTitle::new(tr("File"), |ui| {
+                cmd_ids(
+                    app_ref,
+                    ui,
+                    &["pubgen.newProject", "pubgen.openProject", "pubgen.saveProject", "pubgen.saveProjectAs", "pubgen.importXlsx", "pubgen.exportXlsx"],
+                    "pg/file",
+                    &asks,
+                );
+                Divider::horizontal().show(ui);
+                cmd_ids(app_ref, ui, &["app.openDialog"], "pg/file/tmpl", &asks);
+                Divider::horizontal().show(ui);
+                cmd_ids(app_ref, ui, &["app.exportPdf"], "pg/file/pdf", &asks);
+                Divider::horizontal().show(ui);
+                cmd_ids(app_ref, ui, &["app.quit"], "pg/file/quit", &asks);
+            }),
+            MenuTitle::new(tr("Publication"), |ui| {
+                let items: Vec<Item> = [
+                    "pubgen.generateFromExcel",
+                    "pubgen.compileProject",
+                    "pubgen.profileCustomize",
+                    "pubgen.vectorChart",
+                    "pubgen.tableOfContents",
+                    "pubgen.publicationCover",
+                    "pubgen.headerFooter",
+                    "pubgen.audit",
+                ]
+                .iter()
+                .map(|id| {
+                    let mut it = crate::menus::cmd_item(id, serde_json::Value::Null);
+                    if let Item::Cmd { label, id, .. } = &mut it {
+                        let running = match id.as_str() {
+                            "pubgen.compileProject" => compiling,
+                            "pubgen.publicationCover" => covering,
+                            _ => false,
+                        };
+                        if running {
+                            *label = format!("●  {label}");
+                        }
+                    }
+                    it
+                })
+                .collect();
+                cmd_rows(app_ref, ui, &items, "pg/publication", &asks);
+                Divider::horizontal().show(ui);
+                let _ = Menu::submenu_row(ui, tr("Publication Profiles"), |ui, _| {
+                    profiles_submenu(ui, &lang, has_doc, &asks);
+                });
+            }),
+            MenuTitle::new(tr("Publication Tools"), |ui| {
+                cmd_submenu(app_ref, ui, &lang, "Manual Ingest & Tables", &["pubgen.pageFromCsv", "pubgen.tableFromCsv"], &asks);
+                let _ = Menu::submenu_row(ui, tr("Publication Profiles"), |ui, _| {
+                    profiles_submenu(ui, &lang, has_doc, &asks);
+                });
+                cmd_submenu(
+                    app_ref,
+                    ui,
+                    &lang,
+                    "Page & Layout Utilities",
+                    &["pubgen.profileCustomize", "pubgen.profileMargins", "pubgen.bpsMargins", "pubgen.marginsDialog"],
+                    &asks,
+                );
+                Divider::horizontal().show(ui);
+                cmd_ids(app_ref, ui, &["pubgen.dualLanguage"], "pg/tools/dual", &asks);
+                let _ = Menu::submenu_row(ui, tr("AI Translate"), |ui, _| {
+                    ai_translate_submenu(app_ref, ui, &lang, has_doc, &asks);
+                });
+            }),
+            MenuTitle::new(tr("Automation & Content"), |ui| {
+                cmd_ids(app_ref, ui, &["pubgen.publicationCover", "pubgen.vectorChart", "pubgen.tableOfContents"], "pg/auto", &asks);
+                Divider::horizontal().show(ui);
+                let _ = Menu::submenu_row(ui, tr("AI Translation & Terminology"), |ui, _| {
+                    ai_translate_submenu(app_ref, ui, &lang, has_doc, &asks);
+                });
+                Divider::horizontal().show(ui);
+                cmd_ids(app_ref, ui, &["pubgen.generateFromExcel"], "pg/auto/batch", &asks);
+            }),
+            MenuTitle::new("DesignCraft".to_owned(), |ui| {
+                if action_item(ui, &lang, "pg_dc_switch", "Switch to DesignCraft Studio", true, None) {
+                    asks.borrow_mut().push(Ask::SetOrchestrator(false));
+                }
+                Divider::horizontal().show(ui);
+                cmd_ids(app_ref, ui, &["app.openDialog", "app.save", "app.saveDialog"], "pg/dc/docs", &asks);
+                Divider::horizontal().show(ui);
+                cmd_ids(app_ref, ui, &["window.shortcuts", "app.preferences"], "pg/dc/prefs", &asks);
+            }),
+            MenuTitle::new(tr("View"), |ui| {
+                let orch = is_orchestrator_mode(ui.ctx());
+                if action_item(ui, &lang, "pg_view_orch", "Publication Orchestrator", true, Some(orch)) {
+                    asks.borrow_mut().push(Ask::SetOrchestrator(true));
+                }
+                if action_item(ui, &lang, "pg_view_dc", "DesignCraft Layout Studio", true, Some(!orch)) {
+                    asks.borrow_mut().push(Ask::SetOrchestrator(false));
+                }
+                Divider::horizontal().show(ui);
+                cmd_ids(app_ref, ui, &["window.pubgenPanel"], "pg/view/panels", &asks);
+                Divider::horizontal().show(ui);
+                let _ = Menu::submenu_row(ui, tr("Language / Bahasa"), |ui, _| {
+                    let is_id = app_ref.ui.language == "id";
+                    let is_en = app_ref.ui.language.is_empty() || app_ref.ui.language == "en";
+                    if action_item(ui, &lang, "pg_lang_id", "Bahasa Indonesia", true, Some(is_id)) {
+                        asks.borrow_mut().push(Ask::Cmd("app.language".into(), serde_json::json!({"lang": "id"})));
+                    }
+                    if action_item(ui, &lang, "pg_lang_en", "English", true, Some(is_en)) {
+                        asks.borrow_mut().push(Ask::Cmd("app.language".into(), serde_json::json!({"lang": ""})));
+                    }
+                });
+                let _ = Menu::submenu_row(ui, tr("Theme / Tema"), |ui, _| {
+                    for b in crate::theme::Brightness::ALL {
+                        let is_active = app_ref.ui.brightness == b;
+                        if action_item(ui, &lang, ("pg_theme", b.id()), b.label(), true, Some(is_active)) {
+                            asks.borrow_mut().push(Ask::Cmd("window.brightness".into(), serde_json::json!({"brightness": b.id()})));
+                        }
+                    }
+                });
+            }),
+            MenuTitle::new(tr("Shortcut"), |ui| {
+                cmd_ids(
+                    app_ref,
+                    ui,
+                    &["app.exportPdf", "pubgen.saveProject", "pubgen.openProject", "preflight.run", "app.packageDialog"],
+                    "pg/shortcut",
+                    &asks,
+                );
+            }),
+            MenuTitle::new(tr("Help"), |ui| {
+                if let Some((name, entries)) = menus::menu_tree().iter().find(|(n, _)| *n == "Help") {
+                    cmd_rows(app_ref, ui, entries, name, &asks);
+                    Divider::horizontal().show(ui);
+                }
+                if action_item(ui, &lang, "pg_about", "About PubGen…", true, None) {
+                    asks.borrow_mut().push(Ask::ShowAbout);
+                }
+                let pubgen_on = pubgen_menus_on(ui.ctx());
+                let toggle_label = if pubgen_on { "Show DesignCraft Menus" } else { "Show PubGen Menus" };
+                if action_item(ui, &lang, "pg_toggle_menus", toggle_label, true, None) {
+                    asks.borrow_mut().push(Ask::SetPubgenMenus(!pubgen_on));
+                }
+            }),
+        ];
+
+        MenuBar::new(tr("Menu"), titles).show(ui);
+
+        for ask in asks.into_inner() {
+            match ask {
+                Ask::Cmd(id, params) => menus::activate(app, &id, &params),
+                Ask::SetOrchestrator(on) => set_orchestrator_mode(ui.ctx(), on),
+                Ask::SetPubgenMenus(on) => set_pubgen_menus_on(ui.ctx(), on),
+                Ask::ApplyProfile(p) => crate::dock::pubgen::with_state(ui.ctx(), |st| st.apply_profile(p, true)),
+                Ask::CustomizeProfile => crate::dock::pubgen::with_state(ui.ctx(), |st| st.dialog_profile_customize_open = true),
+                Ask::ApplyProfileMargins => {
+                    let _ = crate::dock::pubgen::execute_set_page_margins(app);
+                }
+                Ask::TranslateSelectedPage => crate::dock::pubgen::with_state(ui.ctx(), |st| {
+                    crate::dock::pubgen::ai::execute_translate_selected_page(app, st, ui.ctx().clone());
+                }),
+                Ask::TranslateReviewPages => crate::dock::pubgen::with_state(ui.ctx(), |st| {
+                    crate::dock::pubgen::ai::execute_translate_untranslated_reviews(app, st, ui.ctx().clone());
+                }),
+                Ask::TranslateTablePages => crate::dock::pubgen::with_state(ui.ctx(), |st| st.show_table_range_popup = true),
+                Ask::AiSetup => crate::dock::pubgen::with_state(ui.ctx(), |st| {
+                    st.ai_dialog = Some(crate::dock::pubgen::ai::AiSetupDialog::open(app, st));
+                }),
+                Ask::ShowAbout => crate::dock::pubgen::with_state(ui.ctx(), |st| st.show_about_dialog = true),
+            }
+        }
     }
 }
 
