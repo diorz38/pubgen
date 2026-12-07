@@ -126,8 +126,15 @@ layout, typography and export improvements arrive in PGS as the engine is synchr
 
 The latest build is the Windows x64 portable release:
 
-**[PGS v0.20.1-pgs.0.9.7 — Windows x64 Portable](https://github.com/diorz38/pubgen/releases/tag/v0.20.1-pgs.0.9.7)**
+**[PGS v0.22.0-pgs.0.9.9 — Windows x64 Portable](https://github.com/diorz38/pubgen/releases/tag/v0.22.0-pgs.0.9.9)**
 ([latest release page](https://github.com/diorz38/pubgen/releases/latest))
+
+Or install/upgrade via WinGet (once published to `microsoft/winget-pkgs`):
+
+```powershell
+winget install Diorz38.PubGenStudio
+winget upgrade Diorz38.PubGenStudio
+```
 
 Download the portable `.zip`, extract it anywhere and run `pgs.exe`. The archive is
 self-contained: preferences, logs and crash recovery stay in a `DesignCraftData` folder beside
@@ -150,6 +157,107 @@ cargo run --release -p pgs -- project.pubgen                # open an existing p
 cargo build --release -p pubgen-cli                         # pgs-cli and pgs-export
 cargo xtask ci                                              # fmt, clippy, tests, assets, layering, wasm
 ```
+
+## Releasing & WinGet Publishing
+
+### 1. Build, package, and publish a GitHub Release (Windows x64 Portable)
+
+1. Bump `[workspace.package] version` in `Cargo.toml` (e.g., `0.22.0-pgs.0.9.9`), refresh `Cargo.lock`, commit, and push:
+   ```powershell
+   cargo update -w
+   git add Cargo.toml Cargo.lock
+   git commit -m "chore(release): bump version to <ver>"
+   git push origin pgs-0.9.X
+   ```
+2. Build and package the self-contained portable archive:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File packaging/windows/package.ps1 -Arch x64 -PortableOnly
+   ```
+   Output: `dist\release\designcraft-<ver>-windows-x64-portable.zip`. Compute its SHA-256 hash:
+   ```powershell
+   (Get-FileHash "dist\release\designcraft-<ver>-windows-x64-portable.zip" -Algorithm SHA256).Hash
+   ```
+3. Create the GitHub Release and upload the `.zip`:
+   ```powershell
+   gh release create v<ver> "dist\release\designcraft-<ver>-windows-x64-portable.zip" --target pgs-0.9.X --title "PubGen Studio v<ver>" --generate-notes
+   ```
+
+### 2. Submit or update the WinGet manifest (`Diorz38.PubGenStudio`)
+
+> [!NOTE]
+> The portable `.zip` bundles `.ttf` fonts alongside `.exe` binaries (`assets\fonts\...`, `samples\...`). `wingetcreate new` flags archives containing both as mixed font/non-font installers. Use the 3-file YAML manifest below (which registers only `pgs.exe`) or select only `pgs.exe` when prompted.
+
+**For subsequent releases (once `Diorz38.PubGenStudio` is in `microsoft/winget-pkgs`):**
+
+```powershell
+wingetcreate update Diorz38.PubGenStudio -v <ver> -u "https://github.com/diorz38/pubgen/releases/download/v<ver>/designcraft-<ver>-windows-x64-portable.zip" -s
+```
+
+**Manual 3-file manifest generation, local validation, and submission:**
+
+```powershell
+$ver = "<ver>"
+$url = "https://github.com/diorz38/pubgen/releases/download/v$ver/designcraft-$ver-windows-x64-portable.zip"
+$zip = "$env:TEMP\pgs-$ver.zip"
+$dir = "D:\winget-pgs"
+
+if (-not (Test-Path $zip)) { Invoke-WebRequest -Uri $url -OutFile $zip }
+$sha = (Get-FileHash $zip -Algorithm SHA256).Hash
+
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+
+@"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
+PackageIdentifier: Diorz38.PubGenStudio
+PackageVersion: $ver
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.9.0
+"@ | Set-Content -Encoding utf8 "$dir\Diorz38.PubGenStudio.yaml"
+
+@"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: Diorz38.PubGenStudio
+PackageVersion: $ver
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: pgs.exe
+    PortableCommandAlias: pgs
+Installers:
+  - Architecture: x64
+    InstallerUrl: $url
+    InstallerSha256: $sha
+ManifestType: installer
+ManifestVersion: 1.9.0
+"@ | Set-Content -Encoding utf8 "$dir\Diorz38.PubGenStudio.installer.yaml"
+
+@"
+# yaml-language-server: `$schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: Diorz38.PubGenStudio
+PackageVersion: $ver
+PackageLocale: en-US
+Publisher: diorz38
+PackageName: PubGen Studio
+License: MIT
+ShortDescription: Publication Orchestrator & Layout Studio
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
+"@ | Set-Content -Encoding utf8 "$dir\Diorz38.PubGenStudio.locale.en-US.yaml"
+
+winget validate --manifest $dir
+if ($LASTEXITCODE -eq 0) {
+  wingetcreate submit $dir
+}
+```
+
+**Testing the manifest locally & signing the Microsoft CLA:**
+- If `winget install --manifest D:\winget-pgs` reports `Archive scan detected malware` on a large local archive, enable the override once in an Administrator PowerShell and re-run with `--ignore-local-archive-malware-scan`:
+  ```powershell
+  winget settings --enable LocalArchiveMalwareScanOverride
+  winget install --manifest D:\winget-pgs --ignore-local-archive-malware-scan
+  ```
+- On your first PR to `microsoft/winget-pkgs`, comment `@microsoft-github-policy-service agree` on the PR if prompted by the CLA bot, then wait for automated validation checks (`07`–`10`) and moderator approval.
 
 ## Documentation
 
