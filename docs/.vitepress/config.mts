@@ -21,6 +21,7 @@ export default defineConfig({
     // https://vitepress.dev/reference/default-theme-config
     nav: [
       { text: 'Panduan', link: '/guide/01-pengenalan', activeMatch: '/guide/' },
+      { text: 'Privacy Policy', link: '/privacy-policy' },
       { text: 'DesignCraft', link: 'https://github.com/diorz38/pubgen' },
     ],
 

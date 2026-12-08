@@ -23,63 +23,51 @@ pub(crate) const PRISM_STYLE: usize = 11;
 /// Index of the "Quarter Stack" cover style — the fanned cards on a warm paper field.
 pub(crate) const QUARTER_STYLE: usize = 12;
 
-pub(crate) const THEME_CLASSIC_BPS: usize = 0;
-pub(crate) const THEME_NAVY_ORANGE: usize = 1;
-pub(crate) const THEME_URBAN_TEAL_AMBER: usize = 2;
-pub(crate) const THEME_TRICOLOR_BANDS: usize = 3;
-pub(crate) const THEME_PRISM_CRYSTALS: usize = 4;
-pub(crate) const THEME_EARTHY_CRAFT: usize = 5;
-pub(crate) const THEME_CUSTOM: usize = 6;
+pub(crate) const THEME_CORPORATE_NAVY: usize = 0;
+pub(crate) const THEME_URBAN_TEAL: usize = 1;
+pub(crate) const THEME_VIBRANT_TRICOLOR: usize = 2;
+pub(crate) const THEME_EARTHY_CRAFT: usize = 3;
+pub(crate) const THEME_BRS_WARM_ORANGE: usize = 4;
+pub(crate) const THEME_CUSTOM: usize = 5;
 
 #[cfg(test)]
 #[allow(dead_code)]
-pub(crate) const REPORT_THEME: usize = THEME_NAVY_ORANGE;
+pub(crate) const REPORT_THEME: usize = THEME_CORPORATE_NAVY;
 
 pub(crate) const COVER_THEMES: &[&str] = &[
-    "Classic BPS (Blue/Gold)",
-    "Navy–Orange–White (Template 000–008)",
-    "Urban Modern Teal–Amber (Template 009)",
-    "Dynamic Tri-Color Bands (Template 010)",
-    "Prism Crystals (Template 011)",
-    "Earthy / Editorial Craft (Template 012)",
+    "Corporate Navy & Orange",
+    "Urban Teal & Marigold",
+    "Vibrant Tri-Color (Blue–Green–Orange)",
+    "Earthy Editorial Craft",
+    "BRS Warm Orange & Peach",
     "Custom",
 ];
 
 pub(crate) fn default_theme_for_cover_style(style: usize) -> usize {
     match style {
-        0..=8 => THEME_NAVY_ORANGE,
-        URBAN_STYLE => THEME_URBAN_TEAL_AMBER,
-        TRICOLOR_STYLE => THEME_TRICOLOR_BANDS,
-        PRISM_STYLE => THEME_PRISM_CRYSTALS,
+        0..=8 => THEME_CORPORATE_NAVY,
+        URBAN_STYLE => THEME_URBAN_TEAL,
+        TRICOLOR_STYLE | PRISM_STYLE => THEME_VIBRANT_TRICOLOR,
         QUARTER_STYLE => THEME_EARTHY_CRAFT,
-        _ => THEME_CLASSIC_BPS,
+        13 => THEME_BRS_WARM_ORANGE,
+        _ => THEME_CORPORATE_NAVY,
     }
 }
 
 pub(crate) fn apply_cover_theme_preset(st: &mut PubgenState, preset_idx: usize) {
     st.cover_theme_preset = preset_idx;
     match preset_idx {
-        THEME_CLASSIC_BPS => {
-            st.cover_color_primary = "#0072bc".into();
-            st.cover_color_accent = "#f5ab19".into();
-            st.cover_color_dark = "#122647".into();
-        }
-        THEME_NAVY_ORANGE => {
+        THEME_CORPORATE_NAVY => {
             st.cover_color_primary = "#082641".into();
             st.cover_color_accent = "#f5871f".into();
             st.cover_color_dark = "#082641".into();
         }
-        THEME_URBAN_TEAL_AMBER => {
+        THEME_URBAN_TEAL => {
             st.cover_color_primary = "#034460".into();
             st.cover_color_accent = "#fcb91e".into();
             st.cover_color_dark = "#034460".into();
         }
-        THEME_TRICOLOR_BANDS => {
-            st.cover_color_primary = "#0088d2".into();
-            st.cover_color_accent = "#f38b1e".into();
-            st.cover_color_dark = "#102a3c".into();
-        }
-        THEME_PRISM_CRYSTALS => {
+        THEME_VIBRANT_TRICOLOR => {
             st.cover_color_primary = "#0088d2".into();
             st.cover_color_accent = "#f38b1e".into();
             st.cover_color_dark = "#0a2233".into();
@@ -89,6 +77,11 @@ pub(crate) fn apply_cover_theme_preset(st: &mut PubgenState, preset_idx: usize) 
             st.cover_color_accent = "#e8a33d".into();
             st.cover_color_dark = "#1f2a44".into();
         }
+        THEME_BRS_WARM_ORANGE => {
+            st.cover_color_primary = "#f68839".into();
+            st.cover_color_accent = "#febd27".into();
+            st.cover_color_dark = "#f0c5b5".into();
+        }
         _ => {}
     }
 }
@@ -97,14 +90,14 @@ pub(crate) fn apply_cover_theme_preset(st: &mut PubgenState, preset_idx: usize) 
 /// looks like the reference instead of the amber default.
 #[cfg(test)]
 pub(crate) fn apply_report_palette(st: &mut PubgenState) {
-    apply_cover_theme_preset(st, THEME_NAVY_ORANGE);
+    apply_cover_theme_preset(st, THEME_CORPORATE_NAVY);
 }
 
 /// The traced design-6 palette: deep petrol navy and warm marigold.
 #[cfg(test)]
 #[allow(dead_code)]
 pub(crate) fn apply_urban_palette(st: &mut PubgenState) {
-    apply_cover_theme_preset(st, THEME_URBAN_TEAL_AMBER);
+    apply_cover_theme_preset(st, THEME_URBAN_TEAL);
 }
 
 /// Automatically applies the default color theme preset for the current cover style.
@@ -4144,26 +4137,27 @@ pub(crate) mod tests {
 
     #[test]
     fn test_cover_theme_presets_and_style_defaults() {
-        assert_eq!(COVER_THEMES.len(), 7);
+        assert_eq!(COVER_THEMES.len(), 6);
         for style in 0..=8 {
-            assert_eq!(default_theme_for_cover_style(style), THEME_NAVY_ORANGE);
+            assert_eq!(default_theme_for_cover_style(style), THEME_CORPORATE_NAVY);
         }
-        assert_eq!(default_theme_for_cover_style(URBAN_STYLE), THEME_URBAN_TEAL_AMBER);
-        assert_eq!(default_theme_for_cover_style(TRICOLOR_STYLE), THEME_TRICOLOR_BANDS);
-        assert_eq!(default_theme_for_cover_style(PRISM_STYLE), THEME_PRISM_CRYSTALS);
+        assert_eq!(default_theme_for_cover_style(URBAN_STYLE), THEME_URBAN_TEAL);
+        assert_eq!(default_theme_for_cover_style(TRICOLOR_STYLE), THEME_VIBRANT_TRICOLOR);
+        assert_eq!(default_theme_for_cover_style(PRISM_STYLE), THEME_VIBRANT_TRICOLOR);
         assert_eq!(default_theme_for_cover_style(QUARTER_STYLE), THEME_EARTHY_CRAFT);
+        assert_eq!(default_theme_for_cover_style(13), THEME_BRS_WARM_ORANGE);
 
         let mut st = PubgenState::default();
-        apply_cover_theme_preset(&mut st, THEME_URBAN_TEAL_AMBER);
+        apply_cover_theme_preset(&mut st, THEME_CORPORATE_NAVY);
+        assert_eq!(st.cover_color_primary, "#082641");
+        assert_eq!(st.cover_color_accent, "#f5871f");
+        assert_eq!(st.cover_color_dark, "#082641");
+
+        apply_cover_theme_preset(&mut st, THEME_URBAN_TEAL);
         assert_eq!(st.cover_color_primary, "#034460");
         assert_eq!(st.cover_color_accent, "#fcb91e");
 
-        apply_cover_theme_preset(&mut st, THEME_TRICOLOR_BANDS);
-        assert_eq!(st.cover_color_primary, "#0088d2");
-        assert_eq!(st.cover_color_accent, "#f38b1e");
-        assert_eq!(st.cover_color_dark, "#102a3c");
-
-        apply_cover_theme_preset(&mut st, THEME_PRISM_CRYSTALS);
+        apply_cover_theme_preset(&mut st, THEME_VIBRANT_TRICOLOR);
         assert_eq!(st.cover_color_primary, "#0088d2");
         assert_eq!(st.cover_color_accent, "#f38b1e");
         assert_eq!(st.cover_color_dark, "#0a2233");
@@ -4172,6 +4166,11 @@ pub(crate) mod tests {
         assert_eq!(st.cover_color_primary, "#c75b39");
         assert_eq!(st.cover_color_accent, "#e8a33d");
         assert_eq!(st.cover_color_dark, "#1f2a44");
+
+        apply_cover_theme_preset(&mut st, THEME_BRS_WARM_ORANGE);
+        assert_eq!(st.cover_color_primary, "#f68839");
+        assert_eq!(st.cover_color_accent, "#febd27");
+        assert_eq!(st.cover_color_dark, "#f0c5b5");
     }
 
     #[test]

@@ -68,12 +68,14 @@ fn init_dev_logger() {
 }
 
 fn main() -> eframe::Result<()> {
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "store")))]
     if let Some(result) = craft_update::self_update::finish(&designcraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
         std::process::exit(i32::from(result.is_err()));
     }
     init_dev_logger();
-    // Automatically associate .pubgen files with PGS in Windows Registry (per-user)
+    // Automatically associate .pubgen files with PGS in Windows Registry (per-user);
+    // MSIX Store builds declare file associations in AppxManifest.xml instead.
+    #[cfg(not(feature = "store"))]
     file_assoc::register_pubgen_file_association();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -118,6 +120,9 @@ fn main() -> eframe::Result<()> {
             app.integrated_titlebar = cfg!(target_os = "macos");
             app.custom_titlebar = cfg!(target_os = "windows");
             app.install_framework(&cc.egui_ctx);
+            #[cfg(feature = "store")]
+            app.set_updates_managed(Some("Microsoft Store"));
+            #[cfg(not(feature = "store"))]
             app.set_startup_update_check(true);
             app.services.window_frame = window_frame::service(cc, app.custom_titlebar);
 

@@ -2460,8 +2460,8 @@ impl Default for NewProjectDialog {
             new_chapter_path: String::new(),
             front_matter_workbook: String::new(),
             cover_source: String::new(),
-            cover_style: 11,       // Prism Diamonds
-            cover_theme_preset: 4, // Prism Crystals
+            cover_style: 11,                                           // Prism Diamonds
+            cover_theme_preset: super::covers::THEME_VIBRANT_TRICOLOR, // Vibrant Tri-Color
             cover_include_inside: true,
             cover_include_back: true,
             toc_placement: "afterFrontMatter".into(),
@@ -2935,7 +2935,7 @@ fn render_new_project_cover_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
     // Cover Theme
     ui.horizontal(|ui| {
         ui.label(RichText::new("Color theme:").size(11.0).color(t.text));
-        let cur_theme = COVER_THEMES.get(dialog.cover_theme_preset).copied().unwrap_or("Classic BPS (Blue/Gold)");
+        let cur_theme = COVER_THEMES.get(dialog.cover_theme_preset).copied().unwrap_or(COVER_THEMES[0]);
         let combo_w = (ui.available_width() - 10.0).clamp(120.0, 240.0);
         egui::ComboBox::from_id_salt("new_proj_cover_theme").selected_text(cur_theme).width(combo_w).show_ui(ui, |ui| {
             for (idx, name) in COVER_THEMES.iter().enumerate() {

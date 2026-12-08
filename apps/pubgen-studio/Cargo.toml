@@ -14,6 +14,10 @@ path = "src/main.rs"
 [lints]
 workspace = true
 
+[features]
+# Microsoft Store (MSIX) build: disables self-updates, startup HKCU file-assoc writes, and ArtCraft branding.
+store = ["designcraft-ui-egui/store"]
+
 [dependencies]
 designcraft-engine = { workspace = true }
 pubgen-core = { workspace = true }

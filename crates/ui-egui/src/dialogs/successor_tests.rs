@@ -240,11 +240,11 @@ fn toc_form_adds_a_style_and_ok_makes_the_table_of_contents() {
         assert!(kit::shows(&h, shown), "{shown} is shown for the included style");
     }
     let undo = kit::undo_steps(&h);
-    assert!(h.state().session.doc().unwrap().doc.toc.is_none(), "nothing is made before OK");
+    assert!(h.state().session.doc().unwrap().doc.tocs.is_empty(), "nothing is made before OK");
     kit::click(&mut h, &[Role::Button], "OK", 0);
     assert!(h.state().ui.dialog.is_none());
     let d = &h.state().session.doc().unwrap().doc;
-    let toc = d.toc.clone().unwrap();
+    let toc = d.tocs.first().cloned().unwrap();
     assert_eq!(toc.entries, vec![designcraft_doc::TocEntry::new("Headline", 1)]);
     let text = &d.story(toc.story).unwrap().text;
     assert!(text.starts_with("Contents\n") && text.contains("\nNotes on the Grid\t"), "{text}");
@@ -334,7 +334,7 @@ fn toc_form_bookmarks_checkbox_sets_and_reopens_the_persisted_option() {
     assert!(kit::shows(&h, "Create PDF Bookmarks"));
     kit::click(&mut h, &[Role::Button], "OK", 0);
     assert!(h.state().ui.dialog.is_none());
-    assert!(h.state().session.doc().unwrap().doc.toc.as_ref().unwrap().create_bookmarks);
+    assert!(h.state().session.doc().unwrap().doc.tocs.first().unwrap().create_bookmarks);
     assert!(!h.state().session.doc().unwrap().doc.bookmarks.is_empty());
     kit::reopen(&mut h, "toc.generate");
     kit::click(&mut h, &[Role::CheckBox], "Create PDF Bookmarks", 0);

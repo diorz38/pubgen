@@ -259,8 +259,8 @@ mod visual_regressions {
                     harness.run_steps(4);
                     let stem = format!("designcraft-dock-{}-{width}-{scale}x", brightness.id());
                     harness.render().unwrap().save(directory.join(format!("{stem}.png"))).unwrap();
-                    let tab = crate::panel_docking::tab_id("properties");
-                    let tab = harness.ctx.read_response(tab).unwrap().rect;
+                    use egui_kittest::kittest::Queryable as _;
+                    let tab = harness.get_by_role_and_label(egui::accesskit::Role::Tab, "Properties").rect();
                     let region = serde_json::json!({
                         "screen": [width, 640.0], "scale": scale,
                         "regions": {"dock-tabs": [tab.left(), tab.top(), (width - tab.left()), tab.height()]}

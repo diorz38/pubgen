@@ -62,14 +62,20 @@ fn recent_preview_texture(ctx: &egui::Context, path: &str, modified: Option<std:
 mod framework {
     use super::{DesignApp, START_SCREEN_RECENT, Tokens, json, recent_file_stat, recent_preview_texture};
     use craft_behavior::{Metrics, NavShape, Roving, Sense};
+    #[cfg(not(feature = "store"))]
     use craft_ui_panels::sections::GroupBox;
-    use craft_ui_widgets::buttons::{Button, Link};
+    use craft_ui_widgets::buttons::Button;
+    #[cfg(not(feature = "store"))]
+    use craft_ui_widgets::buttons::Link;
     use craft_ui_widgets::contract::{
         BodyLayout, Common, Component, Container, ContainerProps, Cx, MeasureCx, PaintUi, Pointer as _, Props as _, Role, Scroll, Show as _,
         ShowContainer as _, Sizing, clicked,
     };
-    use craft_ui_widgets::display::{Picture, PictureSize, Shade, Text};
+    #[cfg(not(feature = "store"))]
+    use craft_ui_widgets::display::{Picture, PictureSize};
+    use craft_ui_widgets::display::{Shade, Text};
     use craft_ui_widgets::layout_components::{Row, Stack};
+    #[cfg(not(feature = "store"))]
     use craft_ui_widgets::list::{ThumbAspect, ThumbSize};
     use craft_ui_widgets::runtime::env::Label;
     use craft_ui_widgets::style::{ComponentStyle, FocusLook, StyleCx, TypeRole, Variant};
@@ -209,6 +215,7 @@ mod framework {
                         asks.push(Ask::Run("file.newSample", json!({})));
                     }
                 });
+                #[cfg(not(feature = "store"))]
                 GroupBox::new(tr("Join the ArtCraft community"), None).id_salt("start_community").show(ui, |ui, _| {
                     Row::new().id_salt("start_community_row").fill_width().show(ui, |ui, _| {
                         Picture::painter("", ThumbAspect::SQUARE, move |cx, rect| {

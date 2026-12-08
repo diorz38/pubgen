@@ -376,6 +376,7 @@ mod framework {
                 },
                 |ui, _| {
                     let app_ref = app_cell.borrow();
+                    #[cfg(not(feature = "store"))]
                     // Always one click away: the ArtCraft community Discord.
                     if crate::about::discord_framework(ui, "Discord".to_owned(), "app_bar_discord") {
                         asks.borrow_mut().push(Ask::Run("help.discord", json!({})));

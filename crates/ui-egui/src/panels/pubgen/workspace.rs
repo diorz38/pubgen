@@ -9367,20 +9367,20 @@ Plawad,8.83,7,103.18\n";
         assert!(joined.contains("Chart 03.01 Ratio Sex Population of East Karawang District, 2025"), "must contain English title: {joined}");
 
         // 2. Verify all 8 donut polygon slices were emitted (not just 1!)
-        fn count_polygons(items: &[std::sync::Arc<designcraft_doc::Item>]) -> usize {
+        fn count_polygons<'a>(items: impl Iterator<Item = &'a std::sync::Arc<designcraft_doc::Item>>) -> usize {
             let mut count = 0;
             for it in items {
                 if matches!(it.shape, designcraft_doc::Shape::Polygon) {
                     count += 1;
                 }
                 if let designcraft_doc::Content::Group { ref items } = it.content {
-                    count += count_polygons(items);
+                    count += count_polygons(items.iter());
                 }
             }
             count
         }
 
-        let polygon_items_count: usize = active.doc.spreads.iter().map(|sp| count_polygons(&sp.items)).sum();
+        let polygon_items_count: usize = active.doc.spreads.iter().map(|sp| count_polygons(sp.items.iter())).sum();
         assert!(polygon_items_count >= 7, "must emit at least 7 donut slice polygons, got {polygon_items_count}");
     }
 

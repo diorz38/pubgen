@@ -84,14 +84,19 @@ pub fn show(app: &mut DesignApp, ctx: &egui::Context) {
 
 /// Help › About on the framework: a dialog with its three tabs, the same links, commands and credits.
 mod framework {
-    use super::{ABOUT_TABS, BRAND, DesignApp, SIBLINGS, json, links, paint_chat_icon, paint_mark_in};
+    use super::{ABOUT_TABS, DesignApp, json, links, paint_chat_icon};
+    #[cfg(not(feature = "store"))]
+    use super::{BRAND, SIBLINGS, paint_mark_in};
     use craft_ui_panels::dialog::Dialog as FrameworkDialog;
     use craft_ui_panels::sections::{DialogRole, FooterButton};
     use craft_ui_widgets::buttons::{Button, Link};
     use craft_ui_widgets::choice::Segmented;
     use craft_ui_widgets::contract::{Bind, Entry, LeastWidth, Politeness, Props as _, Show as _, ShowContainer as _, Sizing, announce};
-    use craft_ui_widgets::display::{Divider, Picture, PictureSize, Shade, Text};
+    #[cfg(not(feature = "store"))]
+    use craft_ui_widgets::display::{Divider, Picture, PictureSize};
+    use craft_ui_widgets::display::{Shade, Text};
     use craft_ui_widgets::layout_components::{Row, Stack};
+    #[cfg(not(feature = "store"))]
     use craft_ui_widgets::list::{ThumbAspect, ThumbSize};
     use craft_ui_widgets::primitives::{IconSpec, Span};
     use craft_ui_widgets::runtime::overlay::Backdrop;
@@ -173,59 +178,83 @@ mod framework {
 
     fn about_page(ui: &mut egui::Ui, lang: &str, open: &mut Option<&'static str>, urls: &mut Vec<String>) {
         let tr = |s: &str| crate::i18n::tr(lang, s).to_string();
-        Picture::painter("", ThumbAspect::SQUARE, move |cx, rect| paint_mark_in(cx.painter.ctx(), &cx.painter, rect, BRAND))
-            .id_salt("about_mark")
-            .extent(PictureSize::Thumb(ThumbSize::Large))
-            .show(ui);
-        // The channel's own name and version: DesignCraft (stable) or DesignCraft Nightly.
-        let channel = crate::channel::current();
-        let app_name = match channel {
-            crate::channel::Channel::Stable => tr("DesignCraft"),
-            crate::channel::Channel::NightlyV1 => channel.name().to_string(),
-        };
-        Text::new(app_name).role(TypeRole::Title).sizing(Sizing::FillWidth).show(ui);
-        let version = format!("{} {}", tr("Version"), crate::channel::version());
-        Row::new().id_salt("about_version_row").wrap(true).show(ui, |ui, _| {
-            SelectableText::spans(tr("Version"), vec![Span::new(version.as_str()).muted()]).id_salt("about_version").multiline().show(ui);
-            if Button::new(tr("Copy Version")).id_salt("about_copy_version").show(ui).clicked() {
-                ui.ctx().copy_text(crate::channel::version().to_owned());
-                announce(ui.ctx(), tr("Version copied"), Politeness::Polite);
-            }
-        });
-        // A nightly build says which commit it was made from; the links below include Report an issue.
-        if let Some(commit) = crate::channel::commit() {
-            let short = commit.get(..12).unwrap_or(commit);
-            Text::new(format!("nightly-v1 · {short}")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
-        }
-        Text::new(tr("Page layout for print and screen — fast, open and scriptable.")).sizing(Sizing::FillWidth).show(ui);
-        Text::new(tr("Part of the ArtCraft suite of open creative tools.")).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
-        if discord_button(ui, tr("Join the ArtCraft Discord"), "about_discord") {
-            *open = Some("discord");
-        }
-        Text::new(tr("discord.gg/artcraft — help, feedback and show-and-tell"))
-            .role(TypeRole::Caption)
-            .shade(Shade::Muted)
-            .sizing(Sizing::FillWidth)
-            .show(ui);
-        Row::new().id_salt("about_links").wrap(true).show(ui, |ui, _| {
-            for (text, key) in [("DesignCraft page", "appPage"), ("GitHub", "github"), ("getartcraft.com", "website"), ("Report an issue", "issues")]
-            {
-                if Link::new(tr(text)).url(links::get(key).unwrap_or_default().to_string()).id_salt(key).show(ui).clicked() {
-                    *open = Some(key);
+        #[cfg(feature = "store")]
+        {
+            let _ = (open, urls);
+            Text::new("Publication Generator Studio").role(TypeRole::Title).sizing(Sizing::FillWidth).show(ui);
+            let version = format!("{} {}", tr("Version"), crate::channel::version());
+            Row::new().id_salt("about_version_row").wrap(true).show(ui, |ui, _| {
+                SelectableText::spans(tr("Version"), vec![Span::new(version.as_str()).muted()]).id_salt("about_version").multiline().show(ui);
+                if Button::new(tr("Copy Version")).id_salt("about_copy_version").show(ui).clicked() {
+                    ui.ctx().copy_text(crate::channel::version().to_owned());
+                    announce(ui.ctx(), tr("Version copied"), Politeness::Polite);
                 }
-            }
-        });
-        Divider::horizontal().show(ui);
-        Text::new(tr("More ArtCraft apps")).role(TypeRole::BodyStrong).sizing(Sizing::FillWidth).show(ui);
-        Row::new().id_salt("about_siblings").wrap(true).show(ui, |ui, _| {
-            for (slug, name, what) in SIBLINGS {
-                let url = format!("{}/apps/{slug}", links::WEBSITE);
-                if Button::new((*name).to_owned()).id_salt(("about_sibling", *slug)).tooltip(format!("{} — {url}", tr(what))).show(ui).clicked() {
-                    urls.push(url);
+            });
+            Text::new("Publisher: Budi Yunior").role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+            Text::new("Automated publication orchestrator and page-layout studio.").sizing(Sizing::FillWidth).show(ui);
+            Text::new("Based on DesignCraft by the ArtCraft team.").shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+            Row::new().id_salt("about_links").wrap(true).show(ui, |ui, _| {
+                let _ = Link::new("Privacy Policy").url("https://diorz38.github.io/pubgen/privacy-policy.html".to_owned()).id_salt("privacy").show(ui);
+                let _ = Link::new("GitHub").url("https://github.com/diorz38/pubgen".to_owned()).id_salt("github").show(ui);
+            });
+            Text::new(tr("Open source. No telemetry.")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+        }
+        #[cfg(not(feature = "store"))]
+        {
+            Picture::painter("", ThumbAspect::SQUARE, move |cx, rect| paint_mark_in(cx.painter.ctx(), &cx.painter, rect, BRAND))
+                .id_salt("about_mark")
+                .extent(PictureSize::Thumb(ThumbSize::Large))
+                .show(ui);
+            // The channel's own name and version: DesignCraft (stable) or DesignCraft Nightly.
+            let channel = crate::channel::current();
+            let app_name = match channel {
+                crate::channel::Channel::Stable => tr("DesignCraft"),
+                crate::channel::Channel::NightlyV1 => channel.name().to_string(),
+            };
+            Text::new(app_name).role(TypeRole::Title).sizing(Sizing::FillWidth).show(ui);
+            let version = format!("{} {}", tr("Version"), crate::channel::version());
+            Row::new().id_salt("about_version_row").wrap(true).show(ui, |ui, _| {
+                SelectableText::spans(tr("Version"), vec![Span::new(version.as_str()).muted()]).id_salt("about_version").multiline().show(ui);
+                if Button::new(tr("Copy Version")).id_salt("about_copy_version").show(ui).clicked() {
+                    ui.ctx().copy_text(crate::channel::version().to_owned());
+                    announce(ui.ctx(), tr("Version copied"), Politeness::Polite);
                 }
+            });
+            // A nightly build says which commit it was made from; the links below include Report an issue.
+            if let Some(commit) = crate::channel::commit() {
+                let short = commit.get(..12).unwrap_or(commit);
+                Text::new(format!("nightly-v1 · {short}")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
             }
-        });
-        Text::new(tr("Open source. No telemetry.")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+            Text::new(tr("Page layout for print and screen — fast, open and scriptable.")).sizing(Sizing::FillWidth).show(ui);
+            Text::new(tr("Part of the ArtCraft suite of open creative tools.")).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+            if discord_button(ui, tr("Join the ArtCraft Discord"), "about_discord") {
+                *open = Some("discord");
+            }
+            Text::new(tr("discord.gg/artcraft — help, feedback and show-and-tell"))
+                .role(TypeRole::Caption)
+                .shade(Shade::Muted)
+                .sizing(Sizing::FillWidth)
+                .show(ui);
+            Row::new().id_salt("about_links").wrap(true).show(ui, |ui, _| {
+                for (text, key) in [("DesignCraft page", "appPage"), ("GitHub", "github"), ("getartcraft.com", "website"), ("Report an issue", "issues")]
+                {
+                    if Link::new(tr(text)).url(links::get(key).unwrap_or_default().to_string()).id_salt(key).show(ui).clicked() {
+                        *open = Some(key);
+                    }
+                }
+            });
+            Divider::horizontal().show(ui);
+            Text::new(tr("More ArtCraft apps")).role(TypeRole::BodyStrong).sizing(Sizing::FillWidth).show(ui);
+            Row::new().id_salt("about_siblings").wrap(true).show(ui, |ui, _| {
+                for (slug, name, what) in SIBLINGS {
+                    let url = format!("{}/apps/{slug}", links::WEBSITE);
+                    if Button::new((*name).to_owned()).id_salt(("about_sibling", *slug)).tooltip(format!("{} — {url}", tr(what))).show(ui).clicked() {
+                        urls.push(url);
+                    }
+                }
+            });
+            Text::new(tr("Open source. No telemetry.")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
+        }
     }
 }
 

@@ -943,7 +943,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
     ui.horizontal(|ui| {
         ui.label(RichText::new("Theme:").size(11.0).color(t.text));
         let themes = super::covers::COVER_THEMES;
-        let cur_theme = themes.get(st.cover_theme_preset).copied().unwrap_or("Classic BPS (Blue/Gold)");
+        let cur_theme = themes.get(st.cover_theme_preset).copied().unwrap_or(themes[0]);
         let prev_theme = st.cover_theme_preset;
         let combo_w = (ui.available_width() - 56.0).clamp(110.0, 220.0);
         egui::ComboBox::from_id_salt("pubgen_cover_theme").selected_text(cur_theme).width(combo_w).show_ui(ui, |ui| {

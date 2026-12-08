@@ -647,6 +647,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "ui:window.brightness",
         ],
     ),
+    #[cfg(not(feature = "store"))]
     (
         "Help",
         &[
@@ -657,6 +658,16 @@ pub const MENUS: &[(&str, &[&str])] = &[
             "ui:help.issues",
             "ui:help.website",
             "-",
+            "cmd:file.newSample",
+            "-",
+            "ui:help.checkForUpdates",
+            "ui:help.about",
+        ],
+    ),
+    #[cfg(feature = "store")]
+    (
+        "Help",
+        &[
             "cmd:file.newSample",
             "-",
             "ui:help.checkForUpdates",

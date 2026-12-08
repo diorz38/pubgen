@@ -17,7 +17,7 @@ fn main() {
     res.set_icon(&ico_str)
         .set("ProductName", "Publication Generator Studio")
         .set("FileDescription", "Publication Generator Studio")
-        .set("CompanyName", "Learning Machines LLC")
+        .set("CompanyName", "Budi Yunior")
         .set("LegalCopyright", "Copyright (c) the authors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "pgs.exe")
         .set("InternalName", "pgs");

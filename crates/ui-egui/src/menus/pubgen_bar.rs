@@ -74,7 +74,7 @@ fn mode_tab_button(ui: &mut egui::Ui, label: &str, active: bool, tip: &str) -> e
 pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
     let orchestrator = is_orchestrator_mode(ui.ctx());
 
-    ui.horizontal(|ui| {
+    ui.scope(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
 
         // --- DesignCraft Button ---
