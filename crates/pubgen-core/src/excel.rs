@@ -217,6 +217,7 @@ pub fn ingest_workbook(path: &Path) -> Result<IngestReport, IngestError> {
                     kind: CardKind::Divider,
                     scope: CardScope::NewPage,
                     source: div_source,
+                    card_source: None,
                     title: card_title.clone(),
                     settings: div_settings,
                 };
@@ -264,7 +265,7 @@ pub fn ingest_workbook(path: &Path) -> Result<IngestReport, IngestError> {
             }
         }
 
-        metadata.cards.push(PublicationCard { id: file_name, kind, scope, source: card_source, title: card_title, settings: card_settings });
+        metadata.cards.push(PublicationCard { id: file_name, kind, scope, source: card_source, card_source: None, title: card_title, settings: card_settings });
     }
 
     Ok(IngestReport { profile_id: profile_id.to_string(), metadata, csv, text: texts, assets, warnings })
@@ -305,6 +306,7 @@ fn ingest_cover_sheet(
                 kind: CardKind::Cover,
                 scope: CardScope::NewPage,
                 source: Some(csv_path),
+                card_source: None,
                 title: if !metadata.title.is_empty() {
                     if metadata.profile_id == "bps_dda" { metadata.title.clone() } else { format!("Sampul Rilis: {}", metadata.title) }
                 } else if metadata.profile_id == "bps_dda" {

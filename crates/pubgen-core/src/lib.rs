@@ -10,6 +10,7 @@ pub mod excel;
 pub mod excel_export;
 pub mod glossary_fix;
 pub mod manifest;
+pub mod native_docs;
 pub mod plan;
 pub mod profile;
 pub mod report;
@@ -23,13 +24,14 @@ pub use compiler::PublicationCompiler;
 pub use container::{ContainerError, OpenedProject, ProjectContent, open_pubgen, save_pubgen};
 pub use excel_export::{ExportError, export_workbook};
 pub use manifest::{BuildSettings, ChapterEntry, DocumentSettings, PubgenManifest, ValidationReport};
+pub use native_docs::{ChartData, ChartSeries, ColumnNode, FragmentDoc, NarrativeBlock, NarrativeDoc, TableData, TableNoteItem, TextAlign, TextSpan};
 pub use plan::{CommandPlan, PublicationOp};
 pub use profile::{LayoutGeometry, ProfileId, ProfileService, PublicationProfile};
 pub use report::{ChapterReport, CompileReport, DiagnosticItem, DiagnosticSeverity, OutputArtifacts};
 pub use translation::{TmEntry, TmOrigin, TranslationMemory, now_stamp};
 pub use translation_units::{TransUnit, UnitRole, collect_units, is_skippable, protected_names, split_header_stacks};
 pub use workspace::{
-    CardKind, CardScope, Glossary, GlossaryEntry, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata,
-    Slot,
+    CardKind, CardScope, CardSource, Glossary, GlossaryEntry, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard,
+    PublicationMetadata, Slot,
 };
 pub use workspace_validation::{ValidationSeverity, WorkspaceDiagnostic, WorkspaceDraft};

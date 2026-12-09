@@ -923,6 +923,7 @@ impl OrchestratorWorkspaceState {
                     },
                     scope: if card.scope_new_page { pubgen_core::CardScope::NewPage } else { pubgen_core::CardScope::NewObject },
                     source: if card.source.is_empty() || card.source == "Tanpa sumber" { None } else { Some(card.source.clone()) },
+                    card_source: None,
                     title: card.title.clone(),
                     settings,
                 }
@@ -2120,6 +2121,42 @@ fn bundled_sample_file(relative: &str) -> Option<std::path::PathBuf> {
     sample_file_candidates(relative).into_iter().find(|path| path.is_file())
 }
 
+/// Seeds `state.cards` from `pubgen_core::ProfileService::seed_cards` when the workspace
+/// has no cards yet or has not been modified (`!state.is_dirty`), allowing blank projects
+/// to start without an `.xlsx` workbook.
+pub fn seed_workspace_from_profile(state: &mut OrchestratorWorkspaceState, profile_id: &str) {
+    if !state.cards.is_empty() && state.is_dirty {
+        return;
+    }
+    state.cards.clear();
+    let seeded = pubgen_core::ProfileService::seed_cards(profile_id);
+    for (idx, core_card) in seeded.into_iter().enumerate() {
+        let kind = match core_card.kind {
+            pubgen_core::CardKind::Cover => CardKind::Cover,
+            pubgen_core::CardKind::Toc => CardKind::Toc,
+            pubgen_core::CardKind::Table => CardKind::Table,
+            pubgen_core::CardKind::Chart => CardKind::Chart,
+            pubgen_core::CardKind::MapChart => CardKind::MapChart,
+            pubgen_core::CardKind::Narrative => CardKind::Narrative,
+            pubgen_core::CardKind::Image => CardKind::Image,
+            pubgen_core::CardKind::Divider => CardKind::Divider,
+        };
+        let is_new_page = matches!(core_card.scope, pubgen_core::CardScope::NewPage);
+        let mut card = PublicationCard::new_with(kind, &core_card.title, "Starter template", "Manual", idx + 1, is_new_page);
+        card.chapter_id = core_card.id;
+        for (k, v) in core_card.settings {
+            if let Some(s) = v.as_str() {
+                card.settings.insert(k, s.to_string());
+            } else {
+                card.settings.insert(k, v.to_string());
+            }
+        }
+        state.cards.push(card);
+    }
+    state.is_dirty = true;
+    refresh_detected_slots(state);
+}
+
 pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t: &Tokens, lang: &str) {
     let r = ui.available_rect_before_wrap();
     ui.painter().rect_filled(r, 0.0, t.panel_darker);
@@ -2241,6 +2278,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                         state.selected_profile = "bps_dda".into();
                         state.page_layout_facing = true;
                         state.paper_size = "A4 (210 x 297 mm)".into();
+                        seed_workspace_from_profile(state, "bps_dda");
                         state.view = OrchestratorView::Studio;
                     }
 
@@ -2257,6 +2295,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                         state.selected_profile = "bps_brs".into();
                         state.page_layout_facing = false;
                         state.paper_size = "A4 (210 x 297 mm)".into();
+                        seed_workspace_from_profile(state, "bps_brs");
                         state.view = OrchestratorView::Studio;
                     }
 
@@ -2266,6 +2305,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                         state.selected_profile = "generic_report".into();
                         state.page_layout_facing = false;
                         state.paper_size = "A4 (210 x 297 mm)".into();
+                        seed_workspace_from_profile(state, "generic_report");
                         state.view = OrchestratorView::Studio;
                     }
 
@@ -2283,6 +2323,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                         state.selected_profile = "bps_general_report".into();
                         state.page_layout_facing = true;
                         state.paper_size = "A4 (210 x 297 mm)".into();
+                        seed_workspace_from_profile(state, "bps_general_report");
                         state.view = OrchestratorView::Studio;
                     }
                 });
@@ -5428,6 +5469,9 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
     let mut close = false;
     let mut delete_card = false;
+    let mut duplicate_card = false;
+    let mut move_prev = false;
+    let mut move_next = false;
     let mut insert_before = false;
     let mut insert_after = false;
     let mut apply_all_tables = false;
@@ -6369,6 +6413,16 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                     state.card_delete_confirm = true;
                 }
 
+                if ui.add_enabled(idx > 0, egui::Button::new("◀")).on_hover_text(crate::i18n::tr(lang, "Move Earlier")).clicked() {
+                    move_prev = true;
+                }
+                if ui.add_enabled(idx + 1 < state.cards.len(), egui::Button::new("▶")).on_hover_text(crate::i18n::tr(lang, "Move Later")).clicked() {
+                    move_next = true;
+                }
+                if ui.button(crate::i18n::tr(lang, "Duplicate")).clicked() {
+                    duplicate_card = true;
+                }
+
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.add(egui::Button::new(RichText::new(format!("✓ {}", crate::i18n::tr(lang, "Save & Close"))).font(semibold(11.0)).color(Color32::WHITE)).fill(t.accent_strong)).clicked() {
                         close = true;
@@ -6413,6 +6467,39 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
         state.card_delete_confirm = false;
         state.editing_card_idx = None;
         state.last_editing_card_idx = None;
+        state.is_dirty = true;
+        refresh_detected_slots(state);
+    } else if move_prev && idx > 0 {
+        state.cards.swap(idx, idx - 1);
+        for (i, c) in state.cards.iter_mut().enumerate() {
+            c.page = i + 1;
+        }
+        state.editing_card_idx = Some(idx - 1);
+        state.last_editing_card_idx = None;
+        state.is_dirty = true;
+        refresh_detected_slots(state);
+    } else if move_next && idx + 1 < state.cards.len() {
+        state.cards.swap(idx, idx + 1);
+        for (i, c) in state.cards.iter_mut().enumerate() {
+            c.page = i + 1;
+        }
+        state.editing_card_idx = Some(idx + 1);
+        state.last_editing_card_idx = None;
+        state.is_dirty = true;
+        refresh_detected_slots(state);
+    } else if duplicate_card {
+        let mut cloned = state.cards[idx].clone();
+        cloned.title = format!("{} (Copy)", cloned.title);
+        if !cloned.chapter_id.is_empty() {
+            cloned.chapter_id = format!("{}_copy", cloned.chapter_id);
+        }
+        state.cards.insert(idx + 1, cloned);
+        for (i, c) in state.cards.iter_mut().enumerate() {
+            c.page = i + 1;
+        }
+        state.editing_card_idx = Some(idx + 1);
+        state.last_editing_card_idx = None;
+        state.is_dirty = true;
         refresh_detected_slots(state);
     } else if insert_before {
         let new_card = PublicationCard::new_with(state.new_card_kind, "Item Baru", "Draf konten", "Manual", idx + 1, true);
@@ -9668,5 +9755,22 @@ Triwulan IV,162.7,8.2\n";
             }
         }
         assert!(rendered_count >= 3, "must render at least 3 chart pages, rendered {rendered_count}");
+    }
+
+    #[test]
+    fn seed_workspace_from_profile_populates_blank_project_only() {
+        let mut state = OrchestratorWorkspaceState::default();
+        state.cards.clear();
+        state.is_dirty = false;
+
+        seed_workspace_from_profile(&mut state, "bps_dda");
+        assert!(!state.cards.is_empty(), "DDA profile seeds starter cards");
+        assert!(state.is_dirty);
+        let count = state.cards.len();
+        assert_eq!(state.cards[0].kind, CardKind::Cover);
+
+        // Calling again once the workspace is dirty must not overwrite existing cards.
+        seed_workspace_from_profile(&mut state, "bps_brs");
+        assert_eq!(state.cards.len(), count);
     }
 }

@@ -117,6 +117,7 @@ mod tests {
                 kind: CardKind::Table,
                 scope: CardScope::NewPage,
                 source: Some("T1.csv".into()),
+                card_source: None,
                 title: "Table".into(),
                 settings: BTreeMap::new(),
             }],

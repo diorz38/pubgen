@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const PUBGEN_FORMAT_VERSION: u32 = 1;
+pub const PUBGEN_FORMAT_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectManifest {
@@ -55,6 +55,20 @@ pub enum Language {
     IdEn,
 }
 
+/// Explicit source binding for a [`PublicationCard`], allowing native embedded
+/// payloads (`.pubgen` v3) alongside legacy external/embedded paths (v1/v2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "ref", rename_all = "snake_case")]
+pub enum CardSource {
+    ExternalPath(String),
+    EmbeddedCsv(String),
+    EmbeddedText(String),
+    EmbeddedNarrative(String),
+    EmbeddedFragment(String),
+    EmbeddedTable(String),
+    EmbeddedChart(String),
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublicationCard {
     pub id: String,
@@ -62,6 +76,8 @@ pub struct PublicationCard {
     pub scope: CardScope,
     #[serde(default)]
     pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card_source: Option<CardSource>,
     #[serde(default)]
     pub title: String,
     #[serde(default)]
@@ -154,6 +170,7 @@ mod tests {
             kind: CardKind::Table,
             scope: CardScope::NewPage,
             source: None,
+            card_source: None,
             title: String::new(),
             settings: BTreeMap::new(),
         };

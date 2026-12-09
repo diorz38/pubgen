@@ -1270,6 +1270,7 @@ mod tests {
             kind: CardKind::Table,
             scope: CardScope::NewPage,
             source: None,
+            card_source: None,
             title: title.into(),
             settings: Default::default(),
         }
