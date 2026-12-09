@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="668" height="473" viewBox="0 0 668 473">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="0" y1="0" x2="587.423" y2="331.838" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b8b9bb"/>
+      <stop offset="0.35" stop-color="#dcdcdc"/>
+      <stop offset="0.52" stop-color="#f0f0f0"/>
+      <stop offset="0.78" stop-color="#d4d5d7"/>
+      <stop offset="1" stop-color="#c4c5c7"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="348" y1="0" x2="447.136" y2="231.558" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2b3f50"/>
+      <stop offset="1" stop-color="#223342"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="232" y1="112" x2="668" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#96989b"/>
+      <stop offset="0.5" stop-color="#b4b6b9"/>
+      <stop offset="1" stop-color="#a2a4a8"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="136" y1="188" x2="453" y2="188" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a8cd34"/>
+      <stop offset="1" stop-color="#8fb12d"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="136" y1="153" x2="600.368" y2="384.603" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#9dc231"/>
+      <stop offset="0.5" stop-color="#b2d438"/>
+      <stop offset="1" stop-color="#a8cc35"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-6" x1="0" y1="105" x2="359.958" y2="396.488" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2b3f50"/>
+      <stop offset="1" stop-color="#223342"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-7" x1="200" y1="0" x2="230" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#000000" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-8" x1="278" y1="0" x2="334" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="0.65" stop-color="#000000" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-9" x1="334" y1="0" x2="394" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.45"/>
+      <stop offset="0.35" stop-color="#ffffff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-10" x1="438" y1="0" x2="468" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#000000" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <title>Company Profile Brochure Cover</title>
+  <g id="background">
+    <rect id="bg-metallic-grey" x="0" y="0" width="668" height="473" fill="url(#linear-gradient-1)"/>
+  </g>
+  <g id="geometric-shapes">
+    <polygon id="top-right-green-ribbon" points="303,0 348,0 607,124 590,137" fill="#8fb033" fill-opacity="0.88"/>
+    <polygon id="top-right-navy-corner" points="348,0 668,0 668,112 635,137" fill="url(#linear-gradient-2)"/>
+    <polygon id="middle-grey-ribbon" points="232,185 433,203 668,112 668,139 453,270" fill="url(#linear-gradient-3)"/>
+    <polygon id="chevron-light-separator" points="64,129 453,270 668,139 668,145 453,275" fill="#eaedf0"/>
+    <polygon id="chevron-navy-stripe" points="64,129 453,275 668,145 453,309 64,136" fill="#293c4d"/>
+    <polygon id="chevron-green-separator" points="164,183 453,309 668,145 668,153 453,316" fill="#e6ebef"/>
+    <polygon id="green-chevron-left" points="172,188 453,316 453,473 298,473 136,263" fill="url(#linear-gradient-4)"/>
+    <polygon id="green-chevron-shadow" points="164,183 453,316 668,153 668,166 453,332 160,192" fill="#89a82b" fill-opacity="0.35"/>
+    <polygon id="green-body-main" points="453,316 668,153 668,473 298,473 136,263 172,188" fill="url(#linear-gradient-5)"/>
+    <polygon id="left-navy-panel" points="0,105 172,188 136,263 298,473 0,473" fill="url(#linear-gradient-6)"/>
+  </g>
+  <g id="spine-fold-effects">
+    <rect id="fold-crease-left" x="200" y="0" width="30" height="473" fill="url(#linear-gradient-7)"/>
+    <rect id="spine-shadow-left" x="278" y="0" width="56" height="473" fill="url(#linear-gradient-8)"/>
+    <rect id="spine-highlight-right" x="334" y="0" width="60" height="473" fill="url(#linear-gradient-9)"/>
+    <rect id="fold-crease-right" x="438" y="0" width="30" height="473" fill="url(#linear-gradient-10)"/>
+  </g>
+  <g id="brand-logo">
+    <g id="logo-mark">
+      <path id="logo-green-chevron" d="M582.5 16.5 L570.5 28.5 C568.833 30.167 568.833 31.833 570.5 33.5 L582.5 45.5 C584.167 47.167 585.833 47.167 587.5 45.5 L589.5 43.5 C590.5 42.5 590.5 41.5 589.5 40.5 L579.5 31 L589.5 21.5 C590.5 20.5 590.5 19.5 589.5 18.5 L587.5 16.5 C585.833 14.833 584.167 14.833 582.5 16.5 Z" fill="#9dc231"/>
+      <path id="logo-white-diamond" d="M590.414 24.636 L595.364 29.586 C596.145 30.367 596.145 31.633 595.364 32.414 L590.414 37.364 C589.633 38.145 588.367 38.145 587.586 37.364 L582.636 32.414 C581.855 31.633 581.855 30.367 582.636 29.586 L587.586 24.636 C588.367 23.855 589.633 23.855 590.414 24.636 Z" fill="#ffffff"/>
+    </g>
+    <text id="logo-text" transform="matrix(1 0 0 1 602 36)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="18" font-weight="900" fill="#ffffff"><tspan x="0" y="0">Logo</tspan></text>
+  </g>
+  <g id="contact-section">
+    <text id="contact-heading" transform="matrix(1 0 0 1 133 360)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="12" font-weight="900" fill="#ffffff" text-anchor="middle"><tspan x="0" y="0">GET IN TOUCH</tspan></text>
+    <g id="contact-phone">
+      <circle id="icon-phone-ring" cx="133" cy="380" r="6" fill="none" stroke="#9dc231" stroke-width="1.4"/>
+      <path id="icon-phone-glyph" d="M131 377.5 C131 377.5 130.5 379 131.8 380.8 C133 382.5 134.8 382.5 135.2 382 L135.5 381.2 L134.2 380.5 L133.6 381 C133.2 380.8 132.4 380 132.1 379.4 L132.6 378.8 L132 377.5 Z" fill="#9dc231"/>
+      <text id="contact-phone-text" transform="matrix(1 0 0 1 133 396)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="6.5" fill="#d0dae3" text-anchor="middle"><tspan x="0" y="0">+000 111 222 333</tspan></text>
+    </g>
+    <g id="contact-web">
+      <circle id="icon-web-ring" cx="133" cy="409" r="6" fill="none" stroke="#9dc231" stroke-width="1.4"/>
+      <circle id="icon-web-globe" cx="133" cy="409" r="3.2" fill="none" stroke="#9dc231" stroke-width="0.9"/>
+      <ellipse id="icon-web-meridian" cx="133" cy="409" rx="1.5" ry="3.2" fill="none" stroke="#9dc231" stroke-width="0.8"/>
+      <line id="icon-web-equator" x1="129.8" y1="409" x2="136.2" y2="409" fill="#000000" stroke="#9dc231" stroke-width="0.8"/>
+      <text id="contact-web-text" transform="matrix(1 0 0 1 133 425)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="6.5" fill="#d0dae3" text-anchor="middle"><tspan x="0" y="0">yoururl@namehere</tspan></text>
+    </g>
+    <g id="contact-location">
+      <circle id="icon-location-ring" cx="133" cy="439" r="6" fill="none" stroke="#9dc231" stroke-width="1.4"/>
+      <polygon id="icon-location-home" points="133,435.8 129.8,438.5 130.8,438.5 130.8,441.5 132.3,441.5 132.3,439.7 133.7,439.7 133.7,441.5 135.2,441.5 135.2,438.5 136.2,438.5" fill="#9dc231"/>
+      <text id="contact-location-text" transform="matrix(1 0 0 1 133 455)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="6.5" fill="#d0dae3" text-anchor="middle"><tspan x="0" y="0">Your Location Here</tspan></text>
+    </g>
+  </g>
+  <g id="cover-title-section">
+    <text id="title-company" transform="matrix(1 0 0 1 348 365)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="19" font-weight="300" fill="#465723" letter-spacing="0.5"><tspan x="0" y="0">COMPANY</tspan></text>
+    <text id="title-profile" transform="matrix(1 0 0 1 348 393)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="22" font-weight="900" fill="#ffffff" letter-spacing="0.5"><tspan x="0" y="0">PROFILE</tspan></text>
+    <text id="title-brochure" transform="matrix(1 0 0 1 348 421)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="22" font-weight="900" fill="#293c4d" letter-spacing="0.5"><tspan x="0" y="0">BROCHURE</tspan></text>
+    <g id="cover-description">
+      <text id="desc-line-1" transform="matrix(1 0 0 1 348 443)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="6.5" fill="#f3f8df"><tspan x="0" y="0">Lorem Ipsum is simply dummy text of the printing and typesetting industry.</tspan></text>
+      <text id="desc-line-2" transform="matrix(1 0 0 1 348 454)" x="0" y="0" xml:space="preserve" font-family="Arial, sans-serif" font-size="6.5" fill="#f3f8df"><tspan x="0" y="0">Lorem Ipsum has been the industry&apos;s standard dummy text ever</tspan></text>
+    </g>
+  </g>
+</svg>

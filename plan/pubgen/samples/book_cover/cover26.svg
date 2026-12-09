@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="320" height="456" viewBox="0 0 320 456">
+  <defs>
+    <clipPath id="clip-path-1">
+      <path d="M0 0 L320 0 L320 456 L0 456 Z"/>
+    </clipPath>
+  </defs>
+  <title>Untitled-1</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g clip-path="url(#clip-path-1)">
+      <rect x="0" y="0" width="320" height="456" fill="#ffffff"/>
+      <rect x="0" y="385.5" width="320" height="70.5" fill="#5415bc"/>
+      <rect x="65" y="219.5" width="255" height="218.5" fill="#7b85a2"/>
+      <polygon points="145,456 145,318.5 320,318.5 320,320.5 147,320.5 147,456" fill="#ffffff"/>
+      <rect x="181.65" y="187.8" width="121.9" height="63.8" fill="#5415bc"/>
+    </g>
+  </g>
+</svg>

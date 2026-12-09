@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="595.276" height="841.89" viewBox="0 0 595.276 841.89">
+  <defs>
+    <clipPath id="clip-path-1">
+      <path d="M0 0 L595.276 0 L595.276 841.89 L0 841.89 Z"/>
+    </clipPath>
+    <linearGradient id="linear-gradient-1" x1="0" y1="0" x2="595.276" y2="715.606" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d6d6d6"/>
+      <stop offset="0.55" stop-color="#ebebeb"/>
+      <stop offset="1" stop-color="#fafafa"/>
+    </linearGradient>
+  </defs>
+  <title>Untitled-1</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g clip-path="url(#clip-path-1)">
+      <rect x="0" y="0" width="595.276" height="841.89" fill="url(#linear-gradient-1)"/>
+      <rect x="0" y="0" width="36" height="841.89" fill="#ffffff"/>
+      <path d="M376 0 L595.276 0 L595.276 386 L504 476 C455 524 375 524 326 476 L215 365 C167 317 167 237 215 189 Z" fill="#c6cbce"/>
+      <path d="M0 197.8 L116 197.8 C145 197.8 174 210 195 231 L266 302 C286 322 295 350 295 378 L295 472 C295 500 286 528 266 548 L195 619 C174 640 145 651.7 116 651.7 L0 651.7 Z" fill="#03364b"/>
+      <rect x="0" y="697.2" width="595.276" height="144.69" fill="#1e5569"/>
+      <rect x="0" y="197.8" width="36" height="644.09" fill="#ffffff" opacity="0.07"/>
+    </g>
+  </g>
+</svg>

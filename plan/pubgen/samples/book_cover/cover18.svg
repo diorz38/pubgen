@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 595.276 841.89">
+  <defs>
+    <style>
+      .cls-1{fill:url(#linear-gradient-1)}
+      .cls-2{fill:url(#linear-gradient-2)}
+      .cls-3{fill:url(#linear-gradient-3);opacity:0.55}
+      .cls-4{fill:url(#linear-gradient-4)}
+      .cls-5{fill:#ffffff}
+      .cls-6{fill:#04101c;opacity:0.55}
+      .cls-7{fill:url(#linear-gradient-5)}
+      .cls-8{font-family:&apos;Arial Narrow&apos;, sans-serif;font-size:31px;font-weight:900;fill:#ffffff}
+      .cls-9{font-family:&apos;Arial Narrow&apos;, sans-serif;font-size:31px;font-weight:900;fill:#ff922e}
+      .cls-10{fill:#ff8e2b}
+      .cls-11{fill:none;stroke:#0b253e;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+      .cls-12{font-family:Arial, sans-serif;font-size:1.9px;fill:#cfd8e3;text-anchor:middle}
+      .cls-13{fill:none;stroke:#0b253e;stroke-width:0.9}
+      .cls-14{fill:none;stroke:#0b253e;stroke-width:0.8}
+      .cls-15{fill:#000000;stroke:#0b253e;stroke-width:0.8}
+      .cls-16{fill:#0b253e}
+      .cls-17{fill:#000000;stroke:#ff8e2b;stroke-width:0.7}
+      .cls-18{font-family:Arial, sans-serif;font-size:11px;fill:#ffffff;text-anchor:end}
+      .cls-19{fill:none;stroke:#ffffff;stroke-width:1.5}
+      .cls-20{font-family:&apos;Arial Narrow&apos;, sans-serif;font-size:37px;font-weight:900;fill:#ffffff;text-anchor:end}
+      .cls-21{font-family:&apos;Arial Narrow&apos;, sans-serif;font-size:9.5px;fill:#ffffff;text-anchor:end}
+      .cls-22{fill:#000000;stroke:#ffffff;stroke-width:0.9}
+      .cls-23{font-family:Arial, sans-serif;font-size:5.5px;font-weight:bold;fill:#ff922e;text-anchor:end}
+      .cls-24{font-family:Arial, sans-serif;font-size:4.8px;fill:#cfd8e3;text-anchor:end}
+    </style>
+    <linearGradient id="linear-gradient-1" x1="0" y1="1" x2="0" y2="514.829" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f2f5f7"/>
+      <stop offset="0.6" stop-color="#e9eef1"/>
+      <stop offset="1" stop-color="#dfe6ea"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="0" y1="187.745" x2="336.191" y2="467.454" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff5722"/>
+      <stop offset="0.55" stop-color="#ff7a29"/>
+      <stop offset="1" stop-color="#ff9b34"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="0" y1="306.321" x2="242.256" y2="446.776" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff6b26" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#ffa73b" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="0" y1="411.546" x2="0" y2="841.89" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0d263f"/>
+      <stop offset="1" stop-color="#081c30"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-5" x1="596.371" y1="445.589" x2="334.088" y2="663.515" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff5e28"/>
+      <stop offset="0.5" stop-color="#ff852e"/>
+      <stop offset="1" stop-color="#ffa133"/>
+    </linearGradient>
+  </defs>
+  <title>Artboard 1</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g>
+      <rect id="bg-sky" x="0" y="1" width="596.371" height="513.829" class="cls-1"/>
+      <path id="orange-wave-left" d="M0 187.745 C62.776 289.193 151.054 360.999 264.836 403.158 L284.453 430.826 C166.748 404.477 71.931 437.413 0 529.64 Z" class="cls-2"/>
+      <path id="orange-wave-left-accent" d="M0 306.321 C68.008 352.434 154.325 391.959 258.95 424.897 C158.248 402.5 71.931 437.413 0 529.64 Z" class="cls-3"/>
+      <path id="navy-main-body" d="M0 529.64 C71.931 437.413 160.21 399.206 264.836 415.016 C336.767 425.555 447.278 437.413 596.371 450.589 L596.371 841.89 L0 841.89 Z" class="cls-4"/>
+      <path id="white-wave-divider" d="M0 180.793 C62.776 282.241 151.054 354.046 264.836 396.206 C369.461 438.366 479.974 446.271 596.371 419.921 L596.371 447.589 C473.434 473.938 362.923 464.717 264.836 419.921 C151.054 375.125 62.776 298.711 0 190.674 Z" class="cls-5"/>
+      <polygon id="orange-card-shadow" points="370.77,460.47 374.693,460.47 374.693,723.314 596.371,723.314 596.371,719.361 374.693,719.361" class="cls-6"/>
+      <path id="orange-card-right" d="M374.693 455.47 C449.24 462.057 523.133 458.765 596.371 445.589 L596.371 712.385 L374.693 712.385 Z" class="cls-7"/>
+      <text id="headline-your" transform="matrix(1.962 0 0 1.976 33.35 612.643)" x="0" y="0" xml:space="preserve" class="cls-8"><tspan x="0" y="0" textLength="78" lengthAdjust="spacingAndGlyphs">YOUR</tspan></text>
+      <text id="headline-headline" transform="matrix(1.962 0 0 1.976 33.35 673.907)" x="0" y="0" xml:space="preserve" class="cls-9"><tspan x="0" y="0" textLength="142" lengthAdjust="spacingAndGlyphs">HEADLINE</tspan></text>
+      <text id="headline-here" transform="matrix(1.962 0 0 1.976 33.35 735.171)" x="0" y="0" xml:space="preserve" class="cls-8"><tspan x="0" y="0" textLength="74" lengthAdjust="spacingAndGlyphs">HERE</tspan></text>
+      <g id="feature-icon-1">
+        <ellipse id="feature-icon-1-bg" cx="51.986" cy="788.531" rx="12.163" ry="12.253" class="cls-10"/>
+        <path id="feature-icon-1-glyph" d="M46.101 792.483 L50.025 788.531 L52.967 790.507 L57.871 784.973 M54.929 784.973 L57.871 784.973 L57.871 787.938" class="cls-11"/>
+        <text id="feature-icon-1-label1" transform="matrix(1.962 0 0 1.976 51.986 810.269)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">LOREM IPSUM DOLOR</tspan></text>
+        <text id="feature-icon-1-label2" transform="matrix(1.962 0 0 1.976 51.986 816.198)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">SIT AMET CONSECTETUR</tspan></text>
+      </g>
+      <g id="feature-icon-2">
+        <ellipse id="feature-icon-2-bg" cx="104.953" cy="788.531" rx="12.163" ry="12.253" class="cls-10"/>
+        <ellipse id="feature-icon-2-glyph-outer" cx="104.953" cy="788.531" rx="6.278" ry="6.324" class="cls-13"/>
+        <ellipse id="feature-icon-2-glyph-inner" cx="104.953" cy="788.531" rx="2.943" ry="6.324" class="cls-14"/>
+        <line id="feature-icon-2-glyph-line" x1="98.676" y1="788.531" x2="111.231" y2="788.531" class="cls-15"/>
+        <text id="feature-icon-2-label1" transform="matrix(1.962 0 0 1.976 104.953 810.269)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">LOREM IPSUM DOLOR</tspan></text>
+        <text id="feature-icon-2-label2" transform="matrix(1.962 0 0 1.976 104.953 816.198)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">SIT AMET CONSECTETUR</tspan></text>
+      </g>
+      <g id="feature-icon-3">
+        <ellipse id="feature-icon-3-bg" cx="157.921" cy="788.531" rx="12.163" ry="12.253" class="cls-10"/>
+        <path id="feature-icon-3-glyph" d="M154.586 783.59 L161.255 783.59 C162.123 783.59 162.825 784.297 162.825 785.171 L162.825 791.89 C162.825 792.764 162.123 793.471 161.255 793.471 L154.586 793.471 C153.718 793.471 153.016 792.764 153.016 791.89 L153.016 785.171 C153.016 784.297 153.718 783.59 154.586 783.59 Z" class="cls-16"/>
+        <line id="feature-icon-3-line1" x1="154.978" y1="786.95" x2="160.863" y2="786.95" class="cls-17"/>
+        <line id="feature-icon-3-line2" x1="154.978" y1="790.112" x2="160.863" y2="790.112" class="cls-17"/>
+        <text id="feature-icon-3-label1" transform="matrix(1.962 0 0 1.976 157.921 810.269)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">LOREM IPSUM DOLOR</tspan></text>
+        <text id="feature-icon-3-label2" transform="matrix(1.962 0 0 1.976 157.921 816.198)" x="0" y="0" xml:space="preserve" class="cls-12"><tspan x="0" y="0">SIT AMET CONSECTETUR</tspan></text>
+      </g>
+      <g id="company-logo-group">
+        <text id="company-name-line1" transform="matrix(1.962 0 0 1.976 515.939 517.782)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0">COMPANY</tspan></text>
+        <text id="company-name-line2" transform="matrix(1.962 0 0 1.976 515.939 539.521)" x="0" y="0" xml:space="preserve" class="cls-18"><tspan x="0" y="0">NAME</tspan></text>
+        <rect id="company-logo-frame" x="528.69" y="502.96" width="35.312" height="35.573" class="cls-19"/>
+        <polygon id="company-logo-mountain" points="532.614,535.568 546.346,518.77 560.078,535.568" class="cls-5"/>
+      </g>
+      <g id="report-year-title">
+        <text id="report-year" transform="matrix(1.962 0 0 1.976 566.944 658.097)" x="0" y="0" xml:space="preserve" class="cls-20"><tspan x="0" y="0" textLength="80" lengthAdjust="spacingAndGlyphs">2050</tspan></text>
+        <text id="report-subtitle" transform="matrix(1.962 0 0 1.976 566.944 680.824)" x="0" y="0" xml:space="preserve" class="cls-21"><tspan x="0" y="0" textLength="79" lengthAdjust="spacingAndGlyphs">BUSINESS REPORT</tspan></text>
+        <line id="report-subtitle-underline" x1="410.005" y1="686.753" x2="566.944" y2="686.753" class="cls-22"/>
+      </g>
+      <text id="desc-heading" transform="matrix(1.962 0 0 1.976 566.944 756.91)" x="0" y="0" xml:space="preserve" class="cls-23"><tspan x="0" y="0">LOREM IPSUM DOLOR SIT AMET</tspan></text>
+      <text id="desc-line-1" transform="matrix(1.962 0 0 1.976 566.944 778.649)" x="0" y="0" xml:space="preserve" class="cls-24"><tspan x="0" y="0">Lorem ipsum dolor sit amet, consectetur adipiscing elit.</tspan></text>
+      <text id="desc-line-2" transform="matrix(1.962 0 0 1.976 566.944 789.519)" x="0" y="0" xml:space="preserve" class="cls-24"><tspan x="0" y="0">Aenean accumsan, nunc commodo suscipit convallis,</tspan></text>
+      <text id="desc-line-3" transform="matrix(1.962 0 0 1.976 566.944 800.388)" x="0" y="0" xml:space="preserve" class="cls-24"><tspan x="0" y="0">libero nibh malesuada tortor, imperdiet pretium</tspan></text>
+      <text id="desc-line-4" transform="matrix(1.962 0 0 1.976 566.944 811.258)" x="0" y="0" xml:space="preserve" class="cls-24"><tspan x="0" y="0">massa nisi eu leo.</tspan></text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="258" height="362" viewBox="0 0 258 362">
+  <defs>
+    <clipPath id="clip-path-1">
+      <path d="M0 0 L258 0 L258 362 L0 362 Z"/>
+    </clipPath>
+    <linearGradient id="linear-gradient-1" x1="0" y1="160" x2="255" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#21367a"/>
+      <stop offset="0.45" stop-color="#197abe"/>
+      <stop offset="1" stop-color="#21a8df"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="40" y1="210" x2="200" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#234292"/>
+      <stop offset="0.6" stop-color="#1564ad"/>
+      <stop offset="1" stop-color="#127ec0"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="0" y1="0" x2="46" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.52"/>
+      <stop offset="0.45" stop-color="#000000" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <title>Untitled-1</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g clip-path="url(#clip-path-1)">
+      <rect x="0" y="0" width="258" height="362" fill="#ffffff"/>
+      <circle cx="126.5" cy="172.5" r="65" fill="#b7bfc1"/>
+      <path d="M171 0 C155 14 140 32 140 56 C140 86 162 100 174 126 C188 156 188 192 168 220 C146 244 96 244 56 216 C32 198 18 172 0 156 L0 300 L258 300 L258 0 Z" fill="url(#linear-gradient-1)" opacity="0.88" style="mix-blend-mode:multiply"/>
+      <path d="M38 196 C34 176 44 158 59 158 C72 158 72 184 78 202 C90 230 126 240 160 228 C188 218 202 186 194 148 C206 176 202 216 178 240 C150 266 108 270 70 248 C48 235 40 214 38 196 Z" fill="url(#linear-gradient-2)" opacity="0.88" style="mix-blend-mode:multiply"/>
+      <path d="M0 223 C42 266 98 292 148 284 C194 277 215 244 222 198 C226 168 232 135 258 127 L258 362 L0 362 Z" fill="#192451"/>
+      <rect x="0" y="0" width="46" height="362" fill="url(#linear-gradient-3)"/>
+    </g>
+  </g>
+</svg>

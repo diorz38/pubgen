@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="595.276" height="841.89" viewBox="0 0 595.276 841.89">
+  <defs>
+    <clipPath id="clip-path-1">
+      <path d="M0 0 L595.276 0 L595.276 841.89 L0 841.89 Z"/>
+    </clipPath>
+    <radialGradient id="radial-gradient-1" cx="298" cy="160" r="297" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#cdd2d2"/>
+      <stop offset="0.65" stop-color="#c3c9c9"/>
+      <stop offset="1" stop-color="#b7bdbd"/>
+    </radialGradient>
+    <linearGradient id="linear-gradient-1" x1="298" y1="300" x2="298" y2="841.89" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#191e4a"/>
+      <stop offset="1" stop-color="#1a1e4b"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-2" x1="0" y1="0" x2="122" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.5"/>
+      <stop offset="0.45" stop-color="#000000" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-3" x1="298.5" y1="0" x2="298.5" y2="596.5" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#20a8df"/>
+      <stop offset="0.35" stop-color="#1d85c7"/>
+      <stop offset="0.72" stop-color="#1f5fb0"/>
+      <stop offset="1" stop-color="#234197"/>
+    </linearGradient>
+    <linearGradient id="linear-gradient-4" x1="298.5" y1="276" x2="298.5" y2="564" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#23bceb"/>
+      <stop offset="1" stop-color="#1fb4e7"/>
+    </linearGradient>
+  </defs>
+  <title>Untitled-1</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <g clip-path="url(#clip-path-1)">
+      <rect x="0" y="0" width="595.276" height="841.89" fill="url(#radial-gradient-1)"/>
+      <path d="M0 321 C170 218 425 218 595.276 321 L595.276 841.89 L0 841.89 Z" fill="#8c9194"/>
+      <path d="M0 382 C170 278 425 278 595.276 382 L595.276 841.89 L0 841.89 Z" fill="url(#linear-gradient-1)"/>
+      <rect x="0" y="0" width="122" height="841.89" fill="url(#linear-gradient-2)"/>
+      <path d="M116 0 L481 0 L481 426 C481 526.792 399.292 608.5 298.5 608.5 C197.708 608.5 116 526.792 116 426 Z" fill="#080c24" opacity="0.28"/>
+      <path d="M122 0 L475 0 L475 420 C475 517.478 395.978 596.5 298.5 596.5 C201.022 596.5 122 517.478 122 420 Z" fill="url(#linear-gradient-3)"/>
+      <circle cx="298.5" cy="420" r="144" fill="url(#linear-gradient-4)"/>
+    </g>
+  </g>
+</svg>
