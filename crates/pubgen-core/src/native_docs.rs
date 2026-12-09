@@ -144,6 +144,118 @@ impl TableData {
         }
         out
     }
+
+    /// Compiles this [`TableData`] into UTF-8 CSV bytes compatible with `tables.rs` and
+    /// `translation_units::collect_units` (including `"Parent -- Child"` multi-level headers
+    /// and trailing `Sumber`/`Catatan` note rows).
+    pub fn to_csv_bytes(&self) -> Result<Vec<u8>, String> {
+        let headers = self.stacked_leaf_headers_id();
+        let col_count = headers.len().max(self.rows.iter().map(Vec::len).max().unwrap_or(0));
+        let mut wtr = csv::Writer::from_writer(Vec::new());
+        if !headers.is_empty() {
+            let mut row = headers;
+            row.resize(col_count, String::new());
+            wtr.write_record(&row).map_err(|e| e.to_string())?;
+        }
+        for r in &self.rows {
+            let mut padded = r.clone();
+            padded.resize(col_count, String::new());
+            wtr.write_record(&padded).map_err(|e| e.to_string())?;
+        }
+        for note in &self.notes {
+            let text = note.text_id.trim();
+            if text.is_empty() {
+                continue;
+            }
+            let kind = if note.kind.trim().is_empty() { "Catatan" } else { note.kind.trim() };
+            let mut note_row = vec![format!("{kind}: {text}")];
+            note_row.resize(col_count.max(1), String::new());
+            wtr.write_record(&note_row).map_err(|e| e.to_string())?;
+        }
+        wtr.into_inner().map_err(|e| e.to_string())
+    }
+
+    /// Groups contiguous top-level columns `start_idx..=end_idx` under a new parent header node.
+    /// Rejects invalid ranges or groupings that would exceed 3 header levels.
+    pub fn group_columns(
+        &mut self,
+        start_idx: usize,
+        end_idx: usize,
+        parent_label_id: String,
+        parent_label_en: Option<String>,
+    ) -> Result<(), String> {
+        if start_idx >= end_idx || end_idx >= self.header_tree.len() {
+            return Err("select at least two contiguous columns to group".into());
+        }
+        let slice = &self.header_tree[start_idx..=end_idx];
+        let new_depth = 1 + ColumnNode::max_depth(slice);
+        if new_depth > 3 {
+            return Err("header grouping cannot exceed 3 levels".into());
+        }
+        let children: Vec<ColumnNode> = self.header_tree.drain(start_idx..=end_idx).collect();
+        let parent = ColumnNode { label_id: parent_label_id, label_en: parent_label_en, children };
+        self.header_tree.insert(start_idx, parent);
+        Ok(())
+    }
+
+    /// Ungroups a top-level grouped column at `idx`, promoting its children up one level.
+    pub fn ungroup_column(&mut self, idx: usize) -> Result<(), String> {
+        let Some(node) = self.header_tree.get(idx) else {
+            return Err("column index out of range".into());
+        };
+        if node.children.is_empty() {
+            return Err("column is not grouped".into());
+        }
+        let removed = self.header_tree.remove(idx);
+        for (offset, child) in removed.children.into_iter().enumerate() {
+            self.header_tree.insert(idx + offset, child);
+        }
+        Ok(())
+    }
+
+    /// Parses tab-separated (`\t`) clipboard data (from Excel, Calc, or Google Sheets)
+    /// into `TableData`, normalizing ragged rows and expanding columns as needed.
+    /// When `header_tree` is empty, the first pasted row seeds the column headers.
+    pub fn from_tsv_paste(&mut self, tsv: &str) {
+        let parsed = parse_tsv_grid(tsv);
+        if parsed.is_empty() {
+            return;
+        }
+        let max_cols = parsed.iter().map(Vec::len).max().unwrap_or(0);
+        if max_cols == 0 {
+            return;
+        }
+        let mut iter = parsed.into_iter();
+        if self.header_tree.is_empty()
+            && let Some(first) = iter.next()
+        {
+            for idx in 0..max_cols {
+                let label = first.get(idx).cloned().unwrap_or_default();
+                self.header_tree.push(ColumnNode { label_id: label, label_en: None, children: Vec::new() });
+            }
+        } else {
+            while self.column_count() < max_cols {
+                let next_idx = self.column_count() + 1;
+                self.header_tree.push(ColumnNode { label_id: format!("Kolom {next_idx}"), label_en: None, children: Vec::new() });
+            }
+        }
+        let target_cols = self.column_count().max(max_cols);
+        for mut row in iter {
+            row.resize(target_cols, String::new());
+            self.rows.push(row);
+        }
+        for row in &mut self.rows {
+            row.resize(target_cols, String::new());
+        }
+    }
+}
+
+/// Parses tab-separated clipboard text into rows of trimmed cell strings.
+pub fn parse_tsv_grid(tsv: &str) -> Vec<Vec<String>> {
+    tsv.lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.split('\t').map(|cell| cell.trim().to_string()).collect())
+        .collect()
 }
 
 fn collect_stacked_headers(node: &ColumnNode, prefix: &[&str], use_en: bool, out: &mut Vec<String>) {
@@ -198,4 +310,81 @@ pub struct FragmentDoc {
     /// Relative keys under `assets/` inside the `.pubgen` archive.
     #[serde(default)]
     pub assets: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::translation::TranslationMemory;
+    use crate::translation_units::{UnitRole, collect_units};
+    use crate::workspace::{CardKind, CardScope, Glossary, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata};
+    use crate::workspace_validation::WorkspaceDraft;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn table_data_group_headers_translate_bilingually() {
+        let mut table = TableData {
+            title_id: "Penduduk".into(),
+            title_en: Some("Population".into()),
+            header_tree: vec![
+                ColumnNode { label_id: "Kecamatan".into(), label_en: Some("Subdistrict".into()), children: vec![] },
+                ColumnNode { label_id: "Laki-laki".into(), label_en: Some("Male".into()), children: vec![] },
+                ColumnNode { label_id: "Perempuan".into(), label_en: Some("Female".into()), children: vec![] },
+            ],
+            rows: vec![vec!["Karawang".into(), "100".into(), "102".into()]],
+            footer_row_count: 0,
+            notes: vec![TableNoteItem { kind: "Sumber".into(), text_id: "BPS Karawang".into(), text_en: None }],
+            theme_override: None,
+        };
+        table.group_columns(1, 2, "Penduduk".into(), Some("Population".into())).expect("group columns");
+        assert_eq!(ColumnNode::max_depth(&table.header_tree), 2);
+        assert_eq!(table.stacked_leaf_headers_id(), vec!["Kecamatan", "Penduduk -- Laki-laki", "Penduduk -- Perempuan"]);
+
+        let csv_bytes = table.to_csv_bytes().expect("to_csv_bytes");
+        let draft = WorkspaceDraft {
+            manifest: ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "T".into(), template: false, slots: vec![] },
+            metadata: PublicationMetadata {
+                profile_id: "bps_dda".into(),
+                layout: PageLayout::Double,
+                language: Language::IdEn,
+                title: "T".into(),
+                title_en: None,
+                cards: vec![PublicationCard {
+                    id: "t01".into(),
+                    kind: CardKind::Table,
+                    scope: CardScope::NewPage,
+                    source: Some("csv/t01.csv".into()),
+                    card_source: None,
+                    title: "Jumlah Penduduk".into(),
+                    settings: BTreeMap::new(),
+                }],
+                extra: BTreeMap::new(),
+            },
+            glossary: Glossary::default(),
+            tm: TranslationMemory::default(),
+            csv: vec![("csv/t01.csv".into(), csv_bytes)],
+            text: Vec::new(),
+            assets: Vec::new(),
+            warnings: Vec::new(),
+        };
+        let units = collect_units(&draft);
+        let headers: Vec<&str> = units.iter().filter(|u| u.role == UnitRole::TableHeader).map(|u| u.text.as_str()).collect();
+        assert!(headers.contains(&"Penduduk"), "parent header collected: {headers:?}");
+        assert!(headers.contains(&"Laki-laki"), "child header collected: {headers:?}");
+        assert!(headers.contains(&"Perempuan"), "child header collected: {headers:?}");
+
+        table.ungroup_column(1).expect("ungroup");
+        assert_eq!(ColumnNode::max_depth(&table.header_tree), 1);
+        assert_eq!(table.header_tree.len(), 3);
+    }
+
+    #[test]
+    fn table_data_from_tsv_paste_handles_ragged_rows() {
+        let mut table = TableData::default();
+        table.from_tsv_paste("Kecamatan\tLaki-laki\tPerempuan\nKarawang\t100\nKlari\t200\t210\t999");
+        assert_eq!(table.column_count(), 4);
+        assert_eq!(table.rows.len(), 2);
+        assert_eq!(table.rows[0], vec!["Karawang", "100", "", ""]);
+        assert_eq!(table.rows[1], vec!["Klari", "200", "210", "999"]);
+    }
 }

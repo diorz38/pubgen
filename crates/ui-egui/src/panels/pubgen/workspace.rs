@@ -266,6 +266,8 @@ pub struct PublicationCard {
     pub narrative_doc: Option<pubgen_core::NarrativeDoc>,
     #[serde(default)]
     pub fragment_doc: Option<pubgen_core::FragmentDoc>,
+    #[serde(default)]
+    pub table_data: Option<pubgen_core::TableData>,
 }
 
 impl Default for PublicationCard {
@@ -375,6 +377,7 @@ impl Default for PublicationCard {
             hf_footer_offset: 18.0,
             narrative_doc: None,
             fragment_doc: None,
+            table_data: None,
         }
     }
 }
@@ -5381,6 +5384,166 @@ fn render_narrative_blocks_editor(ui: &mut Ui, blocks: &mut Vec<pubgen_core::Nar
     changed
 }
 
+/// Syncs a card's native `TableData` into `cached_content` / `content_files` as CSV bytes
+/// so compilation and AI translation work with zero `.xlsx` files on disk.
+fn sync_native_table_to_cache(
+    card: &mut PublicationCard,
+    cached_content: &mut std::sync::Arc<std::collections::BTreeMap<String, Vec<u8>>>,
+    content_files: &mut Vec<ContentItem>,
+) {
+    let Some(table) = &card.table_data else {
+        return;
+    };
+    let Ok(bytes) = table.to_csv_bytes() else {
+        return;
+    };
+    let target = if !card.source.is_empty() && card.source != "Tanpa sumber" && card.source != "Manual" {
+        card.source.clone()
+    } else {
+        let stem = if card.chapter_id.trim().is_empty() { format!("T{:02}", card.page) } else { card.chapter_id.trim().to_string() };
+        let path = format!("csv/{stem}.csv");
+        card.source = path.clone();
+        path
+    };
+    let size = bytes.len();
+    std::sync::Arc::make_mut(cached_content).insert(target.clone(), bytes);
+    if let Some(item) = content_files.iter_mut().find(|f| f.path == target) {
+        item.size_bytes = size;
+    } else {
+        content_files.push(ContentItem { path: target, size_bytes: size });
+    }
+}
+
+fn render_table_grid_editor_section(ui: &mut Ui, card: &mut PublicationCard, t: &Tokens, lang: &str) -> bool {
+    let mut changed = false;
+    egui::Frame::NONE
+        .fill(t.panel)
+        .stroke(Stroke::new(1.0, t.field_border))
+        .corner_radius(CornerRadius::same(t.radius))
+        .inner_margin(Margin::same(8))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(crate::i18n::tr(lang, "Native Table Grid Editor")).font(semibold(11.0)).color(t.text_strong));
+                if card.table_data.is_none() && ui.button(crate::i18n::tr(lang, "Create Native Table")).clicked() {
+                    card.table_data = Some(pubgen_core::TableData {
+                        title_id: card.title.clone(),
+                        title_en: if card.title_en.is_empty() { None } else { Some(card.title_en.clone()) },
+                        header_tree: vec![
+                            pubgen_core::ColumnNode { label_id: "Kategori".into(), label_en: Some("Category".into()), children: vec![] },
+                            pubgen_core::ColumnNode { label_id: "Nilai 1".into(), label_en: Some("Value 1".into()), children: vec![] },
+                            pubgen_core::ColumnNode { label_id: "Nilai 2".into(), label_en: Some("Value 2".into()), children: vec![] },
+                        ],
+                        rows: vec![
+                            vec!["Item A".into(), "0".into(), "0".into()],
+                            vec!["Item B".into(), "0".into(), "0".into()],
+                        ],
+                        footer_row_count: 0,
+                        notes: vec![pubgen_core::TableNoteItem { kind: "Sumber".into(), text_id: "BPS".into(), text_en: None }],
+                        theme_override: None,
+                    });
+                    changed = true;
+                }
+            });
+
+            if let Some(table) = card.table_data.as_mut() {
+                ui.separator();
+                changed |= render_table_tsv_paste_bar(ui, table);
+                ui.separator();
+                changed |= render_table_headers_and_rows(ui, table, t);
+            }
+        });
+    changed
+}
+
+fn render_table_tsv_paste_bar(ui: &mut Ui, table: &mut pubgen_core::TableData) -> bool {
+    let paste_id = egui::Id::unique("pubgen_table_tsv_paste_buf");
+    let mut paste_buf = ui.ctx().data(|d| d.get_temp::<String>(paste_id)).unwrap_or_default();
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Paste TSV (Excel/Sheets):").font(FontId::proportional(10.5)));
+        ui.add(egui::TextEdit::singleline(&mut paste_buf).desired_width(220.0).hint_text("Ctrl+V tab-separated rows..."));
+        if ui.button("Apply Paste").clicked() && !paste_buf.trim().is_empty() {
+            table.from_tsv_paste(&paste_buf);
+            paste_buf.clear();
+            changed = true;
+        }
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(paste_id, paste_buf));
+    changed
+}
+
+fn render_table_headers_and_rows(ui: &mut Ui, table: &mut pubgen_core::TableData, t: &Tokens) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        if ui.button("+ Row").clicked() {
+            let cols = table.column_count().max(1);
+            table.rows.push(vec![String::new(); cols]);
+            changed = true;
+        }
+        if ui.button("+ Column").clicked() {
+            let next_n = table.column_count() + 1;
+            table.header_tree.push(pubgen_core::ColumnNode {
+                label_id: format!("Kolom {next_n}"),
+                label_en: None,
+                children: Vec::new(),
+            });
+            let cols = table.column_count();
+            for row in &mut table.rows {
+                row.resize(cols, String::new());
+            }
+            changed = true;
+        }
+        if table.header_tree.len() >= 2 && ui.button("Group Last 2 Headers").clicked() {
+            let len = table.header_tree.len();
+            if table.group_columns(len - 2, len - 1, "Grup".into(), Some("Group".into())).is_ok() {
+                changed = true;
+            }
+        }
+        if let Some(grouped_idx) = table.header_tree.iter().position(|n| !n.children.is_empty())
+            && ui.button("Ungroup").clicked()
+            && table.ungroup_column(grouped_idx).is_ok()
+        {
+            changed = true;
+        }
+    });
+
+    // Top-level header editors
+    ui.horizontal_wrapped(|ui| {
+        for (c_idx, node) in table.header_tree.iter_mut().enumerate() {
+            ui.push_id(("tbl_hdr", c_idx), |ui| {
+                if ui.add(egui::TextEdit::singleline(&mut node.label_id).desired_width(90.0)).changed() {
+                    changed = true;
+                }
+            });
+        }
+    });
+
+    // Data rows (cap inline display at 25 rows to keep modal responsive)
+    let mut remove_row: Option<usize> = None;
+    for (r_idx, row) in table.rows.iter_mut().enumerate().take(25) {
+        ui.push_id(("tbl_row", r_idx), |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{}.", r_idx + 1)).font(FontId::proportional(10.0)).color(t.text_dim));
+                for (c_idx, cell) in row.iter_mut().enumerate() {
+                    ui.push_id(("cell", r_idx, c_idx), |ui| {
+                        if ui.add(egui::TextEdit::singleline(cell).desired_width(80.0)).changed() {
+                            changed = true;
+                        }
+                    });
+                }
+                if ui.button("×").clicked() {
+                    remove_row = Some(r_idx);
+                }
+            });
+        });
+    }
+    if let Some(r_idx) = remove_row {
+        table.rows.remove(r_idx);
+        changed = true;
+    }
+    changed
+}
+
 fn render_chart_options_form(
     app: &mut DesignApp,
     ui: &mut Ui,
@@ -6148,6 +6311,10 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                             apply_all_tables = true;
                                         }
                                     });
+                                    if render_table_grid_editor_section(ui, card, t, lang) {
+                                        sync_native_table_to_cache(card, &mut state.cached_content, &mut state.content_files);
+                                        state.is_dirty = true;
+                                    }
                                 }
                                 CardKind::Chart => {
                                     egui::Frame::NONE
@@ -9988,5 +10155,25 @@ Triwulan IV,162.7,8.2\n";
         assert!(rtf_text.contains("Pendahuluan"));
         assert!(rtf_text.contains("\\qj"));
         assert!(files.iter().any(|f| f.path == "rtf/R01.rtf"));
+    }
+
+    #[test]
+    fn native_table_syncs_to_cached_csv_without_disk_files() {
+        let mut card = PublicationCard::new_with(CardKind::Table, "Penduduk", "Tabel", "Manual", 2, true);
+        card.chapter_id = "T01".into();
+        let mut table = pubgen_core::TableData::default();
+        table.from_tsv_paste("Kecamatan\tLaki-laki\tPerempuan\nKarawang\t100\t102");
+        table.group_columns(1, 2, "Penduduk".into(), Some("Population".into())).expect("group");
+        card.table_data = Some(table);
+
+        let mut cache = std::sync::Arc::new(std::collections::BTreeMap::new());
+        let mut files = Vec::new();
+        sync_native_table_to_cache(&mut card, &mut cache, &mut files);
+
+        assert_eq!(card.source, "csv/T01.csv");
+        let csv_str = String::from_utf8_lossy(cache.get("csv/T01.csv").expect("cached CSV"));
+        assert!(csv_str.contains("Penduduk -- Laki-laki"));
+        assert!(csv_str.contains("Karawang,100,102"));
+        assert!(files.iter().any(|f| f.path == "csv/T01.csv"));
     }
 }

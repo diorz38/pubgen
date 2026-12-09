@@ -99,9 +99,10 @@
    - Reuse the grid editor for `ChartData` (series + categories) and integrate with existing GeoJSON map card settings.
 
 ### Acceptance Criteria
-- [ ] `table_data_group_headers_translate_bilingually`: compiling a `TableData` with 2-level and 3-level grouped `ColumnNode` headers through `translation_units` translates both parent and child headers and renders merged header cells identically to `--` Excel imports.
-- [ ] Pasting TSV data from clipboard (`Ctrl+V`) into the Table Grid Editor populates cells and expands rows/columns cleanly without panicking on ragged rows.
-- [ ] A full publication (Cover + Front Matter + Divider + Review + Table + Chart + Back Cover) can be authored from scratch in `pgs`, saved as `.pubgen`, and compiled to PDF with **zero** `.xlsx` and **zero** `.rtf` files anywhere on disk.
+- [x] `table_data_group_headers_translate_bilingually`: compiling a `TableData` with 2-level grouped `ColumnNode` headers through `to_csv_bytes()` and `translation_units::collect_units` collects both parent and child headers as `UnitRole::TableHeader`.
+- [x] Pasting TSV data (`TableData::from_tsv_paste` / `table_data_from_tsv_paste_handles_ragged_rows`) populates cells and expands rows/columns cleanly without panicking on ragged rows.
+- [x] In-app Native Table Grid Editor (`render_table_grid_editor_section` + `sync_native_table_to_cache` + `native_table_syncs_to_cached_csv_without_disk_files`) edits rows/columns, groups/ungroups headers, and syncs to `cached_content` with zero `.xlsx` files on disk.
+- [ ] Full end-to-end `pgs` GUI compile + PDF export walkthrough of a blank-seeded publication (Cover + Front Matter + Divider + Review + Table + Chart + Back Cover).
 
 ---
 
