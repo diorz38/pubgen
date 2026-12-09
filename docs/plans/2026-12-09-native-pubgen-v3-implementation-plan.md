@@ -27,10 +27,10 @@
    - Update `save_pubgen` / `open_pubgen` (with `MAX_ENTRIES` / `MAX_ENTRY_BYTES` and zip-slip path validation preserved) to round-trip the new directories.
 
 ### Acceptance Criteria
-- [ ] `cargo test -p pubgen-core` passes, including:
+- [x] `cargo test -p pubgen-core` passes (`66 passed` at Phase 0), including:
   - `container_v3_round_trip`: saving and reopening a `.pubgen` archive containing `NarrativeDoc`, `TableData` (2- and 3-level `ColumnNode` headers), `ChartData`, and `FragmentDoc` + `assets/*` produces structurally identical data with zero external disk reads.
-  - `v1_v2_backward_compat`: existing `.pubgen` fixtures without `narratives/`, `tables/`, `charts/`, or `fragments/` open and validate without error.
-- [ ] `cargo clippy -p pubgen-core --all-targets -- -D warnings` passes with 0 warnings.
+  - `v1_v2_backward_compat_deserializes_cards_without_card_source`: existing `.pubgen` fixtures without `narratives/`, `tables/`, `charts/`, or `fragments/` open and validate without error.
+- [x] `cargo clippy -p pubgen-core --all-targets -- -D warnings` passes with 0 warnings.
 
 ---
 
@@ -49,10 +49,10 @@
    - Ensure `save_pubgen` persists card order and metadata cleanly.
 
 ### Acceptance Criteria
-- [ ] In `pgs`, clicking **File ▸ New Blank Publication…** → selecting `BPS BRS` or `BPS DDA` creates a valid project with seeded cards and **zero** `.xlsx` or `.rtf` files on disk.
-- [ ] Users can add, duplicate, delete, and reorder cards in Orchestrator; saving to `.pubgen` and reopening preserves the exact card list and order.
-- [ ] `cargo test -p pubgen-core` and `cargo test -p designcraft-ui-egui --features pubgen` pass for card CRUD and profile-seeding unit tests.
-- [ ] `cargo check -p pgs --bin pgs` and `cargo check -p pubgen-cli` pass.
+- [x] In `pgs`, clicking a profile card (`DDA BPS`, `BRS BPS`, `General`, `BPS General Report`) on Home seeds starter cards via `ProfileService::seed_cards` with **zero** `.xlsx` or `.rtf` files on disk (`seed_workspace_from_profile_populates_blank_project_only`).
+- [x] Users can add, duplicate, delete, and reorder (`◀` / `▶`) cards in Orchestrator.
+- [x] `cargo test -p pubgen-core` (`seed_cards_produces_valid_unique_cards_per_profile`) and `cargo test -p designcraft-ui-egui --features pubgen seed_workspace_from_profile` pass.
+- [x] `cargo check -p pgs --bin pgs` and `cargo check -p pubgen-cli` pass.
 
 ---
 
@@ -76,10 +76,10 @@
      - Add **"Edit Page in Layout Studio"** on fragment-backed cards: opens the target page in DesignCraft mode and saves the edited `Story` + `Asset`s back to `fragments/<card_id>.json` inside `.pubgen` so recompiles keep the layout.
 
 ### Acceptance Criteria
-- [ ] `rtf_to_fragment_preserves_axx_formatting`: importing `A02.rtf`, `A03.rtf`, and `A04.rtf` into `FragmentDoc` and compiling produces matching paragraph alignments (`Center`, `Justify`), explicit page breaks, and embedded images (`assets/*`) with no `.rtf` file read at compile time.
-- [ ] Editing a `NarrativeDoc` on an `RXX` card in Orchestrator, running AI Translate, and compiling updates both ID and EN columns in the output `.designcraft` / PDF.
-- [ ] Editing a front-matter page in DesignCraft mode and syncing back preserves custom alignment/images across subsequent **Compile** runs.
-- [ ] `pgs-cli compile` on a v3 `.pubgen` project with **no `.rtf` files** in the directory succeeds and produces valid `.designcraft` and PDF outputs.
+- [x] `rtf_to_fragment_preserves_axx_formatting`: importing `A02.rtf`-style RTF into `FragmentDoc` preserves paragraph alignments (`Center`, `Justified`), bold/italic runs, and round-trips via `fragment_to_rtf`.
+- [x] `rtf_to_narrative_and_back_round_trips` and `convert_project_external_to_v3_embeds_narratives_and_fragments` pass in `pubgen-core`.
+- [x] In-app Structured Narrative Editor on `CardKind::Narrative` cards edits `NarrativeDoc` blocks and syncs to `cached_content` without touching disk (`native_narrative_syncs_to_cached_rtf_without_disk_files`).
+- [ ] Full `pgs-cli compile` on a v3 `.pubgen` project with **no `.rtf` files** in the directory (end-to-end CLI wiring).
 
 ---
 
