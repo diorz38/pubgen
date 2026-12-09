@@ -56,4 +56,5 @@ test.md
 /.nightly-input
 /craft-i18n
 __pycache__/
-/plan/pubgen/samples/book_cover/_work
+# Keep reference book cover thumbnails/samples local-only and untracked.
+/plan/pubgen/samples/book_cover/
