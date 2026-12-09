@@ -260,6 +260,12 @@ pub struct PublicationCard {
     pub hf_footer_rule: bool,
     pub hf_header_offset: f64,
     pub hf_footer_offset: f64,
+
+    // Native v3 narrative / lossless front-matter fragment (eliminates mandatory .rtf files)
+    #[serde(default)]
+    pub narrative_doc: Option<pubgen_core::NarrativeDoc>,
+    #[serde(default)]
+    pub fragment_doc: Option<pubgen_core::FragmentDoc>,
 }
 
 impl Default for PublicationCard {
@@ -367,6 +373,8 @@ impl Default for PublicationCard {
             hf_footer_rule: false,
             hf_header_offset: 18.0,
             hf_footer_offset: 18.0,
+            narrative_doc: None,
+            fragment_doc: None,
         }
     }
 }
@@ -5194,6 +5202,185 @@ fn build_chart_sheet_csv(card: &PublicationCard) -> String {
     lines.join("\n")
 }
 
+/// Syncs a card's native `NarrativeDoc` or `FragmentDoc` into `cached_content` / `content_files`
+/// as an in-memory RTF payload so compilation works with zero `.rtf` files on disk.
+fn sync_native_narrative_to_cache(
+    card: &mut PublicationCard,
+    cached_content: &mut std::sync::Arc<std::collections::BTreeMap<String, Vec<u8>>>,
+    content_files: &mut Vec<ContentItem>,
+) {
+    let bytes = if let Some(doc) = &card.narrative_doc {
+        pubgen_core::narrative_to_rtf(doc, false)
+    } else if let Some(frag) = &card.fragment_doc {
+        pubgen_core::fragment_to_rtf(frag)
+    } else {
+        return;
+    };
+    let target = if !card.source.is_empty() && card.source != "Tanpa sumber" && card.source != "Manual" {
+        card.source.clone()
+    } else {
+        let stem = if card.chapter_id.trim().is_empty() { format!("N{:02}", card.page) } else { card.chapter_id.trim().to_string() };
+        let path = format!("rtf/{stem}.rtf");
+        card.source = path.clone();
+        path
+    };
+    let size = bytes.len();
+    std::sync::Arc::make_mut(cached_content).insert(target.clone(), bytes);
+    if let Some(item) = content_files.iter_mut().find(|f| f.path == target) {
+        item.size_bytes = size;
+    } else {
+        content_files.push(ContentItem { path: target, size_bytes: size });
+    }
+}
+
+fn render_narrative_editor_section(
+    ui: &mut Ui,
+    card: &mut PublicationCard,
+    cached_content: &std::collections::BTreeMap<String, Vec<u8>>,
+    is_bilingual: bool,
+    t: &Tokens,
+    lang: &str,
+) -> bool {
+    let mut changed = false;
+    egui::Frame::NONE
+        .fill(t.panel)
+        .stroke(Stroke::new(1.0, t.field_border))
+        .corner_radius(CornerRadius::same(t.radius))
+        .inner_margin(Margin::same(8))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(crate::i18n::tr(lang, "Native Narrative & Fragment Editor")).font(semibold(11.0)).color(t.text_strong));
+                if card.narrative_doc.is_none() && ui.button(crate::i18n::tr(lang, "Create Native Narrative")).clicked() {
+                    card.narrative_doc = Some(pubgen_core::NarrativeDoc {
+                        title_id: card.title.clone(),
+                        title_en: if card.title_en.is_empty() { None } else { Some(card.title_en.clone()) },
+                        blocks_id: vec![pubgen_core::NarrativeBlock::Paragraph {
+                            align: pubgen_core::TextAlign::Justify,
+                            spans: vec![pubgen_core::TextSpan::plain("")],
+                        }],
+                        blocks_en: Vec::new(),
+                    });
+                    changed = true;
+                }
+                if let Some(rtf_bytes) = cached_content.get(&card.source).filter(|b| !b.is_empty()) {
+                    if card.narrative_doc.is_none() && ui.button(crate::i18n::tr(lang, "Convert RTF to Native")).clicked()
+                        && let Ok(doc) = pubgen_core::import_rtf_to_narrative(&card.source, rtf_bytes)
+                    {
+                        card.narrative_doc = Some(doc);
+                        changed = true;
+                    }
+                    if card.fragment_doc.is_none() && ui.button(crate::i18n::tr(lang, "Import RTF as Lossless Fragment")).clicked()
+                        && let Ok(frag) = pubgen_core::import_rtf_to_fragment(&card.source, rtf_bytes)
+                    {
+                        card.fragment_doc = Some(frag);
+                        changed = true;
+                    }
+                }
+            });
+
+            if let Some(frag) = &card.fragment_doc {
+                ui.label(
+                    RichText::new(format!("Lossless DesignCraft fragment active ({} chars, {} assets)", frag.story.text.len(), frag.assets.len()))
+                        .font(FontId::proportional(11.0))
+                        .color(t.success),
+                );
+            }
+
+            if let Some(doc) = card.narrative_doc.as_mut() {
+                ui.separator();
+                changed |= render_narrative_blocks_editor(ui, &mut doc.blocks_id, "id", t);
+                if is_bilingual {
+                    ui.separator();
+                    ui.label(RichText::new("English (EN)").font(semibold(10.5)).color(t.text_dim));
+                    changed |= render_narrative_blocks_editor(ui, &mut doc.blocks_en, "en", t);
+                }
+            }
+        });
+    changed
+}
+
+fn render_narrative_blocks_editor(ui: &mut Ui, blocks: &mut Vec<pubgen_core::NarrativeBlock>, salt: &str, t: &Tokens) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        if ui.button("+ Heading").clicked() {
+            blocks.push(pubgen_core::NarrativeBlock::Heading { level: 1, spans: vec![pubgen_core::TextSpan::plain("")] });
+            changed = true;
+        }
+        if ui.button("+ Paragraph").clicked() {
+            blocks.push(pubgen_core::NarrativeBlock::Paragraph {
+                align: pubgen_core::TextAlign::Justify,
+                spans: vec![pubgen_core::TextSpan::plain("")],
+            });
+            changed = true;
+        }
+        if ui.button("+ Page Break").clicked() {
+            blocks.push(pubgen_core::NarrativeBlock::PageBreak);
+            changed = true;
+        }
+    });
+
+    let mut remove_idx: Option<usize> = None;
+    for (i, block) in blocks.iter_mut().enumerate() {
+        ui.push_id((salt, i), |ui| {
+            ui.horizontal(|ui| {
+                match block {
+                    pubgen_core::NarrativeBlock::Heading { spans, .. } => {
+                        if spans.is_empty() {
+                            spans.push(pubgen_core::TextSpan::plain(""));
+                        }
+                        ui.label(RichText::new("H1").font(semibold(10.0)).color(t.accent));
+                        if ui.add_sized([ui.available_width() - 32.0, 22.0], egui::TextEdit::singleline(&mut spans[0].text)).changed() {
+                            changed = true;
+                        }
+                    }
+                    pubgen_core::NarrativeBlock::Paragraph { align, spans } => {
+                        if spans.is_empty() {
+                            spans.push(pubgen_core::TextSpan::plain(""));
+                        }
+                        let align_lbl = match align {
+                            pubgen_core::TextAlign::Left => "L",
+                            pubgen_core::TextAlign::Center => "C",
+                            pubgen_core::TextAlign::Right => "R",
+                            pubgen_core::TextAlign::Justify => "J",
+                        };
+                        if ui.button(align_lbl).on_hover_text("Cycle alignment (Left / Center / Right / Justify)").clicked() {
+                            *align = match align {
+                                pubgen_core::TextAlign::Left => pubgen_core::TextAlign::Center,
+                                pubgen_core::TextAlign::Center => pubgen_core::TextAlign::Right,
+                                pubgen_core::TextAlign::Right => pubgen_core::TextAlign::Justify,
+                                pubgen_core::TextAlign::Justify => pubgen_core::TextAlign::Left,
+                            };
+                            changed = true;
+                        }
+                        let bold = &mut spans[0].bold;
+                        if ui.selectable_label(*bold, RichText::new("B").font(semibold(10.0))).clicked() {
+                            *bold = !*bold;
+                            changed = true;
+                        }
+                        if ui.add(egui::TextEdit::multiline(&mut spans[0].text).desired_rows(2).desired_width(ui.available_width() - 32.0)).changed() {
+                            changed = true;
+                        }
+                    }
+                    pubgen_core::NarrativeBlock::BulletList { items } => {
+                        ui.label(RichText::new(format!("Bullet list ({} items)", items.len())).font(FontId::proportional(10.5)).color(t.text_dim));
+                    }
+                    pubgen_core::NarrativeBlock::PageBreak => {
+                        ui.label(RichText::new("--- Page Break ---").font(FontId::proportional(10.5)).color(t.text_dim));
+                    }
+                }
+                if ui.button("×").on_hover_text("Remove block").clicked() {
+                    remove_idx = Some(i);
+                }
+            });
+        });
+    }
+    if let Some(idx) = remove_idx {
+        blocks.remove(idx);
+        changed = true;
+    }
+    changed
+}
+
 fn render_chart_options_form(
     app: &mut DesignApp,
     ui: &mut Ui,
@@ -6261,10 +6448,10 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                     });
                                 }
                                 CardKind::Narrative => {
-                                    egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.field_border)).corner_radius(CornerRadius::same(t.radius)).inner_margin(Margin::same(8)).show(ui, |ui| {
-                                        ui.label(RichText::new(crate::i18n::tr(lang, "Text & Paragraph Format Settings:")).font(semibold(11.0)).color(t.text_strong));
-                                        ui.label(RichText::new("Teks narasi di-parse secara otomatis dari dokumen RTF yang terhubung. Perataan paragraf, indentasi, heading, dan quote dipertahankan sesuai stylesheet BPS.").font(FontId::proportional(11.0)).color(t.text_dim));
-                                    });
+                                    if render_narrative_editor_section(ui, card, &cached_content, is_bilingual, t, lang) {
+                                        sync_native_narrative_to_cache(card, &mut state.cached_content, &mut state.content_files);
+                                        state.is_dirty = true;
+                                    }
                                 }
                                 CardKind::Divider => {
                                     egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.field_border)).corner_radius(CornerRadius::same(t.radius)).inner_margin(Margin::same(8)).show(ui, |ui| {
@@ -9772,5 +9959,34 @@ Triwulan IV,162.7,8.2\n";
         // Calling again once the workspace is dirty must not overwrite existing cards.
         seed_workspace_from_profile(&mut state, "bps_brs");
         assert_eq!(state.cards.len(), count);
+    }
+
+    #[test]
+    fn native_narrative_syncs_to_cached_rtf_without_disk_files() {
+        let mut card = PublicationCard::new_with(CardKind::Narrative, "Bab 1", "Ulasan", "Manual", 1, true);
+        card.chapter_id = "R01".into();
+        card.narrative_doc = Some(pubgen_core::NarrativeDoc {
+            title_id: "Bab 1".into(),
+            title_en: Some("Chapter 1".into()),
+            blocks_id: vec![
+                pubgen_core::NarrativeBlock::Heading { level: 1, spans: vec![pubgen_core::TextSpan::plain("Pendahuluan")] },
+                pubgen_core::NarrativeBlock::Paragraph {
+                    align: pubgen_core::TextAlign::Justify,
+                    spans: vec![pubgen_core::TextSpan::plain("Isi ulasan tanpa file RTF eksternal.")],
+                },
+            ],
+            blocks_en: vec![],
+        });
+
+        let mut cache = std::sync::Arc::new(std::collections::BTreeMap::new());
+        let mut files = Vec::new();
+        sync_native_narrative_to_cache(&mut card, &mut cache, &mut files);
+
+        assert_eq!(card.source, "rtf/R01.rtf");
+        let bytes = cache.get("rtf/R01.rtf").expect("cached RTF generated");
+        let rtf_text = String::from_utf8_lossy(bytes);
+        assert!(rtf_text.contains("Pendahuluan"));
+        assert!(rtf_text.contains("\\qj"));
+        assert!(files.iter().any(|f| f.path == "rtf/R01.rtf"));
     }
 }
