@@ -1,14 +1,13 @@
 //! PubGen's own menu bar (fork addition).
 //!
-//! Orchestrator Mode displays the 8 main menus matching the POS contract:
+//! Orchestrator Mode displays the 7 main menus matching the POS contract:
 //! 1. File
 //! 2. Publication
 //! 3. Publication Tools
 //! 4. Automation & Content
-//! 5. DesignCraft
-//! 6. View
-//! 7. Shortcut
-//! 8. Help
+//! 5. View
+//! 6. Shortcut
+//! 7. Help
 //!
 //! When switched to DesignCraft Mode, the full host menu bar (File..Help) is restored.
 
@@ -47,23 +46,26 @@ fn mode_tab_button(ui: &mut egui::Ui, label: &str, active: bool, tip: &str) -> e
     let t = crate::theme::Tokens::get(ui.ctx());
     let font = crate::theme::semibold(11.5);
     let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), if active { t.text_strong } else { t.text_dim });
-    let size = egui::vec2(galley.size().x + 14.0, 22.0);
+    let pill_h = 22.0;
+    let row_h = ui.available_height().clamp(pill_h, 28.0);
+    let size = egui::vec2(galley.size().x + 14.0, row_h);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let pill_rect = rect.shrink2(egui::vec2(0.0, ((row_h - pill_h) * 0.5).max(0.0)));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.to_string()));
     let p = ui.painter();
 
     if active {
         // ponytail: a single selected-pill treatment (row_selected + accent rim); if the modes ever
         // need distinct identities again, add one token per mode instead of a literal here.
-        p.rect_filled(rect, 3.0, t.row_selected);
-        p.rect_stroke(rect, 3.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
-        p.galley(rect.center() - galley.size() / 2.0, galley, t.text_strong);
+        p.rect_filled(pill_rect, 3.0, t.row_selected);
+        p.rect_stroke(pill_rect, 3.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+        p.galley(pill_rect.center() - galley.size() / 2.0, galley, t.text_strong);
     } else if resp.hovered() {
-        p.rect_filled(rect, 3.0, t.hover);
+        p.rect_filled(pill_rect, 3.0, t.hover);
         let hover_galley = ui.painter().layout_no_wrap(label.to_string(), font, t.text);
-        p.galley(rect.center() - hover_galley.size() / 2.0, hover_galley, t.text);
+        p.galley(pill_rect.center() - hover_galley.size() / 2.0, hover_galley, t.text);
     } else {
-        p.galley(rect.center() - galley.size() / 2.0, galley, t.text_dim);
+        p.galley(pill_rect.center() - galley.size() / 2.0, galley, t.text_dim);
     }
 
     resp.on_hover_text(tip)
@@ -103,17 +105,15 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
 /// 2. Publication
 /// 3. Publication Tools
 /// 4. Automation & Content
-/// 5. DesignCraft
-/// 6. View
-/// 7. Shortcut
-/// 8. Help
+/// 5. View
+/// 6. Shortcut
+/// 7. Help
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Top {
     File,
     Publication,
     PublicationTools,
     AutomationContent,
-    DesignCraft,
     View,
     Shortcut,
     Help,
@@ -126,7 +126,7 @@ pub fn menu_bar(app: &mut DesignApp, ui: &mut egui::Ui) -> bool {
         return false;
     }
     let rtl = crate::i18n::is_rtl(&app.ui.language);
-    let top = [Top::File, Top::Publication, Top::PublicationTools, Top::AutomationContent, Top::DesignCraft, Top::View, Top::Shortcut, Top::Help];
+    let top = [Top::File, Top::Publication, Top::PublicationTools, Top::AutomationContent, Top::View, Top::Shortcut, Top::Help];
 
     for entry in if rtl { top.into_iter().rev().collect::<Vec<_>>() } else { top.to_vec() } {
         match entry {
@@ -134,7 +134,6 @@ pub fn menu_bar(app: &mut DesignApp, ui: &mut egui::Ui) -> bool {
             Top::Publication => publication_menu(app, ui),
             Top::PublicationTools => content_menu(app, ui),
             Top::AutomationContent => automation_content_menu(app, ui),
-            Top::DesignCraft => designcraft_orchestrator_menu(app, ui),
             Top::View => view_menu(app, ui),
             Top::Shortcut => shortcut_menu(app, ui),
             Top::Help => help_menu(app, ui),
@@ -220,31 +219,7 @@ fn automation_content_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     });
 }
 
-/// 5. DesignCraft Menu: seamless mode transfer and document opening.
-fn designcraft_orchestrator_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
-    let lang = app.ui.language.clone();
-    let rtl = crate::i18n::is_rtl(&lang);
-    crate::menus::menu_button(ui, crate::rtl::widget(ui, "DesignCraft"), |ui| {
-        popup(ui, rtl, 240.0, |ui| {
-            if ui.button(crate::rtl::widget(ui, "Switch to DesignCraft Studio")).clicked() {
-                set_orchestrator_mode(ui.ctx(), false);
-                ui.close();
-            }
-            ui.separator();
-
-            let dc_items: Vec<crate::menus::Item> =
-                ["app.openDialog", "app.save", "app.saveDialog"].iter().map(|id| super::cmd_item(id, serde_json::Value::Null)).collect();
-            super::bar::menu_column(app, ui, &[("Layout Documents", dc_items)]);
-            ui.separator();
-
-            let prefs: Vec<crate::menus::Item> =
-                ["window.shortcuts", "app.preferences"].iter().map(|id| super::cmd_item(id, serde_json::Value::Null)).collect();
-            super::bar::menu_column(app, ui, &[("DesignCraft Settings", prefs)]);
-        });
-    });
-}
-
-/// 6. View Menu: mode switcher, panel docks, theme and language selection.
+/// 5. View Menu: mode switcher, panel docks, theme and language selection.
 fn view_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     let lang = app.ui.language.clone();
     let rtl = crate::i18n::is_rtl(&lang);
@@ -753,15 +728,6 @@ mod framework {
                 Divider::horizontal().show(ui);
                 cmd_ids(app_ref, ui, &["pubgen.generateFromExcel"], "pg/auto/batch", &asks);
             }),
-            MenuTitle::new("DesignCraft".to_owned(), |ui| {
-                if action_item(ui, &lang, "pg_dc_switch", "Switch to DesignCraft Studio", true, None) {
-                    asks.borrow_mut().push(Ask::SetOrchestrator(false));
-                }
-                Divider::horizontal().show(ui);
-                cmd_ids(app_ref, ui, &["app.openDialog", "app.save", "app.saveDialog"], "pg/dc/docs", &asks);
-                Divider::horizontal().show(ui);
-                cmd_ids(app_ref, ui, &["window.shortcuts", "app.preferences"], "pg/dc/prefs", &asks);
-            }),
             MenuTitle::new(tr("View"), |ui| {
                 let orch = is_orchestrator_mode(ui.ctx());
                 if action_item(ui, &lang, "pg_view_orch", "Publication Orchestrator", true, Some(orch)) {
@@ -850,14 +816,19 @@ pub fn pubgen_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     let lang = app.ui.language.clone();
     let rtl = crate::i18n::is_rtl(&lang);
     crate::menus::menu_button(ui, crate::rtl::widget(ui, "PubGen"), |ui| {
-        popup(ui, rtl, 260.0, |ui| {
-            pipeline(app, ui);
-            ui.separator();
-            content(app, ui, &lang, rtl);
-            ui.separator();
-            about(ui, &lang);
-        });
+        popup(ui, rtl, 260.0, |ui| pubgen_menu_body(app, ui));
     });
+}
+
+/// The rows inside the PubGen menu (shared by the legacy menu button and `MenuBar`).
+pub(super) fn pubgen_menu_body(app: &mut DesignApp, ui: &mut egui::Ui) {
+    let lang = app.ui.language.clone();
+    let rtl = crate::i18n::is_rtl(&lang);
+    pipeline(app, ui);
+    ui.separator();
+    content(app, ui, &lang, rtl);
+    ui.separator();
+    about(ui, &lang);
 }
 
 #[cfg(test)]
@@ -944,11 +915,11 @@ mod tests {
 
         let texts = frame(&ctx, &mut app, egui::vec2(1920.0, 200.0), Vec::new());
 
-        let order = ["File", "Publication", "Publication Tools", "Automation & Content", "DesignCraft", "View", "Shortcut", "Help"];
+        let order = ["File", "Publication", "Publication Tools", "Automation & Content", "View", "Shortcut", "Help"];
 
-        // The mode pills render first in the bar, and the DesignCraft pill's label is the same
-        // string as the later "DesignCraft" menu, so match the *last* occurrence of each name.
         let positions: Vec<Option<usize>> = order.iter().map(|m| texts.iter().rposition(|t| t == m)).collect();
+
+        assert_eq!(texts.iter().filter(|t| *t == "DesignCraft").count(), 1, "DesignCraft only appears as the mode switcher pill: {texts:?}");
 
         for (i, top) in order.iter().enumerate() {
             assert!(positions[i].is_some(), "missing {top} in {texts:?}");
@@ -1151,7 +1122,7 @@ mod tests {
     }
 
     /// The dual-language toggle is an upstream `Item::Cmd` row: its checkmark comes from
-    /// `menus::state::checked`, not a hand-drawn prefix (the audit's P1-3).
+    /// `menus::state::checked` (rendered as a `craft_ui::MenuItem` check mark), not a hand-drawn prefix.
     #[test]
     fn the_dual_language_toggle_draws_an_upstream_checkmark() {
         let ctx = egui::Context::default();
@@ -1162,7 +1133,7 @@ mod tests {
 
         app.egui_ctx = Some(ctx.clone());
 
-        let content = |app: &mut DesignApp| {
+        let render_content = |app: &mut DesignApp| {
             let lang = app.ui.language.clone();
 
             let input =
@@ -1172,16 +1143,21 @@ mod tests {
 
             output.textures_delta.clear();
 
-            collect_texts(&output.shapes)
+            (collect_texts(&output.shapes), output.shapes.len())
         };
 
-        assert!(content(&mut app).iter().any(|t| t.contains("✓") && t.contains("Dual Language Mode")), "bilingual by default, checked");
+        assert_eq!(crate::menus::checked(&app, "pubgen.dualLanguage", &serde_json::Value::Null), Some(true));
+        let (texts_on, shapes_on) = render_content(&mut app);
+        assert!(texts_on.iter().any(|t| t.contains("Dual Language Mode") && !t.contains("✓")), "upstream MenuItem row: {texts_on:?}");
 
         crate::dock::pubgen::with_state(&ctx, |st| {
             st.bilingual_output = false;
         });
 
-        assert!(content(&mut app).iter().any(|t| t.contains("Dual Language Mode") && !t.contains("✓")), "single after the toggle, unchecked");
+        assert_eq!(crate::menus::checked(&app, "pubgen.dualLanguage", &serde_json::Value::Null), Some(false));
+        let (texts_off, shapes_off) = render_content(&mut app);
+        assert!(texts_off.iter().any(|t| t.contains("Dual Language Mode") && !t.contains("✓")), "single after the toggle: {texts_off:?}");
+        assert!(shapes_on > shapes_off, "checked row draws an extra checkmark shape ({shapes_on} > {shapes_off})");
     }
 
     /// Picking the BPS BRS profile turns dual-language off, so the menu row loses its checkmark.
@@ -1199,7 +1175,7 @@ mod tests {
 
         crate::dock::pubgen::with_state(&ctx, |st| st.bilingual_output = true);
 
-        let content = |app: &mut DesignApp| {
+        let render_content = |app: &mut DesignApp| {
             let lang = app.ui.language.clone();
 
             let input =
@@ -1209,21 +1185,26 @@ mod tests {
 
             output.textures_delta.clear();
 
-            collect_texts(&output.shapes)
+            (collect_texts(&output.shapes), output.shapes.len())
         };
 
-        assert!(content(&mut app).iter().any(|t| t.contains("✓") && t.contains("Dual Language Mode")), "seeded bilingual: checked");
+        assert_eq!(crate::menus::checked(&app, "pubgen.dualLanguage", &serde_json::Value::Null), Some(true), "seeded bilingual: checked");
+        let (texts_on, shapes_on) = render_content(&mut app);
+        assert!(texts_on.iter().any(|t| t.contains("Dual Language Mode")), "{texts_on:?}");
 
         let _ = crate::menus::run::run_ui(&mut app, "pubgen.selectProfile", &serde_json::json!({"id": "bps_brs"}));
 
         let is_bilingual = crate::dock::pubgen::with_state(&ctx, |st| st.bilingual_output);
 
         assert!(!is_bilingual, "BRS profile is single-language");
-
-        assert!(
-            content(&mut app).iter().any(|t| t.contains("Dual Language Mode") && !t.contains("✓")),
+        assert_eq!(
+            crate::menus::checked(&app, "pubgen.dualLanguage", &serde_json::Value::Null),
+            Some(false),
             "dual-language row is unchecked after the BRS profile"
         );
+        let (texts_off, shapes_off) = render_content(&mut app);
+        assert!(texts_off.iter().any(|t| t.contains("Dual Language Mode")), "{texts_off:?}");
+        assert!(shapes_on > shapes_off, "unchecked row drops the checkmark shape ({shapes_on} > {shapes_off})");
     }
 
     /// A row whose background job runs carries a ● marker (the audit's P1-6).

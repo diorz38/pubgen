@@ -158,18 +158,26 @@ pub fn menu_bar(app: &mut DesignApp, ui: &mut egui::Ui) {
     let lang = app.ui.language.clone();
     let picked: RefCell<Option<Pick>> = RefCell::new(None);
     {
-        let shown: &DesignApp = app;
+        let app_cell = RefCell::new(&mut *app);
         let picked = &picked;
-        let titles: Vec<MenuTitle<'_>> = menu_tree()
-            .into_iter()
-            .map(|(menu, entries)| {
-                MenuTitle::new(row_label(crate::i18n::tr(&lang, menu)), move |ui: &mut egui::Ui| {
-                    if let Some(pick) = menu_column(shown, ui, &[(menu, entries.as_slice())]) {
-                        *picked.borrow_mut() = Some(pick);
-                    }
-                })
-            })
-            .collect();
+        let mut titles: Vec<MenuTitle<'_>> = Vec::new();
+        for (menu, entries) in menu_tree() {
+            #[cfg(feature = "pubgen")]
+            if menu == "Help" {
+                let app_cell = &app_cell;
+                titles.push(MenuTitle::new(row_label("PubGen"), move |ui: &mut egui::Ui| {
+                    let mut app_mut = app_cell.borrow_mut();
+                    super::pubgen_bar::pubgen_menu_body(&mut app_mut, ui);
+                }));
+            }
+            let app_cell = &app_cell;
+            titles.push(MenuTitle::new(row_label(crate::i18n::tr(&lang, menu)), move |ui: &mut egui::Ui| {
+                let app_ref = app_cell.borrow();
+                if let Some(pick) = menu_column(&app_ref, ui, &[(menu, entries.as_slice())]) {
+                    *picked.borrow_mut() = Some(pick);
+                }
+            }));
+        }
         let _ = in_app_env(ui, &lang, |ui| MenuBar::new(crate::i18n::tr(&lang, "Menus").to_owned(), titles).keyboard(false).show(ui));
     }
     if let Some(pick) = picked.into_inner() {

@@ -1,6 +1,6 @@
 # Desktop side — Simentor service credentials for AI providers — mini plan
 
-Companion to [`desktop-service-credentials-plan.md`](../../desktop-service-credentials-plan.md) (server side) and its integration contract [`DESKTOP_TEAM_HANDOFF.md`](../../DESKTOP_TEAM_HANDOFF.md), which wins on every wire detail. This plan covers only the Pubgen desktop app; schema, RLS, and Edge Functions live on the server side.
+Companion to [`desktop-service-credentials-plan.md`](desktop-service-credentials-plan.md) (server side) and its integration contract [`DESKTOP_TEAM_HANDOFF.md`](DESKTOP_TEAM_HANDOFF.md), which wins on every wire detail. This plan covers only the Pubgen desktop app; schema, RLS, and Edge Functions live on the server side.
 
 ## Goal
 
