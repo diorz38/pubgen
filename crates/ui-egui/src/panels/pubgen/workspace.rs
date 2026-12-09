@@ -5414,7 +5414,13 @@ fn sync_native_table_to_cache(
     }
 }
 
-fn render_table_grid_editor_section(ui: &mut Ui, card: &mut PublicationCard, t: &Tokens, lang: &str) -> bool {
+fn render_table_grid_editor_section(
+    ui: &mut Ui,
+    card: &mut PublicationCard,
+    cached_content: &std::collections::BTreeMap<String, Vec<u8>>,
+    t: &Tokens,
+    lang: &str,
+) -> bool {
     let mut changed = false;
     egui::Frame::NONE
         .fill(t.panel)
@@ -5441,6 +5447,14 @@ fn render_table_grid_editor_section(ui: &mut Ui, card: &mut PublicationCard, t: 
                         notes: vec![pubgen_core::TableNoteItem { kind: "Sumber".into(), text_id: "BPS".into(), text_en: None }],
                         theme_override: None,
                     });
+                    changed = true;
+                }
+                if card.table_data.is_none()
+                    && let Some(csv_bytes) = cached_content.get(&card.source).filter(|b| !b.is_empty())
+                    && ui.button(crate::i18n::tr(lang, "Import CSV into Grid")).clicked()
+                    && let Ok(tbl) = pubgen_core::TableData::from_csv_bytes(csv_bytes)
+                {
+                    card.table_data = Some(tbl);
                     changed = true;
                 }
             });
@@ -6311,7 +6325,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                             apply_all_tables = true;
                                         }
                                     });
-                                    if render_table_grid_editor_section(ui, card, t, lang) {
+                                    if render_table_grid_editor_section(ui, card, &cached_content, t, lang) {
                                         sync_native_table_to_cache(card, &mut state.cached_content, &mut state.content_files);
                                         state.is_dirty = true;
                                     }

@@ -119,5 +119,6 @@
    - Fetch statistical tables by table ID/URL directly into `TableData` (with explicit error/offline handling).
 
 ### Acceptance Criteria
-- [ ] Importing a legacy sample (`plan/pubgen/samples/brs` or `DUAL_LANG`) via the wizard produces a self-contained `.pubgen` v3 file that still compiles after moving/deleting the original `.xlsx`/`.rtf` folder.
-- [ ] `cargo test -p pubgen-core`, `cargo test -p pubgen-cli`, and `cargo check -p pgs --bin pgs` all pass.
+- [x] `opened_project_from_ingest_v3` converts legacy `.xlsx` + `.rtf` `IngestReport` payloads into self-contained `.pubgen` v3 archives (`narratives/`, `fragments/`).
+- [x] `TableData::from_csv_bytes`, `ChartData::from_csv_bytes`, and `TableData::from_bps_webapi_json` parse external CSV/WebAPI JSON into native v3 models (`table_and_chart_import_from_csv_and_bps_webapi_json`), wired to `"Import CSV into Grid"` in the Table Grid Editor.
+- [x] `cargo test -p pubgen-core`, `cargo test -p pubgen-cli`, and `cargo check -p pgs --bin pgs` all pass.

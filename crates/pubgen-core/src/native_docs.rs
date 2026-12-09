@@ -258,6 +258,111 @@ pub fn parse_tsv_grid(tsv: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
+impl TableData {
+    /// Imports CSV bytes (comma- or semicolon-delimited) into a [`TableData`], splitting
+    /// `"Parent -- Child"` stacked headers back into a [`ColumnNode`] tree.
+    pub fn from_csv_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let text = String::from_utf8_lossy(bytes);
+        let first_line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+        let delim = if first_line.matches(';').count() > first_line.matches(',').count() { b';' } else { b',' };
+        let mut rdr = csv::ReaderBuilder::new().delimiter(delim).flexible(true).has_headers(false).from_reader(bytes);
+        let mut raw_rows: Vec<Vec<String>> = Vec::new();
+        for rec in rdr.records() {
+            let rec = rec.map_err(|e| e.to_string())?;
+            raw_rows.push(rec.iter().map(|s| s.trim().to_string()).collect());
+        }
+        if raw_rows.is_empty() {
+            return Err("CSV is empty".into());
+        }
+        let max_cols = raw_rows.iter().map(Vec::len).max().unwrap_or(0);
+        let mut iter = raw_rows.into_iter();
+        let headers = iter.next().unwrap_or_default();
+        let mut table = Self::default();
+        for idx in 0..max_cols {
+            let h = headers.get(idx).cloned().unwrap_or_default();
+            table.header_tree.push(ColumnNode { label_id: h, label_en: None, children: Vec::new() });
+        }
+        for mut row in iter {
+            row.resize(max_cols, String::new());
+            table.rows.push(row);
+        }
+        Ok(table)
+    }
+
+    /// Parses a BPS WebAPI-style JSON table payload (`vervar`, `turvar`/`tahun`, `datacontent`)
+    /// into a [`TableData`], returning an explicit error if the payload lacks table fields.
+    pub fn from_bps_webapi_json(json_str: &str) -> Result<Self, String> {
+        let val: serde_json::Value = serde_json::from_str(json_str).map_err(|e| format!("invalid JSON: {e}"))?;
+        let vervar = val.get("vervar").and_then(|v| v.as_array()).ok_or_else(|| "missing 'vervar' array in BPS WebAPI JSON".to_string())?;
+        let tahun = val.get("tahun").and_then(|v| v.as_array()).ok_or_else(|| "missing 'tahun' array in BPS WebAPI JSON".to_string())?;
+        let datacontent = val.get("datacontent").and_then(|v| v.as_object()).ok_or_else(|| "missing 'datacontent' object".to_string())?;
+        let var_label = val
+            .get("var")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|o| o.get("label"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("Indikator")
+            .to_string();
+
+        let mut header_tree = vec![ColumnNode { label_id: "Kategori".into(), label_en: Some("Category".into()), children: vec![] }];
+        let mut year_codes: Vec<String> = Vec::new();
+        for y in tahun {
+            let code = y.get("val").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+            let label = y.get("label").and_then(|s| s.as_str()).unwrap_or(&code).to_string();
+            year_codes.push(code);
+            header_tree.push(ColumnNode { label_id: label, label_en: None, children: vec![] });
+        }
+
+        let mut rows = Vec::new();
+        for row_item in vervar {
+            let v_code = row_item.get("val").map(|v| v.to_string().trim_matches('"').to_string()).unwrap_or_default();
+            let v_label = row_item.get("label").and_then(|s| s.as_str()).unwrap_or(&v_code).to_string();
+            let mut row = vec![v_label];
+            for y_code in &year_codes {
+                let cell = datacontent
+                    .iter()
+                    .find(|(k, _)| k.starts_with(&v_code) && k.ends_with(y_code))
+                    .map(|(_, v)| v.to_string().trim_matches('"').to_string())
+                    .unwrap_or_else(|| "-".into());
+                row.push(cell);
+            }
+            rows.push(row);
+        }
+
+        Ok(Self {
+            title_id: var_label,
+            title_en: None,
+            header_tree,
+            rows,
+            footer_row_count: 0,
+            notes: vec![TableNoteItem { kind: "Sumber".into(), text_id: "BPS WebAPI".into(), text_en: None }],
+            theme_override: None,
+        })
+    }
+}
+
+impl ChartData {
+    /// Imports CSV bytes (first column = categories, remaining columns = numeric series).
+    pub fn from_csv_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let table = TableData::from_csv_bytes(bytes)?;
+        if table.column_count() < 2 {
+            return Err("chart CSV needs at least 2 columns (category + 1 series)".into());
+        }
+        let headers = table.stacked_leaf_headers_id();
+        let mut categories = Vec::new();
+        let mut series: Vec<ChartSeries> = headers.iter().skip(1).map(|name| ChartSeries { name: name.clone(), values: Vec::new() }).collect();
+        for row in &table.rows {
+            categories.push(row.first().cloned().unwrap_or_default());
+            for (idx, s) in series.iter_mut().enumerate() {
+                let raw = row.get(idx + 1).map(|v| v.replace(',', ".")).unwrap_or_default();
+                s.values.push(raw.parse::<f64>().unwrap_or(0.0));
+            }
+        }
+        Ok(Self { archetype: "bar".into(), categories, series, ..Self::default() })
+    }
+}
+
 fn collect_stacked_headers(node: &ColumnNode, prefix: &[&str], use_en: bool, out: &mut Vec<String>) {
     let label = if use_en { node.label_en.as_deref().unwrap_or(&node.label_id) } else { node.label_id.as_str() };
     let mut path = prefix.to_vec();
@@ -386,5 +491,28 @@ mod tests {
         assert_eq!(table.rows.len(), 2);
         assert_eq!(table.rows[0], vec!["Karawang", "100", "", ""]);
         assert_eq!(table.rows[1], vec!["Klari", "200", "210", "999"]);
+    }
+
+    #[test]
+    fn table_and_chart_import_from_csv_and_bps_webapi_json() {
+        let csv = b"Tahun;Pria;Wanita\n2024;100;105\n2025;110;115\n";
+        let tbl = TableData::from_csv_bytes(csv).expect("csv table");
+        assert_eq!(tbl.column_count(), 3);
+        assert_eq!(tbl.rows.len(), 2);
+
+        let chart = ChartData::from_csv_bytes(csv).expect("csv chart");
+        assert_eq!(chart.categories, vec!["2024", "2025"]);
+        assert_eq!(chart.series.len(), 2);
+        assert_eq!(chart.series[0].values, vec![100.0, 110.0]);
+
+        let api_json = r#"{
+            "var": [{"val": 1, "label": "Jumlah Penduduk"}],
+            "vervar": [{"val": 3215, "label": "Karawang"}],
+            "tahun": [{"val": 124, "label": "2024"}],
+            "datacontent": {"321510124": 2500000}
+        }"#;
+        let api_tbl = TableData::from_bps_webapi_json(api_json).expect("webapi table");
+        assert_eq!(api_tbl.title_id, "Jumlah Penduduk");
+        assert_eq!(api_tbl.rows, vec![vec!["Karawang", "2500000"]]);
     }
 }

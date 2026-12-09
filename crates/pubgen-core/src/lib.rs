@@ -29,7 +29,7 @@ pub use native_docs::{ChartData, ChartSeries, ColumnNode, FragmentDoc, Narrative
 pub use plan::{CommandPlan, PublicationOp};
 pub use profile::{LayoutGeometry, ProfileId, ProfileService, PublicationProfile};
 pub use report::{ChapterReport, CompileReport, DiagnosticItem, DiagnosticSeverity, OutputArtifacts};
-pub use rtf_migration::{convert_project_external_to_v3, fragment_to_rtf, import_rtf_to_fragment, import_rtf_to_narrative, narrative_to_rtf};
+pub use rtf_migration::{convert_project_external_to_v3, fragment_to_rtf, import_rtf_to_fragment, import_rtf_to_narrative, narrative_to_rtf, opened_project_from_ingest_v3};
 pub use translation::{TmEntry, TmOrigin, TranslationMemory, now_stamp};
 pub use translation_units::{TransUnit, UnitRole, collect_units, is_skippable, protected_names, split_header_stacks};
 pub use workspace::{

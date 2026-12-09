@@ -220,6 +220,30 @@ pub fn is_review_chapter_id(id: &str) -> bool {
     upper.starts_with('R') && upper.len() >= 2 && upper[1..].chars().all(|c| c.is_ascii_digit())
 }
 
+/// Converts a legacy [`crate::excel::IngestReport`] (from `.xlsx` + `.rtf`) into a self-contained
+/// [`OpenedProject`] v3 with embedded `narratives/` and `fragments/`.
+pub fn opened_project_from_ingest_v3(project_name: String, report: crate::excel::IngestReport) -> Result<OpenedProject, String> {
+    let mut opened = OpenedProject {
+        manifest: crate::workspace::ProjectManifest {
+            format_version: crate::workspace::PUBGEN_FORMAT_VERSION,
+            name: project_name,
+            template: false,
+            slots: Vec::new(),
+        },
+        metadata: report.metadata,
+        glossary: crate::workspace::Glossary::default(),
+        tm: crate::translation::TranslationMemory::default(),
+        content: crate::container::ProjectContent {
+            csv: report.csv,
+            text: report.text,
+            assets: report.assets,
+            ..Default::default()
+        },
+    };
+    convert_project_external_to_v3(&mut opened)?;
+    Ok(opened)
+}
+
 /// Converts legacy external/embedded RTF payloads in an [`OpenedProject`] into native v3
 /// `narratives/` (for `RXX`) and `fragments/` (for `AXX`/`BXX`/`GXX`), updating each card's
 /// `card_source`. Returns the number of cards converted.
