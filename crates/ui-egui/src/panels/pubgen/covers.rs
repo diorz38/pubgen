@@ -1423,6 +1423,12 @@ pub fn execute_generate_front_cover(app: &mut DesignApp, st: &PubgenState) -> Re
         "assets/templates/covers/011_prism_diamonds.designcraft",
         "assets/templates/covers/012_quarter_stack.designcraft",
         "assets/templates/covers/brs/brs.designcraft",
+        "assets/templates/covers/014_azure_facets.designcraft",
+        "assets/templates/covers/015_amber_slash.designcraft",
+        "assets/templates/covers/016_hex_frame.designcraft",
+        "assets/templates/covers/017_orbital_rings.designcraft",
+        "assets/templates/covers/018_angled_mosaic.designcraft",
+        "assets/templates/covers/019_navy_crown.designcraft",
     ];
 
     if let Some(&tpl_path) = canonical_templates.get(st.cover_style)
@@ -1560,6 +1566,12 @@ pub fn execute_generate_front_cover(app: &mut DesignApp, st: &PubgenState) -> Re
                 "Prism Diamonds",
                 "Quarter Stack",
                 "BPS Berita Resmi Statistik (BRS)",
+                "Azure Facets",
+                "Amber Slash",
+                "Hex Frame",
+                "Orbital Rings",
+                "Angled Mosaic",
+                "Navy Crown",
             ];
             let sname = style_names.get(st.cover_style).copied().unwrap_or("Template Cover");
             if st.cover_add_map {

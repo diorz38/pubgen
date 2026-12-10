@@ -97,6 +97,12 @@ Generated-in-code art is original and has no file to list: the UI icon set (`cra
 | `assets/templates/covers/010_tri_color_bands.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 10 (Tri-Color Bands): A4 artboard, tri-colour masthead rule and institutional band in blue/green/orange, slot-tagged headline, second headline line, year, volume, metadata, photo and logo frames, embedded preview; embeds the Pubgen sample photo and emblem | CC0-1.0 — **confirm** (embedded sample photo/emblem) | Authored in DesignCraft |
 | `assets/templates/covers/011_prism_diamonds.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 11 (Prism Diamonds): A4 artboard, a midnight field with a cascade of diamond shapes around a diamond-cut photograph, slot-tagged headline, second headline line, year, volume, metadata, photo and logo frames, embedded preview; embeds the Pubgen sample photo and emblem | CC0-1.0 — **confirm** (embedded sample photo/emblem) | Authored in DesignCraft |
 | `assets/templates/covers/012_quarter_stack.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 12 (Quarter Stack): A4 artboard, warm paper field, four fanned cards each rounding one corner around the photograph, a chip cascade, slot-tagged headline, second headline line, year, volume, metadata, photo and logo frames, embedded preview; embeds the Pubgen sample photo and emblem | CC0-1.0 — **confirm** (embedded sample photo/emblem) | Authored in DesignCraft |
+| `assets/templates/covers/014_azure_facets.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 14 (Azure Facets): A4 artboard, white header with layered cerulean/teal/navy curved facets framing a mid-page cityscape wave, slot-tagged text, photo and logo frames, embedded preview | CC0-1.0 | Authored in DesignCraft |
+| `assets/templates/covers/015_amber_slash.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 15 (Amber Slash): A4 artboard, full-bleed upper cityscape framed by navy and amber diagonal slashes over a white lower headline panel, slot-tagged text, photo and logo frames, embedded preview | CC0-1.0 | Authored in DesignCraft |
+| `assets/templates/covers/016_hex_frame.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 16 (Hex Frame): A4 artboard, deep navy field with cobalt banner and gold/cyan outlined hexagonal cityscape window, slot-tagged text, photo and logo frames, embedded preview | CC0-1.0 | Authored in DesignCraft |
+| `assets/templates/covers/017_orbital_rings.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 17 (Orbital Rings): A4 artboard, white field with sweeping navy/amber side arcs, concentric orbital rings and dual circular cityscape medallions, slot-tagged text, photo and logo frames, embedded preview | CC0-1.0 | Authored in DesignCraft |
+| `assets/templates/covers/018_angled_mosaic.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 18 (Angled Mosaic): A4 artboard, diagonal cityscape band framed by navy/blue/amber geometric ribbons with a hexagonal inset, slot-tagged text, photo and logo frames, embedded preview | CC0-1.0 | Authored in DesignCraft |
+| `assets/templates/covers/019_navy_crown.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 19 (Navy Crown): A4 artboard, deep navy header crown with amber/white chevrons framing a right-hand cityscape window and white lower headline panel, slot-tagged text, photo and logo frames, embedded preview | CC0-1.0 | Authored in DesignCraft |
 | `assets/templates/covers/100_ai_base.designcraft` | DesignCraft contributor (authored) | cover template for the AI Base cover styles (style id 100+): A4 artboard with a full-bleed `#slot:image:background` frame the AI generation fills, an accent band bound to the palette's Accent swatch, and slot-tagged headline, second headline line, year, volume, metadata and logo frames; embeds the Pubgen sample photo and emblem | CC0-1.0 — **confirm** (embedded sample photo/emblem) | Generated from `012_quarter_stack.designcraft` by `plan/pubgen/build_ai_base_template.ps1` (local) |
 | `assets/templates/covers/brs/brs.designcraft` | DesignCraft contributor (authored) | three-spread BRS cover sample (cover, inside, closing): imported layout with cover and closing illustrations embedded as assets | CC0-1.0 — **confirm** (embedded sample illustrations) | Authored in DesignCraft |
 | `assets/templates/covers_original/000_wave_curves.designcraft` | DesignCraft contributor (authored) | cover template for Cover Style 0 (Wave Curves): A4 artboard, slot-tagged headline, photo and logo frames, embedded preview; embeds the Pubgen sample photo and emblem | CC0-1.0 — **confirm** (embedded sample photo/emblem) | Authored in DesignCraft |
@@ -216,26 +222,31 @@ backend keeps the same files; hashes and upstream licence notices are retained h
 | `plan/pubgen/samples/style/design-4.designcraft` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
 | `plan/pubgen/samples/style/design-5.designcraft` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
 | `plan/pubgen/samples/style/design-6.designcraft` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/ai_base.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/dynamic_waves_spread.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/geometric_business.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/minimal_sci_fi.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/retro_waves.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/vibrant_s_curve_spread.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/business_report.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/chevron_medallion.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/corporate_headline.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/diagonal_arrow.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/folded_origami.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/geometric_medallion.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/honeycomb_hexagon.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/karawang_timur_hexagon_cover.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/modern_horizon.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/prism_diamonds.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/quarter_stack.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/tri_color_bands.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/urban_angle.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
-| `plan/pubgen/samples/thumb/wave_curves.png` | DesignCraft contributors | PubGen GIS/sample data | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/ai_base.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/dynamic_waves_spread.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/geometric_business.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/retro_waves.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/vibrant_s_curve_spread.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/business_report.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/chevron_medallion.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/corporate_headline.jpeg` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/diagonal_arrow.jpeg` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/folded_origami.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/geometric_medallion.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/honeycomb_hexagon.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/karawang_timur_hexagon_cover.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/modern_horizon.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/prism_diamonds.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/quarter_stack.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/tri_color_bands.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/urban_angle.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/wave_curves.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/azure_facets.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/amber_slash.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/hex_frame.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/orbital_rings.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/angled_mosaic.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
+| `assets/pubgen/thumbs/navy_crown.png` | DesignCraft contributors | PubGen cover thumbnail | CC0-1.0 | PubGen asset |
 | `plan/pubgen/samples/brs/G1.png` | DesignCraft contributors | PubGen BRS sample | CC0-1.0 | PubGen asset |
 | `plan/pubgen/samples/brs/font/Raleway/Raleway-Italic-VariableFont_wght.ttf` | Matt McInerney | Google Fonts | OFL-1.1 | PubGen sample font |
 | `plan/pubgen/samples/brs/font/Raleway/Raleway-VariableFont_wght.ttf` | Matt McInerney | Google Fonts | OFL-1.1 | PubGen sample font |

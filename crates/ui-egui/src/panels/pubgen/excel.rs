@@ -3801,26 +3801,32 @@ mod tests {
 
 pub fn cover_style_index(spec: &str) -> Option<usize> {
     let norm = |s: &str| -> String { s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect() };
-    const NAMES: [&str; 13] = [
-        "Wave Curves",
-        "Geometric Medallion",
-        "Folded Origami",
-        "Chevron Medallion",
-        "Honeycomb Hexagon",
-        "Corporate Headline",
-        "Diagonal Arrow",
-        "Modern Horizon",
-        "Business Report",
-        "Urban Angle",
-        "Tri Color Bands",
-        "Prism Diamonds",
-        "Quarter Stack",
+    const NAMES: [(usize, &str); 19] = [
+        (0, "Wave Curves"),
+        (1, "Geometric Medallion"),
+        (2, "Folded Origami"),
+        (3, "Chevron Medallion"),
+        (4, "Honeycomb Hexagon"),
+        (5, "Corporate Headline"),
+        (6, "Diagonal Arrow"),
+        (7, "Modern Horizon"),
+        (8, "Business Report"),
+        (9, "Urban Angle"),
+        (10, "Tri Color Bands"),
+        (11, "Prism Diamonds"),
+        (12, "Quarter Stack"),
+        (14, "Azure Facets"),
+        (15, "Amber Slash"),
+        (16, "Hex Frame"),
+        (17, "Orbital Rings"),
+        (18, "Angled Mosaic"),
+        (19, "Navy Crown"),
     ];
     let want = norm(spec);
     if want.is_empty() {
         return None;
     }
-    if let Some(idx) = NAMES.iter().position(|n| {
+    if let Some(&(idx, _)) = NAMES.iter().find(|(_, n)| {
         let n = norm(n);
         n.contains(&want) || want.contains(&n)
     }) {
@@ -4415,11 +4421,10 @@ pub(crate) mod flow_tests {
         assert_eq!(cover_style_index("AI Geometric Business"), Some(101));
         assert_eq!(cover_style_index("Dark Fantasy"), Some(101)); // legacy alias
         assert_eq!(cover_style_index("AI Dark Fantasy"), Some(101)); // legacy alias
-        assert_eq!(cover_style_index("Minimal Sci-Fi"), Some(102));
-        assert_eq!(cover_style_index("Dynamic Waves Spread"), Some(103));
-        assert_eq!(cover_style_index("AI Dynamic Waves Spread"), Some(103));
-        assert_eq!(cover_style_index("Vibrant S-Curve Spread"), Some(104));
-        assert_eq!(cover_style_index("AI Vibrant S-Curve Spread"), Some(104));
+        assert_eq!(cover_style_index("Dynamic Waves Spread"), Some(102));
+        assert_eq!(cover_style_index("AI Dynamic Waves Spread"), Some(102));
+        assert_eq!(cover_style_index("Vibrant S-Curve Spread"), Some(103));
+        assert_eq!(cover_style_index("AI Vibrant S-Curve Spread"), Some(103));
         assert_eq!(cover_style_index("Geometric Medallion"), Some(1)); // Procedural style 1
 
         let mut st = PubgenState::default();
@@ -4451,7 +4456,7 @@ pub(crate) mod flow_tests {
             ..Default::default()
         };
         apply_excel_cover(&mut st, &cover_corp, None);
-        assert_eq!(st.cover_style, 103);
+        assert_eq!(st.cover_style, 102);
         assert_eq!(st.cover_ai_palette, 4); // Corporate Blue is palette index 4
         assert_eq!(st.cover_title, "BIFOLD SPREAD");
     }

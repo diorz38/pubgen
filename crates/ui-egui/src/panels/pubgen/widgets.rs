@@ -823,31 +823,37 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
     // 1. Template Style with Hover Thumbnail Preview
     ui.horizontal(|ui| {
         ui.label(RichText::new("Style:").size(11.0).color(t.text));
-        let styles = [
-            "Wave Curves",
-            "Geometric & Medallion",
-            "Folded Origami",
-            "Chevron & Medallion",
-            "Honeycomb Hexagon",
-            "Corporate Headline",
-            "Diagonal Arrow",
-            "Modern Horizon",
-            "Business Report",
-            "Urban Angle",
-            "Tri-Color Bands",
-            "Prism Diamonds",
-            "Quarter Stack",
+        let styles: &[(usize, &str)] = &[
+            (0, "Wave Curves"),
+            (1, "Geometric & Medallion"),
+            (2, "Folded Origami"),
+            (3, "Chevron & Medallion"),
+            (4, "Honeycomb Hexagon"),
+            (5, "Corporate Headline"),
+            (6, "Diagonal Arrow"),
+            (7, "Modern Horizon"),
+            (8, "Business Report"),
+            (9, "Urban Angle"),
+            (10, "Tri-Color Bands"),
+            (11, "Prism Diamonds"),
+            (12, "Quarter Stack"),
+            (14, "Azure Facets"),
+            (15, "Amber Slash"),
+            (16, "Hex Frame"),
+            (17, "Orbital Rings"),
+            (18, "Angled Mosaic"),
+            (19, "Navy Crown"),
         ];
         let cur_style = match super::ai_cover::style_name(st.cover_style) {
             Some(name) => name,
-            None => styles.get(st.cover_style).copied().unwrap_or("Wave Curves").to_string(),
+            None => styles.iter().find(|(i, _)| *i == st.cover_style).map(|(_, s)| *s).unwrap_or("Wave Curves").to_string(),
         };
         // The dock can be as narrow as 220 pt: the dropdown takes what the row has left.
         let combo_w = (ui.available_width() - 80.0).clamp(110.0, 200.0);
         let prev_style = st.cover_style;
         let combo = egui::ComboBox::from_id_salt("pubgen_cover_style").selected_text(cur_style.as_str()).width(combo_w).show_ui(ui, |ui| {
-            for (idx, s) in styles.iter().enumerate() {
-                let resp = ui.selectable_value(&mut st.cover_style, idx, *s);
+            for &(idx, s) in styles {
+                let resp = ui.selectable_value(&mut st.cover_style, idx, s);
                 resp.on_hover_ui(|ui| {
                     show_style_thumbnail_tooltip(ui, idx, s, t);
                 });

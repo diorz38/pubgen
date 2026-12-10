@@ -89,12 +89,6 @@ pub const AI_PRESETS: &[AiPreset] = &[
         palettes: AI_PALETTES,
     },
     AiPreset {
-        name: "Minimal Sci-Fi",
-        style_words: "minimal retro sci-fi background, geometric horizon lines, massive glowing sun disc in sky, faint starfield, clean flat vector shapes, wide panorama",
-        description: "AI-generated retro-futurist geometry under the house typography; the accent band follows the chosen palette.",
-        palettes: AI_PALETTES,
-    },
-    AiPreset {
         name: "Dynamic Waves Spread",
         style_words: "flat vector 2D graphic design, dramatic scale contrast with radical size differences between shapes, one massive broad sweeping corporate curved color panel dominating the spread, paired with slim secondary accent ribbons and small delicate floating geometric accent marks, sharp crisp vector edges, expansive clean blank copy space, continuous panoramic flow",
         description: "AI-generated double A4 spread of corporate waves with central spine; front cover on right, back cover on left.",
@@ -567,7 +561,7 @@ mod tests {
 
     #[test]
     fn presets_have_unique_names_and_full_palettes() {
-        assert_eq!(AI_PRESETS.len(), 5);
+        assert_eq!(AI_PRESETS.len(), 4);
         for (i, p) in AI_PRESETS.iter().enumerate() {
             assert!(!p.name.is_empty());
             assert_eq!(AI_PRESETS.iter().position(|q| q.name == p.name), Some(i), "duplicate preset name {}", p.name);
