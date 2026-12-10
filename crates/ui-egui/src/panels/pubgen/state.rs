@@ -93,11 +93,11 @@ pub(super) fn default_cover_dark() -> String {
 }
 
 pub(super) fn default_cover_skyline() -> String {
-    "outputs/city_skyline.jpg".into()
+    String::new()
 }
 
 pub(super) fn default_cover_landscape() -> String {
-    "outputs/city_landscape.jpg".into()
+    String::new()
 }
 
 pub(super) fn default_cover_logo() -> String {

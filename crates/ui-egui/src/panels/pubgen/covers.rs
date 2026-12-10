@@ -214,11 +214,13 @@ fn sample_images_dir() -> Option<std::path::PathBuf> {
     if from_manifest.is_dir() { Some(from_manifest) } else { None }
 }
 
-/// Resolve a cover image path: as given, or the same file name in the Pubgen sample images
-/// (so the default `outputs/...` paths also resolve when the app runs from another directory).
+/// Resolve a cover image path: as given, relative to the repo/exe, or in the Pubgen sample images.
 fn resolve_cover_image(path: &str) -> String {
     if std::path::Path::new(path).is_file() {
         return path.to_string();
+    }
+    if let Some(found) = resolve_template_path(path) {
+        return found.to_string_lossy().to_string();
     }
     if let Some(name) = std::path::Path::new(path).file_name()
         && let Some(dir) = sample_images_dir()
@@ -229,6 +231,57 @@ fn resolve_cover_image(path: &str) -> String {
         }
     }
     path.to_string()
+}
+
+/// Resolve a user-supplied cover image link if it is non-empty, not an unbacked legacy default
+/// placeholder, and resolves to an existing file on disk.
+fn resolve_custom_cover_image(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if (trimmed == "outputs/city_skyline.jpg" || trimmed == "outputs/city_landscape.jpg")
+        && !std::path::Path::new(trimmed).is_file()
+    {
+        return None;
+    }
+    let resolved = resolve_cover_image(trimmed);
+    if std::path::Path::new(&resolved).is_file() {
+        Some(resolved)
+    } else {
+        None
+    }
+}
+
+/// Resolve `(skyline/hero, landscape)` cover images:
+/// - Uses the user's custom cover card image(s) when provided (propagating a single custom image
+///   to both slots so it applies across all cover templates).
+/// - Falls back to `assets/templates/image_theme/` when no custom cover image is set.
+fn resolve_cover_theme_images(skyline_input: &str, landscape_input: &str) -> (String, String) {
+    let custom_hero = resolve_custom_cover_image(skyline_input);
+    let custom_land = resolve_custom_cover_image(landscape_input);
+
+    match (custom_hero, custom_land) {
+        (Some(h), Some(l)) => (h, l),
+        (Some(h), None) => (h.clone(), h),
+        (None, Some(l)) => (l.clone(), l),
+        (None, None) => {
+            let hero_fallback = resolve_template_path("assets/templates/image_theme/image.jpg")
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_else(|| resolve_cover_image("outputs/city_skyline.jpg"));
+            let land_fallback = [
+                "assets/templates/image_theme/image_lanscape.jpg",
+                "assets/templates/image_theme/images_lanscape.jpg",
+                "assets/templates/image_theme/image_landscape.jpg",
+                "assets/templates/image_theme/image.jpg",
+            ]
+            .into_iter()
+            .find_map(resolve_template_path)
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| resolve_cover_image("outputs/city_landscape.jpg"));
+            (hero_fallback, land_fallback)
+        }
+    }
 }
 
 fn resolve_template_path(path: &str) -> Option<std::path::PathBuf> {
@@ -1291,8 +1344,10 @@ pub fn execute_generate_back_cover(app: &mut DesignApp, st: &PubgenState) -> Res
 
 pub(crate) fn get_cover_text_vals(st: &PubgenState) -> (&str, String, &str, &str, String, String) {
     let title_text = if st.cover_title.trim().is_empty() { "KARAWANG TIMUR" } else { st.cover_title.trim() };
+    let raw_t2 = st.cover_title2.trim();
+    let effective_t2 = if raw_t2 == "Title 2" && !st.cover_title_en.trim().is_empty() { "" } else { raw_t2 };
     let title2_text = if st.bilingual_output {
-        let t2 = st.cover_title2.trim();
+        let t2 = effective_t2;
         let ten = if !st.cover_title_en.trim().is_empty() {
             st.cover_title_en.trim()
         } else if st.translate_with_ai {
@@ -1314,8 +1369,8 @@ pub(crate) fn get_cover_text_vals(st: &PubgenState) -> (&str, String, &str, &str
         } else {
             ten.to_string()
         }
-    } else if !st.cover_title2.trim().is_empty() {
-        st.cover_title2.trim().to_string()
+    } else if !effective_t2.is_empty() {
+        effective_t2.to_string()
     } else {
         st.cover_title_en.trim().to_string()
     };
@@ -1339,10 +1394,7 @@ pub fn execute_generate_front_cover(app: &mut DesignApp, st: &PubgenState) -> Re
     let accent = if st.cover_color_accent.trim().is_empty() { "#f5ab19" } else { st.cover_color_accent.trim() };
     let dark = if st.cover_color_dark.trim().is_empty() { "#122647" } else { st.cover_color_dark.trim() };
 
-    let skyline =
-        resolve_cover_image(if st.cover_image_skyline.trim().is_empty() { "outputs/city_skyline.jpg" } else { st.cover_image_skyline.trim() });
-    let landscape =
-        resolve_cover_image(if st.cover_image_landscape.trim().is_empty() { "outputs/city_landscape.jpg" } else { st.cover_image_landscape.trim() });
+    let (skyline, landscape) = resolve_cover_theme_images(&st.cover_image_skyline, &st.cover_image_landscape);
     let logo = resolve_cover_image(if st.cover_image_logo.trim().is_empty() { "outputs/bps_logo.png" } else { st.cover_image_logo.trim() });
 
     // AI Base styles (100+) generate their background online; the procedural template
@@ -4244,5 +4296,36 @@ pub(crate) mod tests {
                 panic!("Expected SwatchValue::Color for accent swatch");
             }
         }
+    }
+
+    #[test]
+    fn cover_theme_images_fallback_and_custom_propagation() {
+        let (hero_empty, land_empty) = resolve_cover_theme_images("", "");
+        assert!(hero_empty.ends_with("image.jpg"), "expected image_theme/image.jpg, got {hero_empty}");
+        assert!(land_empty.contains("image_theme"), "expected image_theme fallback, got {land_empty}");
+
+        let (hero_legacy, land_legacy) = resolve_cover_theme_images("outputs/city_skyline.jpg", "outputs/city_landscape.jpg");
+        assert!(hero_legacy.ends_with("image.jpg"), "expected image_theme/image.jpg for legacy default, got {hero_legacy}");
+        assert!(land_legacy.contains("image_theme"), "expected image_theme fallback for legacy default, got {land_legacy}");
+
+        let tmp = tempfile::tempdir().unwrap();
+        let custom_a = tmp.path().join("custom_a.jpg");
+        let custom_b = tmp.path().join("custom_b.jpg");
+        std::fs::write(&custom_a, b"a").unwrap();
+        std::fs::write(&custom_b, b"b").unwrap();
+        let a_str = custom_a.to_string_lossy().to_string();
+        let b_str = custom_b.to_string_lossy().to_string();
+
+        let (h1, l1) = resolve_cover_theme_images(&a_str, "");
+        assert_eq!(h1, a_str);
+        assert_eq!(l1, a_str, "single custom hero image should propagate to landscape slot");
+
+        let (h2, l2) = resolve_cover_theme_images("", &b_str);
+        assert_eq!(h2, b_str, "single custom landscape image should propagate to hero slot");
+        assert_eq!(l2, b_str);
+
+        let (h3, l3) = resolve_cover_theme_images(&a_str, &b_str);
+        assert_eq!(h3, a_str);
+        assert_eq!(l3, b_str);
     }
 }

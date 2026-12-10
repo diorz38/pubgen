@@ -1081,6 +1081,7 @@ pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Res
         });
     }
 
+    super::pages::substitute_a02_placeholders(app, st);
     Ok(format!("Header & footer template '{}' applied successfully", st.hf_style))
 }
 

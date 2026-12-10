@@ -3862,14 +3862,16 @@ pub(crate) fn apply_excel_cover(st: &mut PubgenState, cover: &ExcelCoverData, ba
         }
     }
 
-    // The sheet's `title1` is the card's "Title" (the headline) and `title2` its "Title 2" (the
-    // second headline line); see the frame slots `#slot:text:title` / `#slot:text:title#2`. The
-    // sheet's `level` row has no frame to fill any more: the covers carry no kicker line.
+    // The sheet's `title` (or legacy `title1`) is the card's "Title" (the headline), and
+    // `title_en` (or legacy `title2`) is the second headline line (`#slot:text:title#2`).
     if !cover.title1.trim().is_empty() {
         st.cover_title = cover.title1.trim().to_string();
     }
     if !cover.title2.trim().is_empty() {
         st.cover_title2 = cover.title2.trim().to_string();
+    } else if !cover.title_en.trim().is_empty() {
+        // Clear any leftover default ("Title 2") when the sheet supplies `title_en` without `title2`.
+        st.cover_title2.clear();
     }
     if !cover.title_en.trim().is_empty() {
         st.cover_title_en = cover.title_en.trim().to_string();

@@ -3713,6 +3713,7 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                         if !has_header && let Some(sid) = story_of_frame(app, fid) {
                             tag_page_title(app, sid, TOC_NARRATIVE_STYLE);
                         }
+                        substitute_a02_placeholders(app, st);
                     }
                 }
             }
@@ -4356,6 +4357,7 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
         String::new()
     };
     ensure_back_cover_at_end(app);
+    substitute_a02_placeholders(app, st);
 
     let is_dda = is_facing
         && (st.hf_style.eq_ignore_ascii_case("hf-dda")
@@ -4393,6 +4395,85 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
     }
 
     Ok(format!("Successfully generated {generated_count} pages{tbl_msg}!{review_msg}"))
+}
+
+/// Compute `(last_roman_lowercase, last_arabic)` page numbers across the document's sections,
+/// excluding the back cover page if present.
+pub(super) fn compute_last_roman_and_arabic_pages(doc: &designcraft_doc::Document) -> (Option<String>, Option<String>) {
+    let count = doc.page_count();
+    if count == 0 {
+        return (None, None);
+    }
+    let back_cover = super::covers::find_back_cover_page(doc);
+    let nums = doc.page_numbers(count);
+    let mut last_roman = None;
+    let mut last_arabic = None;
+
+    for (abs, &num) in nums.iter().enumerate() {
+        if back_cover == Some(abs) {
+            continue;
+        }
+        let style = doc.section_of(abs).map_or(designcraft_doc::NumberStyle::Arabic, |s| s.style);
+        match style {
+            designcraft_doc::NumberStyle::LowerRoman | designcraft_doc::NumberStyle::UpperRoman => {
+                last_roman = Some(designcraft_doc::NumberStyle::LowerRoman.format(num));
+            }
+            designcraft_doc::NumberStyle::Arabic => {
+                last_arabic = Some(designcraft_doc::NumberStyle::Arabic.format(num));
+            }
+            _ => {}
+        }
+    }
+    (last_roman, last_arabic)
+}
+
+/// Replace ASCII bracket placeholders (case-insensitive) in a `Story` while preserving run formatting.
+fn substitute_placeholders_in_story(story: &mut designcraft_doc::Story, replacements: &[(&str, &str)]) {
+    for &(needle_lower, value) in replacements {
+        if value.is_empty() {
+            continue;
+        }
+        loop {
+            let lower = story.text.to_ascii_lowercase();
+            let Some(pos) = lower.find(needle_lower) else {
+                break;
+            };
+            story.replace(pos..pos + needle_lower.len(), value);
+        }
+    }
+}
+
+/// Substitute `A02.rtf` metadata placeholders (`[no_catalogue]`, `[ISSN]`, `[volume]`,
+/// `[last_roman]`, `[last_page]`) across all stories in the active document.
+pub(super) fn substitute_a02_placeholders(app: &mut DesignApp, st: &PubgenState) {
+    let _ = app.session.edit(|doc, _| {
+        let (last_roman, last_arabic) = compute_last_roman_and_arabic_pages(doc);
+        let cat = st.cover_catalogue.trim();
+        let issn = st.cover_code_num.trim();
+        let vol = st.cover_volume.trim();
+        let roman_str = last_roman.as_deref().unwrap_or("");
+        let arabic_str = last_arabic.as_deref().unwrap_or("");
+
+        let replacements = [
+            ("[no_catalogue]", cat),
+            ("[issn]", issn),
+            ("[volume]", vol),
+            ("[last_roman]", roman_str),
+            ("[last roman page number]", roman_str),
+            ("[last_arabic]", arabic_str),
+            ("[last arabic page number]", arabic_str),
+            ("[last_page]", arabic_str),
+            ("[last page number]", arabic_str),
+        ];
+
+        let story_ids: Vec<_> = doc.stories.keys().copied().collect();
+        for sid in story_ids {
+            if let Some(story) = doc.story_mut(sid) {
+                substitute_placeholders_in_story(story, &replacements);
+            }
+        }
+        Ok(serde_json::Value::Null)
+    });
 }
 
 #[cfg(test)]
@@ -7967,5 +8048,43 @@ Tabel,01.02,Tabel Kedua,\"{}\"\n",
                 }
             }
         }
+    }
+
+    #[test]
+    fn test_substitute_a02_placeholders() {
+        let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+        app.run("file.new", json!({"pages": 6})).unwrap();
+        // Pages 0..3: lowerRoman (i..iv), Pages 3..6: arabic (1..3)
+        app.run("layout.section", json!({"page": 1, "startNumber": 1, "style": "lowerRoman"})).unwrap();
+        app.run("layout.section", json!({"page": 4, "startNumber": 1, "style": "arabic"})).unwrap();
+
+        let frame_res = app
+            .run("frame.create", json!({"spread": 0, "rect": [36.0, 36.0, 500.0, 400.0], "content": "text"}))
+            .unwrap();
+        let fid = frame_res.get("id").and_then(Value::as_u64).unwrap();
+        app.run(
+            "text.insert",
+            json!({
+                "frame": fid,
+                "text": "Katalog/Catalogue: [no_catalogue]\nISSN: [ISSN]\nNomor Publikasi/Publication Number: [volume]\nJumlah Halaman/Number of Pages: [last_roman]+[last_page] halaman/pages\nTotal Pages: [last_roman]+ [last_arabic] pages"
+            }),
+        )
+        .unwrap();
+
+        let st = PubgenState {
+            cover_catalogue: "1102001.3215113".into(),
+            cover_code_num: "2828-7436".into(),
+            cover_volume: "Volume 23, 2026".into(),
+            ..PubgenState::default()
+        };
+        substitute_a02_placeholders(&mut app, &st);
+
+        let active = app.session.active().unwrap();
+        let txt = &active.doc.stories.values().next().unwrap().text;
+        assert!(txt.contains("Katalog/Catalogue: 1102001.3215113"), "got: {txt}");
+        assert!(txt.contains("ISSN: 2828-7436"), "got: {txt}");
+        assert!(txt.contains("Nomor Publikasi/Publication Number: Volume 23, 2026"), "got: {txt}");
+        assert!(txt.contains("Jumlah Halaman/Number of Pages: iii+3 halaman/pages"), "got: {txt}");
+        assert!(txt.contains("Total Pages: iii+ 3 pages"), "got: {txt}");
     }
 }

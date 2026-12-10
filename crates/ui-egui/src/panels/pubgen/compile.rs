@@ -1538,6 +1538,7 @@ impl CompileJob {
                 }
             }
         }
+        super::pages::substitute_a02_placeholders(app, &self.base);
         Ok(())
     }
 
