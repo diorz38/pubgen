@@ -161,3 +161,22 @@ All major maintainability pain points in the `pubgen` module have been addressed
 - `cargo test -p pubgen-core -p pubgen-cli -p pgs`: **PASS** (`156 + 8 + 20 = 184 passed, 0 failed`)
 - `cargo clippy -p pubgen-core -p pubgen-cli -p pgs -p designcraft-ui-egui --features designcraft-ui-egui/pubgen --all-targets -- -D warnings`: **PASS**
 - `cargo clippy -p designcraft-ui-egui --all-targets -- -D warnings`: **PASS**
+
+
+---
+
+## Final Complexity Cleanup (Supersedes the "8 legacy allows" note above)
+
+- Decomposed the last legacy hotspots: `pages/narrative.rs`, `excel/convert.rs`, `workspace/{compile_modals,ingest,panels}.rs`, `toc/engine.rs`, `tables/mod.rs` (new `tables/style.rs`), `pages/generate.rs` (new `pages/emit_{template,ulasan,chart_map,preset_table}.rs`), `charts/dialog.rs`, and `pubgen-core/src/excel.rs` (`NarrativeSheetInput`).
+- **Result: zero non-test `#[allow(clippy::cognitive_complexity)]` or `#[allow(clippy::too_many_arguments)]` remain in `pubgen-core` or `panels/pubgen`.** The only remaining hit is a test-only `cfg_attr(test, ...)` in `panels/pubgen/mod.rs`.
+- Largest non-test files in `panels/pubgen/` are now `cover_art.rs` (2,305 lines), `charts/dialog.rs` (2,108), `workspace/panels.rs` (1,935) and `workspace/card_modal.rs` (1,930). These are still big, but none is a complexity hotspot.
+- **Deferred (low risk):** consolidating the field-sync overlap between `PubgenState` and `OrchestratorWorkspaceState` (`workspace/home.rs::sync_card_to_pubgen_state`, `workspace/compile_modals.rs`).
+
+### Verification (fresh run, 2026-12-11)
+- `cargo fmt --all -- --check`: **PASS**
+- `xtask layers`: **PASS** (27 crates, no violations)
+- `xtask assets`: **PASS** (258 files attributed)
+- `xtask diff-dock`: **PASS**
+- `cargo test -p pubgen-core -p pubgen-cli -p pgs`: **PASS** (156 + 8 + 3 + 20 passed, 0 failed)
+- `cargo clippy -p pubgen-core -p pubgen-cli -p pgs -p designcraft-ui-egui --features designcraft-ui-egui/pubgen --all-targets -- -D warnings`: **PASS**
+- `cargo clippy -p designcraft-ui-egui --all-targets -- -D warnings`: **PASS**
