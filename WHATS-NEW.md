@@ -6,8 +6,8 @@ Release highlights for Publication Generator Studio (PGS), from v0.9.0 onward.
 
 - Updated the DesignCraft base to v0.22.0.
 - Added a dedicated `ROADMAP-PGS.md`, keeping PGS roadmap history separate from upstream `ROADMAP.md`.
+- fix all cover template layouts.
 - Windows x64 Portable: `designcraft-0.22.0-pgs.0.9.12-windows-x64-portable.zip`.
-- Microsoft Store: `pgs-0.9.12.0-windows-x64.msix`.
 
 ## v0.9.11 — 2026-12-10
 
