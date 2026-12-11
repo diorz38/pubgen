@@ -7,6 +7,11 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-11** · **Pubgen (feat/native-pubgen-v3)**: Separate **Content Workbook** (`Workbook`, `WorkbookSheet`, `SheetKind`) replacing external `.xlsx` workbooks and `.rtf` files, decoupled from Publication Cards:
+  - Added project-level `workbook.json` persistence in `.pubgen` containers (`pubgen-core::workbook`, `container.rs`), profile seeding (`Workbook::seed_for_profile`), hydration from v1/v2/v3 projects (`Workbook::from_project_content`), automatic population on `.xlsx` manifest ingest (`apply_ingest_report_to_state`), and non-destructive `Sync Workbook -> Cards`.
+  - Added dedicated **Workbook** mode pill (`DesignCraft` | `Orchestrator` | `Workbook`) and top-level **Workbook** menu (`pubgen_bar.rs`) with an Excel-style bottom sheet tab strip (`CoverMeta`, `Table`, `Chart`, `RichDoc`) and direct **"Open in Workbook →"** links from Orchestrator card editors.
+  - Built a true print-fidelity **WYSIWYG Rich Document** editor (`workbook.rs`) powered by DesignCraft's own `Document` + `Story` + `canvas::show` + `TypeTool`, pre-seeded with `Body`, `Heading 1`, `Heading 2`, and `Heading 3` paragraph styles (`style.paragraph.apply`, `Ctrl+Alt+1/2/3/0`), inline **B**/**I**/**U**, font size, alignment, bulleted/numbered lists, page breaks, `ID | EN` toggle, and `.rtf` import. Merged `pgs-0.9.X` (including `0.22.0-pgs.0.9.12` and upstream sync) into `feat/native-pubgen-v3`.
+
 - **2026-12-11** · **Publication Generator Studio v0.22.0-pgs.0.9.12**:
   - Re-synchronized with upstream DesignCraft `upstream/main` (commit `f46fa7f65`).
   - Separated PGS-specific roadmap into dedicated `ROADMAP-PGS.md` to prevent recurring git merge conflicts during upstream syncs.
