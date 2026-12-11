@@ -1,13 +1,13 @@
 ## 6. Bagian 4: Utilitas Halaman & Tata Letak
 
-Submenu **Publication Tools ▸ Page & Layout Utilities** berisi: **Publication Profile**, **Apply Profile Margins**, **Standard BPS Margins** (`Ctrl+Shift+M`), dan **Page Margins & Renumbering Options…** (kartu utilitas halaman). Tombol-tombol pintas di bawah ini mempercepat perapian naskah buku:
+Submenu **Alat Publikasi ▸ Utilitas Halaman & Tata Letak** berisi: **Profil Publikasi**, **Terapkan Margin Profil**, **Standard BPS Margins** (`Ctrl+Alt+Shift+M`), dan **Page Margins & Renumbering Options…** (kartu utilitas halaman). Tombol-tombol pintas di bawah ini mempercepat perapian naskah buku:
 
 
 ### Sakelar Halaman Tunggal vs Halaman Ganda (Facing Pages)
 - **Halaman Ganda (Double-sided / Facing Pages)**: Format wajib untuk buku cetak, di mana halaman kiri (*verso*) dan kanan (*recto*) berhadapan dengan margin cermin (ada ruang jilid di bagian dalam).
 - **Halaman Tunggal (Single-sided)**: Untuk dokumen digital PDF yang dibaca di layar monitor atau tablet.
 - Klik tombol sakelar untuk berganti mode kapan saja secara aman tanpa merusak posisi teks.
-- Di mode Orchestrator, pilihan yang sama ada di dock **Sources & Content ▸ General Settings ▸ Page Layout** (*Double Page (Facing)* / *Single Page (Non-Facing)*).
+- Di mode Orchestrator, pilihan yang sama ada di dock **Sumber & Konten ▸ General Settings ▸ Page Layout** (*Double Page (Facing)* / *Single Page (Non-Facing)*).
 
 ---
 
@@ -30,7 +30,7 @@ PGS dapat memindai seluruh judul halaman di dokumen Anda dan menyusun Daftar Isi
 
 Memilih **TOC Table** atau **TOC Chart** akan mengisi kolom Judul secara otomatis dan menengahkan baris judulnya;
 Anda tetap bisa mengubahnya. Penyaring ini tersimpan di dalam dokumen, sehingga **Rebuild TOC** dan menu
-*Layout ▸ Update Table of Contents* (mode DesignCraft) tetap mempertahankannya.
+*Tata Letak ▸ Update Table of Contents* (mode DesignCraft) tetap mempertahankannya.
 
 **TOC Paragraph** adalah daftar bertingkat khas sebuah publikasi: halaman naratif (prakata dari lembar `GXX` dan
 ulasan bab dari lembar `RXX`) di tingkat pertama, lalu paragraf `Heading 1` dan `Heading 2` dari isi setiap bab di
@@ -77,17 +77,13 @@ dokumen ikut diperbarui agar nomor halamannya tetap benar.
 
 ### Impor Cerita Teks RTF (Page from RTF)
 Untuk memasukkan naskah teks panjang seperti *Kata Pengantar*, *Undang-Undang Statistik*, atau *Ringkasan Eksekutif*:
-1. Simpan naskah Word Anda ke dalam format Rich Text Format (`.rtf`).
-2. Klik **Browse...** lalu pilih berkas `.rtf` tersebut.
-3. Klik **Insert RTF Story**.
-4. PGS akan mengalirkan teks secara otomatis mengikuti batas margin halaman. Jika teks terlalu panjang, PGS **secara otomatis membuatkan halaman-halaman baru dan menyambungkan kotak teksnya** hingga seluruh naskah selesai tertampung. Huruf tebal, miring, ukuran font, dan poin balet tetap terjaga rapi.
+1. Tautkan berkas Rich Text Format (`.rtf`) pada lembar naratif (`GXX`, `BXX`, atau `RXX`) di buku kerja Excel Anda — kolom `file` — atau lewat kartu **Manual CSV & Table Ingest** (tab **Halaman dari CSV**). Panel PubGen sendiri tidak punya tombol **Browse…** maupun **Insert RTF Story**.
+2. Jalankan **Generate Publikasi**: PGS mengalirkan teks secara otomatis mengikuti batas margin halaman. Jika teks terlalu panjang, PGS **secara otomatis membuatkan halaman-halaman baru dan menyambungkan kotak teksnya** hingga seluruh naskah selesai tertampung. Huruf tebal, miring, ukuran font, dan poin balet tetap terjaga rapi.
 
 ---
 
-### Menyisipkan Gambar (Page from Image: Objek vs Latar Belakang Penuh)
-Memudahkan penempatan foto infografis atau halaman pemisah bab (*Pembatas BAB*):
-- **Page margins (Object)**: Menyesuaikan ukuran foto agar pas di dalam batas margin halaman.
-- **Page background**: Memperbesar foto hingga memenuhi seluruh bidang kertas (*full-bleed*), memposisikannya di tengah, lalu memindahkannya ke lapisan paling belakang. Sangat cocok untuk halaman pemisah bab yang berlatar gambar penuh.
+### Menyisipkan Gambar — *belum tersedia*
+Utilitas halaman dari gambar (**Page margins (Object)** dan **Page background**) sudah ada di mesin PGS dan tertutup uji, tetapi **belum dipasang pada panel PubGen**, jadi belum bisa dipakai dari antarmuka: utilitas ini baru dinyalakan saat panelnya mendapat tombolnya. Sebagai gantinya, tempatkan gambar seperti objek biasa (mis. halaman pembatas bab) lewat perintah penempatan gambar yang ada di panel DesignCraft.
 
 ---
 
@@ -98,9 +94,9 @@ Buku resmi umumnya terbagi menjadi dua bagian penomoran:
 
 #### Cara Penggunaan:
 1. Buka halaman Kata Pengantar atau Daftar Isi Anda.
-2. Di dialog **Page Margins & Renumbering Options…**, pilih **Style: Roman (i, ii, iii...)**, Start #: `1`. Klik **Restart page #**.
+2. Di kartu **4. Page Utilities** (panel PubGen), pada baris **Renumber:** pilih gaya `i, ii, iii…`, isi **Start: 1**, lalu klik **Restart page #**.
 3. Buka Halaman 1 dari Bab pertama Anda.
-4. Pilih **Style: Arabic (1, 2, 3...)**, Start #: `1`. Klik **Restart page #**.
-5. Klik **Rebuild TOC**: Seluruh angka halaman di Daftar Isi otomatis diperbarui mengikuti skema penomoran Romawi untuk halaman awal dan Arab untuk halaman isi!
+4. Pilih gaya `1, 2, 3…`, isi **Start: 1**, klik **Restart page #**. Untuk mengatur nomor seksinya (bagian depan vs isi), pakai tombol **Numbering & Section Options…** di kartu yang sama.
+5. Klik **Rebuild TOC** (kartu 4 untuk halaman ini, atau tombol di panel Compiler untuk seluruh dokumen): seluruh angka halaman di Daftar Isi otomatis diperbarui mengikuti skema penomoran Romawi untuk halaman awal dan Arab untuk halaman isi!
 
 

@@ -2,16 +2,19 @@
 
 Grafik di PGS adalah objek dokumen asli — batang, garis, dan poligon vektor dengan teks sungguhan — bukan gambar. Tajam pada zoom berapa pun dan saat dicetak, serta masih bisa diedit setelah dibuat.
 
-Buka pembuat grafik dari **Publication ▸ Vector Chart** (`Ctrl+Shift+V`), **Automation & Content ▸ Automation ▸ Vector Chart**, baris **Object ▸ Chart Options…** (mode DesignCraft), atau biarkan **Import Manifest (XLSX)** mengubah sheet `CXX_XX` menjadi kartu **Grafik** — yang dirender saat **Generate Publication**.
+Buka pembuat grafik dari **Publikasi ▸ Vector Chart** (`Ctrl+Shift+V`), **Otomasi & Konten ▸ Vector Chart**, baris **Objek ▸ Opsi Grafik…** (mode DesignCraft), atau biarkan **Import Manifest (XLSX)** mengubah sheet `CXX_XX` menjadi kartu **Grafik** — yang dirender saat **Generate Publikasi**.
 
-### Sembilan arketipe
+### Dua belas arketipe
 
 | Arketipe | Nilai yang diterima di `chart_type` | Kegunaan umum |
 |---|---|---|
 | Batang berkelompok | `bar_clustered`, `bar`, `column`, `batang` | perbandingan berdampingan per kategori |
 | Batang bertumpuk | `bar_stacked`, `stacked`, `stackedbar`, `stackedcolumn` | bagian dari keseluruhan per kategori |
+| Batang bertumpuk 100% | `bar_stacked_100`, `stacked100`, `100stacked`, `100persen` | komposisi persen per kategori |
 | Batang horizontal | `horizontal_bar`, `hbar`, `bar_h`, `batanghorizontal`, `ranked` | peringkat antarwilayah |
 | Garis | `line`, `garis`, `trend` | deret multi-tahun |
+| Garis halus (spline) | `line_spline`, `spline`, `smoothline`, `kurva`, `garishalus` | tren yang mulus dibaca |
+| Kombinasi dua sumbu | `combo_dual_axis`, `combo`, `kombinasi`, `dualaxis`, `barline` | batang dan garis dengan skala berbeda |
 | Area | `area`, `filled`, `arealine` | tren dengan volume |
 | Donat | `donut`, `doughnut`, `pie`, `donat`, `lingkaran` | pangsa dari total |
 | Piramida penduduk | `population_pyramid`, `pyramid`, `piramidapenduduk`, `piramida` | distribusi umur/jenis kelamin |
@@ -24,7 +27,7 @@ Grafik donat memuat hingga dua seri — satu cincin per seri (misalnya dua tahun
 
 1. **Import from Table** — pilih tabel yang sudah ada di dokumen (daftar berisi `Tabel 01.01 — … (Page N)`), pilih halamannya, lalu tekan **Auto-fill** untuk membaca kategori, seri, dan label dari tabel itu.
 2. **Insert Location** — *Selected page*, *After table*, atau *Current page*.
-3. **Chart Type & Titles** — arketipe serta **Title (ID)**, kolom dua baris mengikuti format BPS (`Grafik 01.01` di baris 1, judul data di baris 2), dan **Title (EN)** yang dirender sebagai `Figure 01.01 …` miring pada mode Dual Lang.
+3. **Chart Type & Titles** — arketipe serta **Title (ID)**, kolom dua baris mengikuti format BPS (`Grafik 01.01` di baris 1, judul data di baris 2), dan **Title (EN)** yang dirender sebagai `Figure 01.01 …` miring pada mode `Dual Lang`.
 4. **Data Columns & Rows** — huruf kolom kategori, rentang baris, dan hingga tiga seri, masing-masing dengan huruf kolom serta label legenda Indonesia dan Inggris.
 5. **Maps** (khusus choropleth) — peta administrasi bawaan atau berkas `.geojson` sendiri, tema warna, dan contoh CSV desa untuk mencoba mesinnya.
 6. **Formatting & Display Options** — *Number (1.234,5)*, *Percentage (%)*, atau *Currency IDR (Rp)*, batas nilai maksimum (kosong = batas "bulat" otomatis), serta **Show Value Labels**, **Show Legend**, **Show Gridlines**.
