@@ -192,15 +192,232 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
 /// pipeline (`excel::generate_publication_pages`) on it. This is the same generation
 /// process as XLSX import, with the worksheet as the data source instead of a
 /// workbook file on disk.
-#[allow(clippy::cognitive_complexity)]
+fn stage_path(stage: &std::path::Path, key: &str) -> Option<String> {
+    let rel = key.trim();
+    (rel != "Tanpa sumber" && !rel.is_empty()).then(|| stage.join(rel.replace('\\', "/")).to_string_lossy().into_owned())
+}
+
+fn strip_cover_prefix(title: &str) -> String {
+    title
+        .strip_prefix("Sampul Rilis: ")
+        .or_else(|| title.strip_prefix("Sampul Publikasi: "))
+        .or_else(|| title.strip_prefix("Sampul: "))
+        .unwrap_or(title)
+        .to_string()
+}
+
+fn build_cover_from_card(
+    card: &PublicationCard,
+    state: &OrchestratorWorkspaceState,
+    stage: &std::path::Path,
+) -> crate::dock::pubgen::excel::ExcelCoverData {
+    let field_or = |primary: &str, key: &str| -> String {
+        if !primary.trim().is_empty() { primary.to_string() } else { card.settings.get(key).cloned().unwrap_or_default() }
+    };
+    let mut cover = crate::dock::pubgen::excel::ExcelCoverData {
+        style: field_or(&card.cover_template, "style"),
+        title1: if !card.title.trim().is_empty() { strip_cover_prefix(&card.title) } else { state.meta_title.clone() },
+        title2: field_or(&card.cover_title2, "title2"),
+        title_en: if !card.title_en.trim().is_empty() && !card.title_en.starts_with("Cover Release:") && !card.title_en.starts_with("Sampul") {
+            card.title_en.clone()
+        } else if let Some(ten) = card.settings.get("title_en").filter(|s| !s.trim().is_empty()) {
+            ten.clone()
+        } else {
+            field_or(&card.cover_title2, "title2")
+        },
+        title_publication: {
+            let raw = card.settings.get("title_publication").or_else(|| card.settings.get("title publication")).cloned().unwrap_or_default();
+            if !raw.trim().is_empty() {
+                raw
+            } else if !card.title.trim().is_empty() {
+                strip_cover_prefix(&card.title)
+            } else {
+                state.meta_title.clone()
+            }
+        },
+        year: field_or(&card.cover_year, "year"),
+        volume: field_or(&card.cover_volume, "volume"),
+        catalogue: field_or(&card.cover_catalogue, "catalogue"),
+        code: field_or(&card.cover_code_num, "code"),
+        pub_office: if !card.cover_pub_office.trim().is_empty() { card.cover_pub_office.clone() } else { state.meta_agency.clone() },
+        agency: if !card.cover_pub_office.trim().is_empty() { card.cover_pub_office.clone() } else { state.meta_agency.clone() },
+        office_address: field_or(&card.cover_office_address, "office_address"),
+        table_theme: card.settings.get("table_theme").or_else(|| card.settings.get("theme")).cloned().unwrap_or_default(),
+        event_theme: card.settings.get("event_theme").cloned().unwrap_or_default(),
+        palette: card.cover_ai_palette.clone(),
+        release_no: if state.selected_profile == "bps_brs" {
+            if !card.cover_release_no.trim().is_empty() { card.cover_release_no.clone() } else { state.meta_release_no.clone() }
+        } else {
+            String::new()
+        },
+        release_date: if !card.cover_release_date.trim().is_empty() { card.cover_release_date.clone() } else { state.meta_release_date.clone() },
+        release_month: if !card.cover_release_month.trim().is_empty() { card.cover_release_month.clone() } else { state.meta_release_month.clone() },
+        ..Default::default()
+    };
+    if let Some(h) = card.settings.get("image_hero").or_else(|| card.settings.get("image_1")) {
+        cover.image_hero = h.clone();
+    }
+    if let Some(l) = card.settings.get("image_landscape").or_else(|| card.settings.get("image_lanscape")) {
+        cover.image_landscape = l.clone();
+    }
+    if let Some(lg) = card.settings.get("logo").or_else(|| card.settings.get("office_logo")) {
+        cover.logo = lg.clone();
+    }
+    if !card.cover_pic_name.is_empty() || !card.cover_pic_photo.is_empty() {
+        cover.pic_name = card.cover_pic_name.clone();
+        cover.pic_photo = stage_path(stage, &card.cover_pic_photo).unwrap_or_else(|| card.cover_pic_photo.clone());
+        cover.pic_phone = card.cover_pic_phone.clone();
+        cover.pic_email = card.cover_pic_email.clone();
+    }
+    cover
+}
+
+fn build_catalog_row_from_card(card: &PublicationCard, state: &OrchestratorWorkspaceState, stage: &std::path::Path) -> Vec<String> {
+    if card.kind == CardKind::Toc {
+        return vec![
+            "TOC".to_string(),
+            String::new(),
+            card.title.clone(),
+            card.toc_style.clone(),
+            card.toc_layout_style.to_string(),
+            card.title_en.clone(),
+            card.chapter_id.clone(),
+            String::new(),
+        ];
+    }
+    let mut file = stage_path(stage, &card.source).unwrap_or_default();
+    let typ = match card.kind {
+        CardKind::Narrative => {
+            let id_upper = card.chapter_id.to_ascii_uppercase();
+            let is_rxx = id_upper.starts_with('R') && id_upper.len() > 1 && id_upper[1..].chars().all(|c| c.is_ascii_digit() || c == '_');
+            let is_bxx = id_upper.starts_with('B') && id_upper.len() > 1 && id_upper[1..].chars().all(|c| c.is_ascii_digit() || c == '_');
+            let is_preface = card.title.to_lowercase().contains("pengantar") || card.title_en.to_lowercase().contains("preface");
+            let title_upper = card.title.trim().to_ascii_uppercase();
+            let title_starts_bab = title_upper.starts_with("BAB ") || title_upper.starts_with("CHAPTER ");
+            if is_rxx || is_bxx || is_preface || title_starts_bab { if file.is_empty() { "Note" } else { "Ulasan" } } else { "Note" }
+        }
+        CardKind::Table => "Tabel",
+        CardKind::Divider => "Divider",
+        CardKind::Chart => {
+            if let Some(img) = stage_path(stage, &card.chart_image) {
+                file = img;
+                "Image"
+            } else {
+                let chart_id = if card.chapter_id.is_empty() { format!("C{:02}_01", card.page) } else { card.chapter_id.clone() };
+                file = resolve_chart_catalog_file(card, &chart_id, stage, &state.cached_content);
+                "Gambar"
+            }
+        }
+        CardKind::MapChart => {
+            file = stage_path(stage, &format!("csv/{}.csv", card.chapter_id))
+                .or_else(|| stage_path(stage, &card.map_data_csv))
+                .unwrap_or_else(|| card.chapter_id.clone());
+            "Peta"
+        }
+        _ => "Image",
+    };
+    let number = if card.kind == CardKind::Divider {
+        crate::dock::pubgen::excel::extract_first_two_digit_number(&card.title)
+            .or_else(|| crate::dock::pubgen::excel::extract_dotted_number(&card.title))
+            .or_else(|| {
+                let d: String = card.title.chars().filter(|c| c.is_ascii_digit()).collect();
+                (!d.is_empty()).then(|| if d.len() == 1 { format!("0{d}") } else { d })
+            })
+            .unwrap_or_else(|| "01".to_string())
+    } else {
+        crate::dock::pubgen::excel::extract_dotted_number(&card.title)
+            .or_else(|| crate::dock::pubgen::excel::extract_dotted_number(&card.title.replace(',', ".")))
+            .or_else(|| {
+                let stripped = card.chapter_id.trim_start_matches(|c: char| c.is_alphabetic() || c == '_');
+                if !stripped.is_empty() && stripped.contains('_') { Some(stripped.replace('_', ".")) } else { None }
+            })
+            .or_else(|| card.title.split_whitespace().find(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit())).map(str::to_string))
+            .unwrap_or_default()
+    };
+    let template = if card.kind == CardKind::Divider {
+        card.settings
+            .get("template")
+            .or_else(|| card.settings.get("style"))
+            .map(|s| crate::dock::pubgen::excel::resolve_divider_template(s))
+            .unwrap_or_else(|| "assets/templates/dividers/002_batik_infographic.designcraft".to_string())
+    } else {
+        card.settings.get("template").cloned().unwrap_or_default()
+    };
+    let title_en = if !card.title_en.trim().is_empty() { card.title_en.clone() } else { card.settings.get("title_en").cloned().unwrap_or_default() };
+    let raw_file_en = card.settings.get("file_en").and_then(|fen| stage_path(stage, fen)).unwrap_or_default();
+    let file_en = if crate::dock::pubgen::file_en_same_as_file(&file, &raw_file_en) { String::new() } else { raw_file_en };
+    let image1 = ["image1", "image_1", "pict1", "pict_1", "picture1", "photo", "foto"]
+        .iter()
+        .find_map(|k| card.settings.get(*k))
+        .and_then(|im| stage_path(stage, im))
+        .unwrap_or_default();
+    let image2 = ["image2", "image_2", "pict2", "pict_2", "picture2", "signature", "ttd", "paraf"]
+        .iter()
+        .find_map(|k| card.settings.get(*k))
+        .and_then(|im| stage_path(stage, im))
+        .unwrap_or_default();
+    let theme = if card.kind == CardKind::Table {
+        if !card.table_theme.trim().is_empty() {
+            card.table_theme.clone()
+        } else {
+            card.settings.get("theme").or_else(|| card.settings.get("table_theme")).cloned().unwrap_or_default()
+        }
+    } else {
+        let t = card.settings.get("theme").cloned().unwrap_or_default();
+        if t.starts_with('#') || t.starts_with("rgb") || t.starts_with("cmyk") { t } else { String::new() }
+    };
+    let find_div_field = |en: bool| -> String {
+        let ch_num = card.title.split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit())).unwrap_or("");
+        let d_num: String = ch_num.chars().take_while(|c| c.is_ascii_digit() || *c == '.').take(2).collect();
+        if d_num.is_empty() {
+            return String::new();
+        }
+        state
+            .cards
+            .iter()
+            .find(|c| c.kind == CardKind::Divider && c.title.contains(&d_num))
+            .map(|c| if en { c.title_en.clone() } else { c.title.clone() })
+            .unwrap_or_default()
+    };
+    let chapter = card.settings.get("chapter").or_else(|| card.settings.get("chapter_title")).cloned().unwrap_or_else(|| find_div_field(false));
+    let chapter_en =
+        card.settings.get("chapter_en").or_else(|| card.settings.get("chapter_title_en")).cloned().unwrap_or_else(|| find_div_field(true));
+    let section = card
+        .settings
+        .get("section")
+        .or_else(|| card.settings.get("section_title"))
+        .or_else(|| card.settings.get("subtitle"))
+        .cloned()
+        .unwrap_or_default();
+    let section_en = card
+        .settings
+        .get("section_en")
+        .or_else(|| card.settings.get("section_title_en"))
+        .or_else(|| card.settings.get("subtitle_en"))
+        .cloned()
+        .unwrap_or_default();
+
+    vec![
+        typ.to_string(),
+        number,
+        card.title.clone(),
+        file,
+        template,
+        title_en,
+        file_en,
+        theme,
+        chapter,
+        chapter_en,
+        section,
+        section_en,
+        image1,
+        image2,
+    ]
+}
+
 pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceState) -> Result<String, String> {
     let mut st = crate::dock::pubgen::PubgenState::default();
-    // Apply the selected publication profile the same way XLSX import does
-    // (`excel::execute_excel_to_csvs`), otherwise BRS loses its table style,
-    // theme and header/footer preset (`state::apply_profile`, `state.rs:787`).
     st.apply_profile(crate::dock::pubgen::profiles::ProfileManager::get_profile(&state.selected_profile), false);
-    // Fix round 2: carry the worksheet's language into the pipeline state. The page generator
-    // reads it to decide bilingual output for BRS, so it must not arrive empty.
     st.doc_language = state.doc_language.clone();
     st.glossary = crate::dock::pubgen::ai::BpsGlossary::load(&app.session.prefs.pubgen_glossary_path);
 
@@ -216,18 +433,11 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
         st.apply_profile(prof, false);
     }
 
-    // Stage the cached content into a temp folder so the file-based generators can read it. The
-    // folder is unique per call: two generations can run at once in one process (a second tab, or
-    // parallel tests), and a shared folder let one wipe the other's staged files mid-run.
     static STAGE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = STAGE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let stage = std::env::temp_dir().join(format!("dc-pubgen-worksheet-{}-{seq}", std::process::id()));
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage).map_err(|e| format!("worksheet staging dir: {e}"))?;
-    let staged = |key: &str| -> Option<String> {
-        let rel = key.trim();
-        (rel != "Tanpa sumber" && !rel.is_empty()).then(|| stage.join(rel.replace('\\', "/")).to_string_lossy().into_owned())
-    };
     for (rel, bytes) in state.cached_content.iter() {
         let p = stage.join(rel.replace('\\', "/"));
         if let Some(dir) = p.parent() {
@@ -236,10 +446,7 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
         std::fs::write(&p, bytes).map_err(|e| format!("staging {rel}: {e}"))?;
     }
 
-    // Cover fields: the worksheet metadata feeds the same `ExcelCoverData` the XLSX
-    // import fills, plus a cover card's per-cover overrides.
-    let cover_card = state.cards.iter().find(|c| c.kind == CardKind::Cover);
-    if let Some(card) = cover_card {
+    if let Some(card) = state.cards.iter().find(|c| c.kind == CardKind::Cover) {
         st.excel_had_cover = true;
         st.cover_include_inside_back = card.cover_inside_back;
         st.cover_style = card.cover_style_idx;
@@ -248,292 +455,17 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
         {
             st.cover_style = idx;
         }
-        let mut cover = crate::dock::pubgen::excel::ExcelCoverData {
-            style: if !card.cover_template.trim().is_empty() {
-                card.cover_template.clone()
-            } else {
-                card.settings.get("style").cloned().unwrap_or_default()
-            },
-            title1: if !card.title.trim().is_empty() {
-                card.title
-                    .strip_prefix("Sampul Rilis: ")
-                    .or_else(|| card.title.strip_prefix("Sampul Publikasi: "))
-                    .or_else(|| card.title.strip_prefix("Sampul: "))
-                    .unwrap_or(&card.title)
-                    .to_string()
-            } else {
-                state.meta_title.clone()
-            },
-            title2: if !card.cover_title2.trim().is_empty() {
-                card.cover_title2.clone()
-            } else if let Some(t2) = card.settings.get("title2").filter(|s| !s.trim().is_empty()) {
-                t2.clone()
-            } else {
-                String::new()
-            },
-            title_en: if !card.title_en.trim().is_empty() && !card.title_en.starts_with("Cover Release:") && !card.title_en.starts_with("Sampul") {
-                card.title_en.clone()
-            } else if let Some(ten) = card.settings.get("title_en").filter(|s| !s.trim().is_empty()) {
-                ten.clone()
-            } else if !card.cover_title2.trim().is_empty() {
-                card.cover_title2.clone()
-            } else {
-                card.settings.get("title2").cloned().unwrap_or_default()
-            },
-            // Footer source for the general-report profile: the COVER/COV "Title publication"
-            // row (stored by the ingest under `title_publication`). It falls back to the cover
-            // headline when the workbook has no dedicated row.
-            title_publication: {
-                let raw = card.settings.get("title_publication").or_else(|| card.settings.get("title publication")).cloned().unwrap_or_default();
-                if !raw.trim().is_empty() {
-                    raw
-                } else if !card.title.trim().is_empty() {
-                    card.title
-                        .strip_prefix("Sampul Rilis: ")
-                        .or_else(|| card.title.strip_prefix("Sampul Publikasi: "))
-                        .or_else(|| card.title.strip_prefix("Sampul: "))
-                        .unwrap_or(&card.title)
-                        .to_string()
-                } else {
-                    state.meta_title.clone()
-                }
-            },
-            year: if !card.cover_year.trim().is_empty() { card.cover_year.clone() } else { card.settings.get("year").cloned().unwrap_or_default() },
-            volume: if !card.cover_volume.trim().is_empty() {
-                card.cover_volume.clone()
-            } else {
-                card.settings.get("volume").cloned().unwrap_or_default()
-            },
-            catalogue: if !card.cover_catalogue.trim().is_empty() {
-                card.cover_catalogue.clone()
-            } else {
-                card.settings.get("catalogue").cloned().unwrap_or_default()
-            },
-            code: if !card.cover_code_num.trim().is_empty() {
-                card.cover_code_num.clone()
-            } else {
-                card.settings.get("code").cloned().unwrap_or_default()
-            },
-            pub_office: if !card.cover_pub_office.trim().is_empty() { card.cover_pub_office.clone() } else { state.meta_agency.clone() },
-            agency: if !card.cover_pub_office.trim().is_empty() { card.cover_pub_office.clone() } else { state.meta_agency.clone() },
-            office_address: if !card.cover_office_address.trim().is_empty() {
-                card.cover_office_address.clone()
-            } else {
-                card.settings.get("office_address").cloned().unwrap_or_default()
-            },
-            table_theme: card.settings.get("table_theme").or_else(|| card.settings.get("theme")).cloned().unwrap_or_default(),
-            event_theme: card.settings.get("event_theme").cloned().unwrap_or_default(),
-            palette: card.cover_ai_palette.clone(),
-            release_no: if state.selected_profile == "bps_brs" {
-                if !card.cover_release_no.trim().is_empty() { card.cover_release_no.clone() } else { state.meta_release_no.clone() }
-            } else {
-                String::new()
-            },
-            release_date: if !card.cover_release_date.trim().is_empty() { card.cover_release_date.clone() } else { state.meta_release_date.clone() },
-            release_month: if !card.cover_release_month.trim().is_empty() {
-                card.cover_release_month.clone()
-            } else {
-                state.meta_release_month.clone()
-            },
-            ..Default::default()
-        };
-        if let Some(h) = card.settings.get("image_hero").or_else(|| card.settings.get("image_1")) {
-            cover.image_hero = h.clone();
-        }
-        if let Some(l) = card.settings.get("image_landscape").or_else(|| card.settings.get("image_lanscape")) {
-            cover.image_landscape = l.clone();
-        }
-        if let Some(lg) = card.settings.get("logo").or_else(|| card.settings.get("office_logo")) {
-            cover.logo = lg.clone();
-        }
-        if !card.cover_pic_name.is_empty() || !card.cover_pic_photo.is_empty() {
-            cover.pic_name = card.cover_pic_name.clone();
-            cover.pic_photo = staged(&card.cover_pic_photo).unwrap_or_else(|| card.cover_pic_photo.clone());
-            cover.pic_phone = card.cover_pic_phone.clone();
-            cover.pic_email = card.cover_pic_email.clone();
-        }
+        let cover = build_cover_from_card(card, state, &stage);
         st.excel_cover = Some(cover.clone());
         crate::dock::pubgen::excel::apply_excel_cover(&mut st, &cover, Some(&stage));
         sync_card_to_pubgen_state(card, state, &mut st);
-        // The cover card keeps whatever style the package shipped (usually the BRS cover); the
-        // general-report profile prints the DDA-style template cover instead.
         if state.selected_profile == "bps_general_report" && st.cover_style == 13 {
             st.cover_style = 3;
         }
     }
 
-    // Catalog rows: [type, number, title, file, template, title_en, file_en, theme] like the converted XLSX catalog.
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    for card in state.cards.iter().filter(|c| c.kind != CardKind::Cover) {
-        if card.kind == CardKind::Toc {
-            rows.push(vec![
-                "TOC".to_string(),
-                "".to_string(),
-                card.title.clone(),
-                card.toc_style.clone(),
-                card.toc_layout_style.to_string(),
-                card.title_en.clone(),
-                card.chapter_id.clone(),
-                "".to_string(),
-            ]);
-            continue;
-        }
-        let mut file = staged(&card.source).unwrap_or_default();
-        let typ = match card.kind {
-            CardKind::Narrative => {
-                let id_upper = card.chapter_id.to_ascii_uppercase();
-                let is_rxx = id_upper.starts_with('R') && id_upper.len() > 1 && id_upper[1..].chars().all(|c| c.is_ascii_digit() || c == '_');
-                let is_bxx = id_upper.starts_with('B') && id_upper.len() > 1 && id_upper[1..].chars().all(|c| c.is_ascii_digit() || c == '_');
-                let is_preface = card.title.to_lowercase().contains("pengantar") || card.title_en.to_lowercase().contains("preface");
-                let title_upper = card.title.trim().to_ascii_uppercase();
-                let title_starts_bab = title_upper.starts_with("BAB ") || title_upper.starts_with("CHAPTER ");
-                if is_rxx || is_bxx || is_preface || title_starts_bab { if file.is_empty() { "Note" } else { "Ulasan" } } else { "Note" }
-            }
-            CardKind::Table => "Tabel",
-            CardKind::Divider => "Divider",
-            CardKind::Chart => {
-                if let Some(img) = staged(&card.chart_image) {
-                    file = img;
-                    "Image"
-                } else {
-                    let chart_id = if card.chapter_id.is_empty() { format!("C{:02}_01", card.page) } else { card.chapter_id.clone() };
-                    file = resolve_chart_catalog_file(card, &chart_id, &stage, &state.cached_content);
-                    "Gambar"
-                }
-            }
-            CardKind::MapChart => {
-                let staged_csv = staged(&format!("csv/{}.csv", card.chapter_id));
-                if let Some(c) = staged_csv {
-                    file = c;
-                } else if let Some(c) = staged(&card.map_data_csv) {
-                    file = c;
-                } else {
-                    file = card.chapter_id.clone();
-                }
-                "Peta"
-            }
-            _ => "Image",
-        };
-        let number = if card.kind == CardKind::Divider {
-            crate::dock::pubgen::excel::extract_first_two_digit_number(&card.title)
-                .or_else(|| crate::dock::pubgen::excel::extract_dotted_number(&card.title))
-                .or_else(|| {
-                    let d: String = card.title.chars().filter(|c| c.is_ascii_digit()).collect();
-                    (!d.is_empty()).then(|| if d.len() == 1 { format!("0{d}") } else { d })
-                })
-                .unwrap_or_else(|| "01".to_string())
-        } else {
-            crate::dock::pubgen::excel::extract_dotted_number(&card.title)
-                .or_else(|| {
-                    let norm_title = card.title.replace(',', ".");
-                    crate::dock::pubgen::excel::extract_dotted_number(&norm_title)
-                })
-                .or_else(|| {
-                    let stripped = card.chapter_id.trim_start_matches(|c: char| c.is_alphabetic() || c == '_');
-                    if !stripped.is_empty() && stripped.contains('_') { Some(stripped.replace('_', ".")) } else { None }
-                })
-                .or_else(|| card.title.split_whitespace().find(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit())).map(str::to_string))
-                .unwrap_or_default()
-        };
-        let template = if card.kind == CardKind::Divider {
-            card.settings
-                .get("template")
-                .or_else(|| card.settings.get("style"))
-                .map(|s| crate::dock::pubgen::excel::resolve_divider_template(s))
-                .unwrap_or_else(|| "assets/templates/dividers/002_batik_infographic.designcraft".to_string())
-        } else {
-            card.settings.get("template").cloned().unwrap_or_default()
-        };
-        let title_en =
-            if !card.title_en.trim().is_empty() { card.title_en.clone() } else { card.settings.get("title_en").cloned().unwrap_or_default() };
-        let raw_file_en = card.settings.get("file_en").and_then(|fen| staged(fen)).unwrap_or_default();
-        // A `file_en` that names the same file as `file` (same path, case, slash or bare name) is not
-        // a separate English RTF, so it must export blank: otherwise a re-import reads the Indonesian
-        // file back as "English" instead of translating it.
-        let file_en = if crate::dock::pubgen::file_en_same_as_file(&file, &raw_file_en) { String::new() } else { raw_file_en };
-        let image1 = card
-            .settings
-            .get("image1")
-            .or_else(|| card.settings.get("image_1"))
-            .or_else(|| card.settings.get("pict1"))
-            .or_else(|| card.settings.get("pict_1"))
-            .or_else(|| card.settings.get("picture1"))
-            .or_else(|| card.settings.get("photo"))
-            .or_else(|| card.settings.get("foto"))
-            .and_then(|im| staged(im))
-            .unwrap_or_default();
-        let image2 = card
-            .settings
-            .get("image2")
-            .or_else(|| card.settings.get("image_2"))
-            .or_else(|| card.settings.get("pict2"))
-            .or_else(|| card.settings.get("pict_2"))
-            .or_else(|| card.settings.get("picture2"))
-            .or_else(|| card.settings.get("signature"))
-            .or_else(|| card.settings.get("ttd"))
-            .or_else(|| card.settings.get("paraf"))
-            .and_then(|im| staged(im))
-            .unwrap_or_default();
-        let theme = if card.kind == CardKind::Table {
-            if !card.table_theme.trim().is_empty() {
-                card.table_theme.clone()
-            } else {
-                card.settings.get("theme").or_else(|| card.settings.get("table_theme")).cloned().unwrap_or_default()
-            }
-        } else {
-            let t = card.settings.get("theme").cloned().unwrap_or_default();
-            if t.starts_with('#') || t.starts_with("rgb") || t.starts_with("cmyk") { t } else { String::new() }
-        };
-        let chapter = card.settings.get("chapter").or_else(|| card.settings.get("chapter_title")).cloned().unwrap_or_else(|| {
-            let ch_num = card.title.split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit())).unwrap_or("");
-            let d_num: String = ch_num.chars().take_while(|c| c.is_ascii_digit() || *c == '.').take(2).collect();
-            if !d_num.is_empty() {
-                state.cards.iter().find(|c| c.kind == CardKind::Divider && c.title.contains(&d_num)).map(|c| c.title.clone()).unwrap_or_default()
-            } else {
-                String::new()
-            }
-        });
-        let chapter_en = card.settings.get("chapter_en").or_else(|| card.settings.get("chapter_title_en")).cloned().unwrap_or_else(|| {
-            let ch_num = card.title.split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit())).unwrap_or("");
-            let d_num: String = ch_num.chars().take_while(|c| c.is_ascii_digit() || *c == '.').take(2).collect();
-            if !d_num.is_empty() {
-                state.cards.iter().find(|c| c.kind == CardKind::Divider && c.title.contains(&d_num)).map(|c| c.title_en.clone()).unwrap_or_default()
-            } else {
-                String::new()
-            }
-        });
-        let section = card
-            .settings
-            .get("section")
-            .or_else(|| card.settings.get("section_title"))
-            .or_else(|| card.settings.get("subtitle"))
-            .cloned()
-            .unwrap_or_default();
-        let section_en = card
-            .settings
-            .get("section_en")
-            .or_else(|| card.settings.get("section_title_en"))
-            .or_else(|| card.settings.get("subtitle_en"))
-            .cloned()
-            .unwrap_or_default();
-
-        rows.push(vec![
-            typ.to_string(),
-            number,
-            card.title.clone(),
-            file,
-            template,
-            title_en,
-            file_en,
-            theme,
-            chapter,
-            chapter_en,
-            section,
-            section_en,
-            image1,
-            image2,
-        ]);
-    }
+    let rows: Vec<Vec<String>> =
+        state.cards.iter().filter(|c| c.kind != CardKind::Cover).map(|card| build_catalog_row_from_card(card, state, &stage)).collect();
     if rows.is_empty() && !st.excel_had_cover {
         return Err("the worksheet has no publication cards to generate from".into());
     }
@@ -573,7 +505,7 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
     let _ = std::fs::write(&catalog_csv_path, &catalog_content);
     st.card1_path = catalog_csv_path.to_string_lossy().to_string();
 
-    st.card2_sheet_tables = state.cards.iter().filter(|c| c.kind == CardKind::Table).filter_map(|c| staged(&c.source)).collect();
+    st.card2_sheet_tables = state.cards.iter().filter(|c| c.kind == CardKind::Table).filter_map(|c| stage_path(&stage, &c.source)).collect();
     st.card2_sheet_idx = 0;
     if let Some(first_table) = st.card2_sheet_tables.first().cloned() {
         st.card2_path = first_table.clone();

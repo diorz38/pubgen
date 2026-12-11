@@ -627,7 +627,294 @@ fn thread_overset_narrative(
     Ok(last_fid)
 }
 
-#[allow(clippy::cognitive_complexity)]
+struct BrsFlowCursor {
+    cur_page_idx: usize,
+    margin: designcraft_geom::Rect,
+    spread_idx: usize,
+    cur_y: f64,
+    avail_h: f64,
+    half_page_h: f64,
+    gap: f64,
+    doc_margins: designcraft_doc::Margins,
+    generated_count: usize,
+    inserted_tables_count: usize,
+    inserted_rtfs_count: usize,
+    inserted_images_count: usize,
+    vector_charts_count: usize,
+}
+
+impl BrsFlowCursor {
+    fn advance_page(&mut self, app: &mut DesignApp) -> Result<(), String> {
+        app.run("layout.pages.insert", json!({"after": self.cur_page_idx, "count": 1}))?;
+        self.cur_page_idx += 1;
+        set_brs_page_margins(app, self.cur_page_idx, self.doc_margins);
+        let metrics = get_brs_page_metrics(app, self.cur_page_idx)?;
+        self.margin = metrics.0;
+        self.spread_idx = metrics.2;
+        self.cur_y = self.margin.y0;
+        Ok(())
+    }
+
+    fn refresh_metrics(&mut self, app: &DesignApp) -> Result<(), String> {
+        let metrics = get_brs_page_metrics(app, self.cur_page_idx)?;
+        self.margin = metrics.0;
+        self.spread_idx = metrics.2;
+        Ok(())
+    }
+}
+
+struct BrsRowFields<'a> {
+    row: &'a [String],
+    num_val: &'a str,
+    title_val: &'a str,
+    file_val: &'a str,
+    theme_val: &'a str,
+    brs_font: &'a str,
+    is_general: bool,
+}
+
+fn emit_brs_chart_row(app: &mut DesignApp, st: &PubgenState, cur: &mut BrsFlowCursor, rf: &BrsRowFields<'_>) -> Result<(), String> {
+    if cur.cur_y + cur.half_page_h > cur.margin.y1 {
+        cur.advance_page(app)?;
+    }
+    let chart_margin = designcraft_geom::Rect { x0: cur.margin.x0, y0: cur.cur_y, x1: cur.margin.x1, y1: cur.cur_y + cur.half_page_h };
+    let mut rendered = false;
+    if let Some(csv_path) = resolve_catalog_related_file(&st.card1_path, rf.file_val, "csv")
+        && let Ok(content) = std::fs::read_to_string(&csv_path)
+    {
+        let delim = detect_delimiter(&content);
+        let grid = parse_csv_content_with_delim(&content, delim);
+        let sheet_data = excel::ExcelSheetData { name: rf.num_val.to_string(), grid, merges: Vec::new() };
+        if let Some(mut chart_spec) = crate::dock::pubgen::charts::spec::parse_chart_spec(&sheet_data) {
+            chart_spec.include_data_table = true;
+            if let Ok((cats, vals)) = crate::dock::pubgen::charts::spec::extract_chart_data(&sheet_data, &chart_spec)
+                && let Ok(layout) = crate::dock::pubgen::charts::layout::compute_layout(&chart_spec, &cats, &vals, chart_margin, st.bilingual_output)
+            {
+                let palette = if !rf.theme_val.is_empty() { vec![rf.theme_val.to_string()] } else { Vec::new() };
+                let _ = crate::dock::pubgen::charts::emitter::emit_chart(
+                    &mut app.session,
+                    cur.spread_idx,
+                    &chart_spec,
+                    &layout,
+                    &palette,
+                    st.bilingual_output,
+                    rf.brs_font,
+                );
+                rendered = true;
+                cur.vector_charts_count = cur.vector_charts_count.saturating_add(1);
+            }
+        }
+    }
+    if !rendered {
+        let r = [cur.margin.x0, cur.cur_y, cur.margin.x1, cur.cur_y + 240.0];
+        let label = if !rf.title_val.is_empty() { rf.title_val } else { "Grafik" };
+        frame_with_font_and_style(app, cur.spread_idx, r, label, rf.brs_font, 11.0, None);
+    }
+    let chart_bottom = get_page_items_bottom(app, cur.cur_page_idx).unwrap_or(cur.cur_y + cur.half_page_h);
+    cur.cur_y = (chart_bottom + cur.gap).min(cur.margin.y1);
+    cur.generated_count = cur.generated_count.saturating_add(1);
+    Ok(())
+}
+
+fn load_brs_table_matrix(st: &PubgenState, file_val: &str) -> Vec<Vec<String>> {
+    let mut matrix: Vec<Vec<String>> = Vec::new();
+    if let Some(tf) = resolve_catalog_related_file(&st.card1_path, file_val, "csv")
+        && let Ok(content) = std::fs::read_to_string(&tf)
+    {
+        let delim = detect_delimiter(&content);
+        matrix = parse_csv_content_with_delim(&content, delim);
+        let caption_row = matrix
+            .first()
+            .map(|first| {
+                let filled: Vec<&str> = first.iter().map(|cell| cell.trim()).filter(|cell| !cell.is_empty()).collect();
+                filled.len() == 1
+                    && filled.first().is_some_and(|text| text.to_lowercase().starts_with("tabel ") || text.to_lowercase().starts_with("table "))
+            })
+            .unwrap_or(false);
+        if caption_row {
+            matrix.remove(0);
+        }
+        pubgen_core::excel::merge_multirow_table_header(&mut matrix);
+    }
+    matrix
+}
+
+fn emit_brs_table_row(app: &mut DesignApp, st: &PubgenState, cur: &mut BrsFlowCursor, rf: &BrsRowFields<'_>) -> Result<(), String> {
+    let matrix = load_brs_table_matrix(st, rf.file_val);
+    let est_h = (matrix.len() as f64 * 18.0 + 50.0).clamp(100.0, cur.avail_h);
+    if cur.cur_y + est_h > cur.margin.y1 || (cur.margin.y1 - cur.cur_y < 120.0) {
+        cur.advance_page(app)?;
+    }
+
+    let section_col = effective_col(999, &st.card1_headers, &["section", "subtitle", "subbab", "subjudul"], 999);
+    let section_en_col =
+        effective_col(999, &st.card1_headers, &["section_en", "sectionen", "subtitle_en", "subtitleen", "subbaben", "subjudulen"], 999);
+    let section_val = rf.row.get(section_col).map(String::as_str).unwrap_or("").trim();
+    let section_en_val = rf.row.get(section_en_col).map(String::as_str).unwrap_or("").trim();
+    if !section_val.is_empty()
+        && let Some((sub_text, slash_idx_opt)) =
+            format_table_page_subtitle(section_val, if section_en_val.is_empty() { None } else { Some(section_en_val) })
+    {
+        let sub_rect = [cur.margin.x0, cur.cur_y, cur.margin.x1, cur.cur_y + 18.0];
+        if let Some(story) = frame_with_font_full(
+            app,
+            cur.spread_idx,
+            sub_rect,
+            &sub_text,
+            crate::dock::pubgen::helpers::FrameFontSpec {
+                family: rf.brs_font,
+                style: Some("Bold"),
+                size: 10.5,
+                para_style: Some(designcraft_doc::story::BASIC_PARAGRAPH),
+            },
+        ) && let Some(slash_idx) = slash_idx_opt
+        {
+            locale::italicize_ranges_style(app, story, &sub_text, &[(slash_idx, sub_text.chars().count())], "Bold Italic");
+        }
+        cur.cur_y += 24.0;
+    }
+
+    if !rf.title_val.is_empty() {
+        let full_title =
+            if !rf.num_val.is_empty() && !rf.title_val.to_lowercase().starts_with("tabel") && !rf.title_val.to_lowercase().starts_with("table") {
+                let pfx = locale::table_prefix(Some(&st.active_profile()), st.locale);
+                format!("{pfx} {}    {}", rf.num_val, rf.title_val)
+            } else {
+                rf.title_val.to_string()
+            };
+        let title_rect = [cur.margin.x0, cur.cur_y, cur.margin.x1, cur.cur_y + 16.0];
+        if let Some(sid) = frame_with_font_full(
+            app,
+            cur.spread_idx,
+            title_rect,
+            &full_title,
+            crate::dock::pubgen::helpers::FrameFontSpec { family: rf.brs_font, style: Some("Bold"), size: 10.5, para_style: None },
+        ) {
+            let theme_hex = if rf.is_general {
+                None
+            } else if !rf.theme_val.is_empty() {
+                parse_table_color_theme(rf.theme_val).map(|t| t.header_footer)
+            } else if let Some(override_th) = &st.card2_theme_override {
+                parse_table_color_theme(override_th).map(|t| t.header_footer)
+            } else {
+                None
+            };
+            if let Some(hex) = theme_hex.filter(|h| !h.is_empty())
+                && let Some(swatch) = app
+                    .session
+                    .edit(|doc, _| Ok(serde_json::Value::String(ensure_swatch(doc, &hex))))
+                    .ok()
+                    .and_then(|v| v.as_str().map(|s| s.to_string()))
+            {
+                let _ = app.run("text.select", json!({"story": sid, "anchor": 0, "focus": full_title.len() as u64}));
+                let _ = app.run("type.char", json!({"fill": swatch}));
+            }
+            if let Some(fid) = app.session.active().and_then(|a| a.doc.story(designcraft_doc::StoryId(sid)).and_then(|s| s.frames.first().copied())) {
+                let _ = app.run("object.textFrameOptions", json!({"autoSize": "heightOnly", "autoSizeReference": "topLeft", "ids": [fid.0]}));
+                let _ = app.run("object.fit", json!({"mode": "fitFrameToContent", "axis": "height", "ids": [fid.0]}));
+            }
+        }
+    }
+
+    if !matrix.is_empty() {
+        let mut table_st = st.clone();
+        table_st.card2_table_footer = false;
+        table_st.bilingual_output = false;
+        table_st.card2_col_numbers = true;
+        if !rf.theme_val.is_empty() {
+            table_st.card2_theme_override = Some(rf.theme_val.to_string());
+        }
+        if let Ok(info) = execute_insert_table_matrix_info(app, &table_st, Some(&matrix), Some(cur.cur_page_idx)) {
+            fit_brs_table_columns(app, info.story_id, &matrix, cur.margin.x1 - cur.margin.x0);
+            let added = thread_overset_table(app, &mut cur.cur_page_idx, info.story_id, info.frame_id, cur.doc_margins);
+            if added > 0 {
+                cur.refresh_metrics(app)?;
+            }
+            cur.inserted_tables_count = cur.inserted_tables_count.saturating_add(1);
+        }
+    }
+
+    let tbl_bottom = get_page_items_bottom(app, cur.cur_page_idx).unwrap_or(cur.cur_y + est_h);
+    cur.cur_y = (tbl_bottom + cur.gap).min(cur.margin.y1);
+    cur.generated_count = cur.generated_count.saturating_add(1);
+    Ok(())
+}
+
+fn emit_brs_narrative_row(app: &mut DesignApp, st: &PubgenState, cur: &mut BrsFlowCursor, rf: &BrsRowFields<'_>) -> Result<(), String> {
+    let story_file = resolve_narrative_file(&st.card1_path, rf.file_val);
+    if cur.margin.y1 - cur.cur_y < 80.0 {
+        cur.advance_page(app)?;
+    }
+    let target_rect = [cur.margin.x0, cur.cur_y, cur.margin.x1, cur.margin.y1];
+    if let Ok(res) = app.run("frame.create", json!({"spread": cur.spread_idx, "rect": target_rect, "content": "text", "caret": false}))
+        && let Some(fid) = res.get("id").and_then(Value::as_u64)
+    {
+        if let Some(ref story_rf) = story_file {
+            let _ = app.run("file.place", json!({"path": story_rf.to_string_lossy().to_string(), "frame": fid, "autoflow": false}));
+            cur.inserted_rtfs_count = cur.inserted_rtfs_count.saturating_add(1);
+        }
+        if rf.is_general {
+            format_general_report_narrative_story(app, fid, rf.brs_font);
+        } else {
+            format_brs_narrative_story(app, fid, rf.brs_font);
+        }
+        let last_fid = thread_overset_narrative(app, &mut cur.cur_page_idx, fid, cur.doc_margins).unwrap_or(fid);
+        cur.refresh_metrics(app)?;
+        let top_y = if last_fid == fid { cur.cur_y } else { cur.margin.y0 };
+        let _ = app.run("object.fit", json!({"mode": "fitFrameToContent", "axis": "height", "ids": [last_fid]}));
+        if let Some(fit_h) = measure_frame_content_height(app, last_fid) {
+            let clamped_h = fit_h.min(cur.margin.y1 - top_y);
+            shrink_frame_height(app, last_fid, cur.margin.x0, top_y, cur.margin.x1, top_y + clamped_h);
+        }
+        let frame_bottom = app
+            .session
+            .active()
+            .and_then(|a| a.doc.item(designcraft_doc::ItemId(last_fid)))
+            .and_then(|it| it.path.bounds())
+            .map(|b| b.y1)
+            .unwrap_or(top_y + 100.0);
+        cur.cur_y = frame_bottom.clamp(top_y, cur.margin.y1) + cur.gap;
+        cur.generated_count = cur.generated_count.saturating_add(1);
+    }
+    Ok(())
+}
+
+fn emit_brs_image_row(app: &mut DesignApp, st: &PubgenState, cur: &mut BrsFlowCursor, rf: &BrsRowFields<'_>) -> Result<(), String> {
+    if cur.margin.y1 - cur.cur_y < 160.0 {
+        cur.advance_page(app)?;
+    }
+    let caption = if st.bilingual_output {
+        st.translations.get(rf.title_val.trim()).map(String::as_str).filter(|en| !en.is_empty()).unwrap_or(rf.title_val)
+    } else {
+        rf.title_val
+    };
+    let caption_h = if caption.trim().is_empty() { 0.0 } else { 22.0 };
+    let image_y1 = (cur.margin.y1 - caption_h).max(cur.cur_y + 100.0);
+
+    let mut placed = false;
+    if let Some(file_str) = Some(rf.file_val).filter(|s| !s.is_empty())
+        && let Some(img_file) = resolve_image_file(&st.card1_path, file_str, &["png", "jpg", "jpeg"])
+    {
+        let img_rect = [cur.margin.x0, cur.cur_y, cur.margin.x1, image_y1];
+        if let Ok(res) = app.run("frame.create", json!({"spread": cur.spread_idx, "rect": img_rect, "content": "graphic", "caret": false}))
+            && let Some(fid) = res.get("id").and_then(Value::as_u64)
+        {
+            let _ = app.run("file.place", json!({"path": img_file.to_string_lossy().to_string(), "frame": fid}));
+            let _ = app.run("object.fit", json!({"mode": "fitProportionally", "ids": [fid]}));
+            let _ = app.run("object.fit", json!({"mode": "centerContent", "ids": [fid]}));
+            cur.inserted_images_count = cur.inserted_images_count.saturating_add(1);
+            placed = true;
+        }
+    }
+    if placed && !caption.trim().is_empty() {
+        let caption_rect = [cur.margin.x0, image_y1, cur.margin.x1, image_y1 + caption_h];
+        frame_with_font_and_style(app, cur.spread_idx, caption_rect, caption, rf.brs_font, 9.5, None);
+    }
+    cur.cur_y = cur.margin.y1;
+    cur.generated_count = cur.generated_count.saturating_add(1);
+    Ok(())
+}
+
 pub(super) fn execute_generate_pages_brs(
     app: &mut DesignApp,
     st: &PubgenState,
@@ -642,12 +929,6 @@ pub(super) fn execute_generate_pages_brs(
         ensure_brs_heading_styles(app, &brs_font);
     }
 
-    let mut generated_count = 0usize;
-    let mut inserted_tables_count = 0usize;
-    let mut inserted_rtfs_count = 0usize;
-    let mut inserted_images_count = 0usize;
-    let mut vector_charts_count = 0usize;
-
     let (has_back_cover, active_pc) = {
         let active = app.session.active();
         let pc = active.as_ref().map(|s| s.doc.page_count()).unwrap_or(0);
@@ -655,7 +936,7 @@ pub(super) fn execute_generate_pages_brs(
         (bc, pc)
     };
 
-    let mut cur_page_idx = if let Some(bc_idx) = has_back_cover {
+    let start_page_idx = if let Some(bc_idx) = has_back_cover {
         app.run("layout.pages.insert", json!({"before": bc_idx, "count": 1}))?;
         bc_idx
     } else if active_pc > 0 && st.excel_had_cover {
@@ -668,13 +949,24 @@ pub(super) fn execute_generate_pages_brs(
         0
     };
 
-    set_brs_page_margins(app, cur_page_idx, doc_margins);
-
-    let (mut margin, _, mut spread_idx) = get_brs_page_metrics(app, cur_page_idx)?;
-    let mut cur_y = margin.y0;
+    set_brs_page_margins(app, start_page_idx, doc_margins);
+    let (margin, _, spread_idx) = get_brs_page_metrics(app, start_page_idx)?;
     let avail_h = (margin.y1 - margin.y0).max(100.0);
-    let half_page_h = (avail_h * 0.48).clamp(280.0, 370.0);
-    let gap = 12.0;
+    let mut cur = BrsFlowCursor {
+        cur_page_idx: start_page_idx,
+        margin,
+        spread_idx,
+        cur_y: margin.y0,
+        avail_h,
+        half_page_h: (avail_h * 0.48).clamp(280.0, 370.0),
+        gap: 12.0,
+        doc_margins,
+        generated_count: 0,
+        inserted_tables_count: 0,
+        inserted_rtfs_count: 0,
+        inserted_images_count: 0,
+        vector_charts_count: 0,
+    };
 
     let file_col = effective_col(st.card1_file_col, &st.card1_headers, &["file", "filename"], 3);
     let theme_col = effective_col(999, &st.card1_headers, &["theme", "themes", "table_theme", "color", "warna"], 999);
@@ -688,358 +980,33 @@ pub(super) fn execute_generate_pages_brs(
 
         let is_g_sheet = (file_val.to_uppercase().starts_with('G') && file_val.chars().nth(1).is_some_and(|c| c.is_ascii_digit()))
             || (num_val.to_uppercase().starts_with('G') && num_val.chars().nth(1).is_some_and(|c| c.is_ascii_digit()));
-        if is_g_sheet && cur_y > margin.y0 + 1.0 {
-            app.run("layout.pages.insert", json!({"after": cur_page_idx, "count": 1}))?;
-            cur_page_idx += 1;
-            set_brs_page_margins(app, cur_page_idx, doc_margins);
-            let metrics = get_brs_page_metrics(app, cur_page_idx)?;
-            margin = metrics.0;
-            spread_idx = metrics.2;
-            cur_y = margin.y0;
+        if is_g_sheet && cur.cur_y > cur.margin.y0 + 1.0 {
+            cur.advance_page(app)?;
         }
 
-        // A raster illustration is an image even when its caption starts with "Gambar", while
-        // the bare "Gambar" type marks a vector chart whose file is a data CSV.
         let is_raster =
             file_val.to_lowercase().ends_with(".png") || file_val.to_lowercase().ends_with(".jpg") || file_val.to_lowercase().ends_with(".jpeg");
         let is_image = type_val.eq_ignore_ascii_case("image") || is_raster;
         let is_chart =
             !is_image && (is_chart_type(type_val) || type_val.eq_ignore_ascii_case("line") || title_val.to_lowercase().starts_with("gambar"));
         let is_table = type_val.eq_ignore_ascii_case("tabel") || type_val.eq_ignore_ascii_case("table") || excel::is_table_sheet_name(file_val);
-        let is_narrative = !is_chart && !is_table && !is_image;
+        let rf = BrsRowFields { row, num_val, title_val, file_val, theme_val, brs_font: &brs_font, is_general };
 
         if is_chart {
-            // Check if chart fits in remaining page height
-            if cur_y + half_page_h > margin.y1 {
-                // Advance to next page
-                app.run("layout.pages.insert", json!({"after": cur_page_idx, "count": 1}))?;
-                cur_page_idx += 1;
-                set_brs_page_margins(app, cur_page_idx, doc_margins);
-                let metrics = get_brs_page_metrics(app, cur_page_idx)?;
-                margin = metrics.0;
-                spread_idx = metrics.2;
-                cur_y = margin.y0;
-            }
-
-            let chart_margin = designcraft_geom::Rect { x0: margin.x0, y0: cur_y, x1: margin.x1, y1: cur_y + half_page_h };
-
-            let mut rendered = false;
-            let candidate = resolve_catalog_related_file(&st.card1_path, file_val, "csv");
-            if let Some(csv_path) = candidate
-                && let Ok(content) = std::fs::read_to_string(&csv_path)
-            {
-                let delim = detect_delimiter(&content);
-                let grid = parse_csv_content_with_delim(&content, delim);
-                let sheet_data = excel::ExcelSheetData { name: num_val.to_string(), grid, merges: Vec::new() };
-                if let Some(mut chart_spec) = crate::dock::pubgen::charts::spec::parse_chart_spec(&sheet_data) {
-                    chart_spec.include_data_table = true;
-                    if let Ok((cats, vals)) = crate::dock::pubgen::charts::spec::extract_chart_data(&sheet_data, &chart_spec)
-                        && let Ok(layout) =
-                            crate::dock::pubgen::charts::layout::compute_layout(&chart_spec, &cats, &vals, chart_margin, st.bilingual_output)
-                    {
-                        let palette = if !theme_val.is_empty() { vec![theme_val.to_string()] } else { Vec::new() };
-                        let _ = crate::dock::pubgen::charts::emitter::emit_chart(
-                            &mut app.session,
-                            spread_idx,
-                            &chart_spec,
-                            &layout,
-                            &palette,
-                            st.bilingual_output,
-                            &brs_font,
-                        );
-                        rendered = true;
-                        vector_charts_count = vector_charts_count.saturating_add(1);
-                    }
-                }
-            }
-
-            if !rendered {
-                let chart_h = 240.0;
-                let r = [margin.x0, cur_y, margin.x1, cur_y + chart_h];
-                let label = if !title_val.is_empty() { title_val } else { "Grafik" };
-                frame_with_font_and_style(app, spread_idx, r, label, &brs_font, 11.0, None);
-            }
-
-            let chart_bottom = get_page_items_bottom(app, cur_page_idx).unwrap_or(cur_y + half_page_h);
-            cur_y = (chart_bottom + gap).min(margin.y1);
-            generated_count = generated_count.saturating_add(1);
+            emit_brs_chart_row(app, st, &mut cur, &rf)?;
         } else if is_table {
-            let mut matrix: Vec<Vec<String>> = Vec::new();
-            let table_file = resolve_catalog_related_file(&st.card1_path, file_val, "csv");
-            if let Some(ref tf) = table_file
-                && let Ok(content) = std::fs::read_to_string(tf)
-            {
-                let delim = detect_delimiter(&content);
-                matrix = parse_csv_content_with_delim(&content, delim);
-                // Older packages stored the workbook grid as-is, so the table's caption row
-                // ("Tabel 3 …") is still the first row here — the title frame drawn above the
-                // table already shows it. Drop it so the title is not duplicated inside.
-                let caption_row = matrix
-                    .first()
-                    .map(|first| {
-                        let filled: Vec<&str> = first.iter().map(|cell| cell.trim()).filter(|cell| !cell.is_empty()).collect();
-                        filled.len() == 1
-                            && filled
-                                .first()
-                                .is_some_and(|text| text.to_lowercase().starts_with("tabel ") || text.to_lowercase().starts_with("table "))
-                    })
-                    .unwrap_or(false);
-                if caption_row {
-                    matrix.remove(0);
-                }
-                // Older packages also ship a two-row header. The table layout draws a grouped
-                // header from a single row (`Group--Child`), so fold the sub-header row into it —
-                // otherwise the child labels become the first data row.
-                pubgen_core::excel::merge_multirow_table_header(&mut matrix);
-            }
-
-            let est_h = (matrix.len() as f64 * 18.0 + 50.0).clamp(100.0, avail_h);
-            if cur_y + est_h > margin.y1 || (margin.y1 - cur_y < 120.0) {
-                // Jump to next page
-                app.run("layout.pages.insert", json!({"after": cur_page_idx, "count": 1}))?;
-                cur_page_idx += 1;
-                set_brs_page_margins(app, cur_page_idx, doc_margins);
-                let metrics = get_brs_page_metrics(app, cur_page_idx)?;
-                margin = metrics.0;
-                spread_idx = metrics.2;
-                cur_y = margin.y0;
-            }
-
-            // Draw subtitle if present (from subtitle row in sheet)
-            let section_col = effective_col(999, &st.card1_headers, &["section", "subtitle", "subbab", "subjudul"], 999);
-            let section_en_col =
-                effective_col(999, &st.card1_headers, &["section_en", "sectionen", "subtitle_en", "subtitleen", "subbaben", "subjudulen"], 999);
-            let section_val = row.get(section_col).map(String::as_str).unwrap_or("").trim();
-            let section_en_val = row.get(section_en_col).map(String::as_str).unwrap_or("").trim();
-            if !section_val.is_empty()
-                && let Some((sub_text, slash_idx_opt)) =
-                    format_table_page_subtitle(section_val, if section_en_val.is_empty() { None } else { Some(section_en_val) })
-            {
-                let sub_rect = [margin.x0, cur_y, margin.x1, cur_y + 18.0];
-                if let Some(story) = frame_with_font_full(
-                    app,
-                    spread_idx,
-                    sub_rect,
-                    &sub_text,
-                    crate::dock::pubgen::helpers::FrameFontSpec {
-                        family: &brs_font,
-                        style: Some("Bold"),
-                        size: 10.5,
-                        para_style: Some(designcraft_doc::story::BASIC_PARAGRAPH),
-                    },
-                ) && let Some(slash_idx) = slash_idx_opt
-                {
-                    let total_chars = sub_text.chars().count();
-                    locale::italicize_ranges_style(app, story, &sub_text, &[(slash_idx, total_chars)], "Bold Italic");
-                }
-                cur_y += 24.0;
-            }
-
-            // Draw table title if present
-            if !title_val.is_empty() {
-                let full_title =
-                    if !num_val.is_empty() && !title_val.to_lowercase().starts_with("tabel") && !title_val.to_lowercase().starts_with("table") {
-                        let pfx = locale::table_prefix(Some(&st.active_profile()), st.locale);
-                        format!("{pfx} {num_val}    {title_val}")
-                    } else {
-                        title_val.to_string()
-                    };
-                let title_h = 16.0;
-                let title_rect = [margin.x0, cur_y, margin.x1, cur_y + title_h];
-                if let Some(sid) = frame_with_font_full(
-                    app,
-                    spread_idx,
-                    title_rect,
-                    &full_title,
-                    crate::dock::pubgen::helpers::FrameFontSpec { family: &brs_font, style: Some("Bold"), size: 10.5, para_style: None },
-                ) {
-                    // The general report keeps its table titles black; BRS tints them with the
-                    // table's color theme.
-                    let theme_hex = if is_general {
-                        None
-                    } else if !theme_val.is_empty() {
-                        parse_table_color_theme(theme_val).map(|t| t.header_footer)
-                    } else if let Some(override_th) = &st.card2_theme_override {
-                        parse_table_color_theme(override_th).map(|t| t.header_footer)
-                    } else {
-                        None
-                    };
-                    if let Some(hex) = theme_hex.filter(|h| !h.is_empty()) {
-                        let swatch_name = app
-                            .session
-                            .edit(|doc, _| Ok(serde_json::Value::String(ensure_swatch(doc, &hex))))
-                            .ok()
-                            .and_then(|v| v.as_str().map(|s| s.to_string()));
-                        if let Some(swatch) = swatch_name {
-                            let text_len = full_title.len() as u64;
-                            let _ = app.run("text.select", json!({"story": sid, "anchor": 0, "focus": text_len}));
-                            let _ = app.run("type.char", json!({"fill": swatch}));
-                        }
-                    }
-                    if let Some(fid) =
-                        app.session.active().and_then(|a| a.doc.story(designcraft_doc::StoryId(sid)).and_then(|s| s.frames.first().copied()))
-                    {
-                        let _ = app.run("object.textFrameOptions", json!({"autoSize": "heightOnly", "autoSizeReference": "topLeft", "ids": [fid.0]}));
-                        let _ = app.run("object.fit", json!({"mode": "fitFrameToContent", "axis": "height", "ids": [fid.0]}));
-                    }
-                }
-            }
-
-            // Insert table
-            if !matrix.is_empty() {
-                let mut table_st = st.clone();
-                table_st.card2_table_footer = false;
-                table_st.bilingual_output = false;
-                table_st.card2_col_numbers = true;
-                if !theme_val.is_empty() {
-                    table_st.card2_theme_override = Some(theme_val.to_string());
-                }
-                if let Ok(info) = execute_insert_table_matrix_info(app, &table_st, Some(&matrix), Some(cur_page_idx)) {
-                    // Equal columns make a BRS table unreadable: the label column is always narrow
-                    // and the description column needs the room, so size them from their content.
-                    fit_brs_table_columns(app, info.story_id, &matrix, margin.x1 - margin.x0);
-                    let added = thread_overset_table(app, &mut cur_page_idx, info.story_id, info.frame_id, doc_margins);
-                    if added > 0 {
-                        let metrics = get_brs_page_metrics(app, cur_page_idx)?;
-                        margin = metrics.0;
-                        spread_idx = metrics.2;
-                    }
-                    inserted_tables_count = inserted_tables_count.saturating_add(1);
-                }
-            }
-
-            let tbl_bottom = get_page_items_bottom(app, cur_page_idx).unwrap_or(cur_y + est_h);
-            cur_y = (tbl_bottom + gap).min(margin.y1);
-            generated_count = generated_count.saturating_add(1);
-        } else if is_narrative {
-            let story_file = resolve_narrative_file(&st.card1_path, file_val);
-            if margin.y1 - cur_y < 80.0 {
-                // Jump to next page
-                app.run("layout.pages.insert", json!({"after": cur_page_idx, "count": 1}))?;
-                cur_page_idx += 1;
-                set_brs_page_margins(app, cur_page_idx, doc_margins);
-                let metrics = get_brs_page_metrics(app, cur_page_idx)?;
-                margin = metrics.0;
-                spread_idx = metrics.2;
-                cur_y = margin.y0;
-            }
-
-            let target_rect = [margin.x0, cur_y, margin.x1, margin.y1];
-            if let Ok(res) = app.run(
-                "frame.create",
-                json!({
-                    "spread": spread_idx,
-                    "rect": target_rect,
-                    "content": "text",
-                    "caret": false
-                }),
-            ) && let Some(fid) = res.get("id").and_then(Value::as_u64)
-            {
-                if let Some(ref rf) = story_file {
-                    let _ = app.run(
-                        "file.place",
-                        json!({
-                            "path": rf.to_string_lossy().to_string(),
-                            "frame": fid,
-                            "autoflow": false
-                        }),
-                    );
-                    inserted_rtfs_count = inserted_rtfs_count.saturating_add(1);
-                }
-
-                if is_general {
-                    format_general_report_narrative_story(app, fid, &brs_font);
-                } else {
-                    format_brs_narrative_story(app, fid, &brs_font);
-                }
-
-                // Thread overset text to subsequent pages if the content overflows!
-                let last_fid = if let Ok(end_fid) = thread_overset_narrative(app, &mut cur_page_idx, fid, doc_margins) { end_fid } else { fid };
-
-                // Refresh metrics for the page cur_page_idx ended up on
-                let metrics = get_brs_page_metrics(app, cur_page_idx)?;
-                margin = metrics.0;
-                spread_idx = metrics.2;
-
-                let top_y = if last_fid == fid { cur_y } else { margin.y0 };
-
-                // Fit the last frame to its content height
-                let _ = app.run("object.fit", json!({"mode": "fitFrameToContent", "axis": "height", "ids": [last_fid]}));
-                if let Some(fit_h) = measure_frame_content_height(app, last_fid) {
-                    let clamped_h = fit_h.min(margin.y1 - top_y);
-                    shrink_frame_height(app, last_fid, margin.x0, top_y, margin.x1, top_y + clamped_h);
-                }
-
-                let frame_bottom = app
-                    .session
-                    .active()
-                    .and_then(|a| a.doc.item(designcraft_doc::ItemId(last_fid)))
-                    .and_then(|it| it.path.bounds())
-                    .map(|b| b.y1)
-                    .unwrap_or(top_y + 100.0);
-
-                cur_y = frame_bottom.clamp(top_y, margin.y1) + gap;
-                generated_count = generated_count.saturating_add(1);
-            }
+            emit_brs_table_row(app, st, &mut cur, &rf)?;
         } else if is_image {
-            if margin.y1 - cur_y < 160.0 {
-                // Jump to next page
-                app.run("layout.pages.insert", json!({"after": cur_page_idx, "count": 1}))?;
-                cur_page_idx += 1;
-                set_brs_page_margins(app, cur_page_idx, doc_margins);
-                let metrics = get_brs_page_metrics(app, cur_page_idx)?;
-                margin = metrics.0;
-                spread_idx = metrics.2;
-                cur_y = margin.y0;
-            }
-
-            // The caption (T7): the translation memory's English title renders when the document is
-            // bilingual, otherwise the catalogue's Indonesian title stands alone. The band at the
-            // foot of the frame area keeps the caption out of the placed image.
-            let caption = if st.bilingual_output {
-                st.translations.get(title_val.trim()).map(String::as_str).filter(|en| !en.is_empty()).unwrap_or(title_val)
-            } else {
-                title_val
-            };
-            let caption_h = if caption.trim().is_empty() { 0.0 } else { 22.0 };
-            let image_y1 = (margin.y1 - caption_h).max(cur_y + 100.0);
-
-            let mut placed = false;
-            if let Some(file_str) = Some(file_val).filter(|s| !s.is_empty())
-                && let Some(img_file) = resolve_image_file(&st.card1_path, file_str, &["png", "jpg", "jpeg"])
-            {
-                let img_rect = [margin.x0, cur_y, margin.x1, image_y1];
-                if let Ok(res) = app.run(
-                    "frame.create",
-                    json!({
-                        "spread": spread_idx,
-                        "rect": img_rect,
-                        "content": "graphic",
-                        "caret": false
-                    }),
-                ) && let Some(fid) = res.get("id").and_then(Value::as_u64)
-                {
-                    let _ = app.run("file.place", json!({"path": img_file.to_string_lossy().to_string(), "frame": fid}));
-                    let _ = app.run("object.fit", json!({"mode": "fitProportionally", "ids": [fid]}));
-                    let _ = app.run("object.fit", json!({"mode": "centerContent", "ids": [fid]}));
-                    inserted_images_count = inserted_images_count.saturating_add(1);
-                    placed = true;
-                }
-            }
-
-            if placed && !caption.trim().is_empty() {
-                let caption_rect = [margin.x0, image_y1, margin.x1, image_y1 + caption_h];
-                frame_with_font_and_style(app, spread_idx, caption_rect, caption, &brs_font, 9.5, None);
-            }
-
-            cur_y = margin.y1;
-            generated_count = generated_count.saturating_add(1);
+            emit_brs_image_row(app, st, &mut cur, &rf)?;
+        } else {
+            emit_brs_narrative_row(app, st, &mut cur, &rf)?;
         }
     }
 
     crate::dock::pubgen::covers::ensure_back_cover_at_end(app);
 
     Ok(format!(
-        "Generated {generated_count} BRS objects ({inserted_tables_count} tables, {vector_charts_count} charts, {inserted_rtfs_count} narratives, {inserted_images_count} images)"
+        "Generated {} BRS objects ({} tables, {} charts, {} narratives, {} images)",
+        cur.generated_count, cur.inserted_tables_count, cur.vector_charts_count, cur.inserted_rtfs_count, cur.inserted_images_count
     ))
 }

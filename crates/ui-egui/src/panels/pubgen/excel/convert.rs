@@ -180,8 +180,201 @@ pub fn convert_excel_to_csv_data_with_dir(sheets: &[ExcelSheetData], base_stem: 
     convert_excel_to_csv_data_with_profile(sheets, base_stem, base_dir, None)
 }
 
+fn apply_divider_sheet(
+    sheet: &ExcelSheetData,
+    entries: &mut Vec<CatalogEntryItem>,
+    cover: &mut Option<ExcelCoverData>,
+    current_table_theme: &mut Option<String>,
+) -> bool {
+    let Some((t_val, n_val, title_val, f_val, tpl_val, ten_val)) = parse_divider_sheet_bilingual(sheet) else {
+        return false;
+    };
+    let div_theme = extract_theme_from_sheet(sheet);
+    if let Some(th) = &div_theme {
+        *current_table_theme = Some(th.clone());
+        if let Some(c) = cover.as_mut()
+            && c.table_theme.trim().is_empty()
+        {
+            c.table_theme = th.clone();
+        }
+    }
+    if let Some(existing_div) = entries.iter_mut().find(|e| e.entry_type.eq_ignore_ascii_case("Divider") && e.number == n_val) {
+        if existing_div.file.is_empty() && !f_val.is_empty() {
+            existing_div.file = f_val;
+        }
+        if existing_div.template.is_none() && tpl_val.is_some() {
+            existing_div.template = tpl_val;
+        }
+        if existing_div.title_en.is_none() && ten_val.is_some() {
+            existing_div.title_en = ten_val;
+        }
+        if existing_div.theme.is_none() && div_theme.is_some() {
+            existing_div.theme = div_theme;
+        }
+        return true;
+    }
+    entries.push(CatalogEntryItem {
+        entry_type: t_val,
+        number: n_val,
+        title: title_val,
+        file: f_val,
+        template: tpl_val,
+        title_en: ten_val,
+        theme: div_theme,
+        ..Default::default()
+    });
+    true
+}
+
+fn apply_rtf_review_sheet(sheet: &ExcelSheetData, sheet_name: &str, entries: &mut Vec<CatalogEntryItem>) -> bool {
+    let Some((t_val, n_val, title_val, f_val, tpl_val, ten_val, fen_val)) = parse_rtf_review_sheet_bilingual(sheet) else {
+        return false;
+    };
+    let (image1, image2) = parse_sheet_images(sheet);
+    let rtf_theme = extract_theme_from_sheet(sheet);
+
+    if is_rtf_review_sheet(sheet_name) {
+        let divider_img = extract_divider_image_from_rxx(sheet);
+        let existing_div_idx = entries.iter().position(|e| e.entry_type.eq_ignore_ascii_case("Divider") && e.number == n_val);
+        if let Some(idx) = existing_div_idx {
+            if let Some(img) = divider_img {
+                entries[idx].file = img;
+            }
+            if entries[idx].title_en.is_none() && ten_val.is_some() {
+                entries[idx].title_en = ten_val.clone();
+            }
+            if let Some(tpl) = &tpl_val
+                && (entries[idx].template.is_none()
+                    || entries[idx].template.as_deref() == Some("assets/templates/dividers/002_batik_infographic.designcraft"))
+            {
+                entries[idx].template = Some(resolve_divider_template(tpl));
+            }
+            if entries[idx].theme.is_none() && rtf_theme.is_some() {
+                entries[idx].theme = rtf_theme.clone();
+            }
+        } else if tpl_val.is_some() || divider_img.is_some() {
+            entries.push(CatalogEntryItem {
+                entry_type: "Divider".to_string(),
+                number: n_val.clone(),
+                title: title_val.clone(),
+                file: divider_img.unwrap_or_default(),
+                template: Some(resolve_divider_template(tpl_val.as_deref().unwrap_or("002"))),
+                title_en: ten_val.clone(),
+                theme: rtf_theme.clone(),
+                ..Default::default()
+            });
+        }
+    }
+
+    entries.push(CatalogEntryItem {
+        entry_type: t_val,
+        number: n_val,
+        title: title_val,
+        file: f_val,
+        template: tpl_val,
+        image1,
+        image2,
+        title_en: ten_val,
+        file_en: fen_val,
+        theme: rtf_theme,
+        ..Default::default()
+    });
+    true
+}
+
+fn apply_map_sheet(
+    sheet: &ExcelSheetData,
+    safe_name: &str,
+    base_dir: Option<&std::path::Path>,
+    entries: &mut Vec<CatalogEntryItem>,
+    table_csvs: &mut Vec<(String, String)>,
+) -> bool {
+    let Some(map_info) = parse_map_sheet(sheet) else {
+        return false;
+    };
+    let map_theme = extract_theme_from_sheet(sheet).or(map_info.theme.clone());
+    let filename = format!("{safe_name}.csv");
+    table_csvs.push((filename.clone(), raw_sheet_to_csv(sheet)));
+
+    let mut title_val = map_info.title.clone().unwrap_or_default();
+    let mut title_en_val = map_info.title_en.clone();
+    if (title_val.is_empty() || title_en_val.is_none()) && !map_info.data_csv_path.is_empty() {
+        let norm_csv_path = map_info.data_csv_path.replace('\\', "/");
+        let mut candidates = vec![std::path::PathBuf::from(&norm_csv_path), std::path::Path::new(".").join(&norm_csv_path)];
+        if let Some(parent) = base_dir {
+            candidates.insert(0, parent.join(&norm_csv_path));
+        }
+        for c in &candidates {
+            if c.is_file() {
+                if let Ok(content) = std::fs::read_to_string(c)
+                    && let Ok(parsed) = super::super::charts::spec::parse_map_data_csv(&content)
+                {
+                    if title_val.is_empty() && !parsed.title.is_empty() {
+                        title_val = parsed.title;
+                    }
+                    if title_en_val.is_none() && !parsed.title_en.is_empty() {
+                        title_en_val = Some(parsed.title_en);
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    let num_val = extract_dotted_number(&title_val).unwrap_or_else(|| {
+        let clean = sheet.name.trim();
+        let stripped = clean.strip_prefix('M').or_else(|| clean.strip_prefix('m')).unwrap_or(clean);
+        let stripped = stripped.strip_prefix("ap_").or_else(|| stripped.strip_prefix("ap")).unwrap_or(stripped);
+        stripped.replace('_', ".")
+    });
+    let first_word = title_val.split_whitespace().next().unwrap_or("Grafik");
+    let type_val = if ["grafik", "graph", "chart", "bagan", "diagram", "peta", "map"].iter().any(|k| first_word.eq_ignore_ascii_case(k)) {
+        first_word.to_string()
+    } else {
+        "Grafik".to_string()
+    };
+
+    entries.push(CatalogEntryItem {
+        entry_type: type_val,
+        number: num_val.clone(),
+        title: if title_val.is_empty() { format!("Grafik {num_val}") } else { title_val },
+        file: filename,
+        template: map_info.template,
+        title_en: title_en_val,
+        theme: map_theme,
+        ..Default::default()
+    });
+    true
+}
+
+fn apply_chart_sheet(sheet: &ExcelSheetData, safe_name: &str, entries: &mut Vec<CatalogEntryItem>, table_csvs: &mut Vec<(String, String)>) -> bool {
+    let Some((t_val, n_val, title_val, f_val, tpl_val)) = parse_chart_sheet_with_template(sheet) else {
+        return false;
+    };
+    let chart_theme = extract_theme_from_sheet(sheet);
+    let is_vector = super::super::charts::spec::parse_chart_spec(sheet).is_some();
+    let effective_file = if is_vector || f_val.is_empty() || !f_val.to_lowercase().ends_with(".png") {
+        let filename = format!("{safe_name}.csv");
+        table_csvs.push((filename.clone(), raw_sheet_to_csv(sheet)));
+        if f_val.is_empty() { filename } else { f_val }
+    } else {
+        f_val
+    };
+    let title_en_val = super::super::charts::spec::parse_chart_spec(sheet).and_then(|s| if !s.title_en.is_empty() { Some(s.title_en) } else { None });
+    entries.push(CatalogEntryItem {
+        entry_type: t_val,
+        number: n_val,
+        title: title_val,
+        file: effective_file,
+        template: tpl_val,
+        title_en: title_en_val,
+        theme: chart_theme,
+        ..Default::default()
+    });
+    true
+}
+
 /// Convert multiple Excel sheets into 1 catalog CSV and individual table CSVs, parameterizing sheet routing with the given profile.
-#[allow(clippy::cognitive_complexity)]
 pub fn convert_excel_to_csv_data_with_profile(
     sheets: &[ExcelSheetData],
     base_stem: &str,
@@ -207,7 +400,6 @@ pub fn convert_excel_to_csv_data_with_profile(
         let sheet_name = sheet.name.trim();
         let safe_name = sanitize_filename(sheet_name);
 
-        // The COVER sheet supplies Publication Cover values, not a catalog page or table.
         if is_cover_sheet_with_profile(sheet_name, active_prof) {
             let parsed_items = parse_batch_cover_sheet(sheet);
             if let Some(first) = parsed_items.first() {
@@ -228,15 +420,13 @@ pub fn convert_excel_to_csv_data_with_profile(
             continue;
         }
 
-        // Check if sheet is the POINT highlights sheet (used for Page 2 in BRS profile)
         if sheet_name.eq_ignore_ascii_case("point") {
-            let mut points = Vec::new();
-            for row in &sheet.grid {
-                let text = row.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-                if !text.is_empty() {
-                    points.push(text);
-                }
-            }
+            let points: Vec<String> = sheet
+                .grid
+                .iter()
+                .map(|row| row.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" "))
+                .filter(|t| !t.is_empty())
+                .collect();
             if let Some(c) = &mut cover {
                 c.points_body = points.clone();
             }
@@ -246,240 +436,36 @@ pub fn convert_excel_to_csv_data_with_profile(
             continue;
         }
 
-        // Check if sheet is a DIV divider sheet
-        if is_divider_sheet_with_profile(sheet_name, active_prof)
-            && let Some((t_val, n_val, title_val, f_val, tpl_val, ten_val)) = parse_divider_sheet_bilingual(sheet)
-        {
-            let div_theme = extract_theme_from_sheet(sheet);
-            if let Some(th) = &div_theme {
-                current_table_theme = Some(th.clone());
-                if let Some(c) = &mut cover
-                    && c.table_theme.trim().is_empty()
-                {
-                    c.table_theme = th.clone();
-                }
-            }
-            if let Some(existing_div) = entries.iter_mut().find(|e| e.entry_type.eq_ignore_ascii_case("Divider") && e.number == n_val) {
-                // Enrich existing Divider already synthesized from RXX
-                if existing_div.file.is_empty() && !f_val.is_empty() {
-                    existing_div.file = f_val;
-                }
-                if existing_div.template.is_none() && tpl_val.is_some() {
-                    existing_div.template = tpl_val;
-                }
-                if existing_div.title_en.is_none() && ten_val.is_some() {
-                    existing_div.title_en = ten_val;
-                }
-                if existing_div.theme.is_none() && div_theme.is_some() {
-                    existing_div.theme = div_theme;
-                }
-                continue;
-            }
-            entries.push(CatalogEntryItem {
-                entry_type: t_val,
-                number: n_val,
-                title: title_val,
-                file: f_val,
-                template: tpl_val,
-                image1: None,
-                image2: None,
-                title_en: ten_val,
-                file_en: None,
-                theme: div_theme,
-                ..Default::default()
-            });
-            // DIV sheets are divider spreads, not tabular data
+        if is_divider_sheet_with_profile(sheet_name, active_prof) && apply_divider_sheet(sheet, &mut entries, &mut cover, &mut current_table_theme) {
             continue;
         }
 
-        // Check if sheet is an RXX review chapter or a BXX front-matter chapter: both are
-        // narrative RTF sheets laid out the same way
         if (is_rtf_review_sheet(sheet_name) || is_b_sheet(sheet_name) || active_prof.sheet_routing.matches_narrative(sheet_name))
-            && let Some((t_val, n_val, title_val, f_val, tpl_val, ten_val, fen_val)) = parse_rtf_review_sheet_bilingual(sheet)
+            && apply_rtf_review_sheet(sheet, sheet_name, &mut entries)
         {
-            let (image1, image2) = parse_sheet_images(sheet);
-            let rtf_theme = extract_theme_from_sheet(sheet);
-
-            if is_rtf_review_sheet(sheet_name) {
-                let divider_img = extract_divider_image_from_rxx(sheet);
-
-                // Relink DIV information with RXX:
-                // Check if a Divider entry for this chapter already exists in entries (from a previous DIV sheet).
-                let existing_div_idx = entries.iter().position(|e| e.entry_type.eq_ignore_ascii_case("Divider") && e.number == n_val);
-                if let Some(idx) = existing_div_idx {
-                    // Enrich existing Divider entry with any info provided in RXX:
-                    // Image for page divider is taken from sheet RXX, row #6 col #2 (image_div).
-                    if let Some(img) = divider_img {
-                        entries[idx].file = img;
-                    }
-                    if entries[idx].title_en.is_none() && ten_val.is_some() {
-                        entries[idx].title_en = ten_val.clone();
-                    }
-                    if let Some(tpl) = &tpl_val
-                        && (entries[idx].template.is_none()
-                            || entries[idx].template.as_deref() == Some("assets/templates/dividers/002_batik_infographic.designcraft"))
-                    {
-                        entries[idx].template = Some(resolve_divider_template(tpl));
-                    }
-                    if entries[idx].theme.is_none() && rtf_theme.is_some() {
-                        entries[idx].theme = rtf_theme.clone();
-                    }
-                } else if tpl_val.is_some() || divider_img.is_some() {
-                    // No DIV sheet existed for this chapter!
-                    // Synthesize the Divider entry directly from RXX so the redundant DIV sheet can be completely omitted.
-                    entries.push(CatalogEntryItem {
-                        entry_type: "Divider".to_string(),
-                        number: n_val.clone(),
-                        title: title_val.clone(),
-                        file: divider_img.unwrap_or_default(),
-                        template: Some(resolve_divider_template(tpl_val.as_deref().unwrap_or("002"))),
-                        image1: None,
-                        image2: None,
-                        title_en: ten_val.clone(),
-                        file_en: None,
-                        theme: rtf_theme.clone(),
-                        ..Default::default()
-                    });
-                }
-            }
-
-            entries.push(CatalogEntryItem {
-                entry_type: t_val,
-                number: n_val,
-                title: title_val,
-                file: f_val,
-                template: tpl_val,
-                image1,
-                image2,
-                title_en: ten_val,
-                file_en: fen_val,
-                theme: rtf_theme,
-                ..Default::default()
-            });
-            // Narrative chapters (RTF), not tabular data
             continue;
         }
 
-        // Check if sheet is a CXX_XX chart / figure sheet
-        if is_chart_sheet_with_profile(sheet_name, active_prof)
-            && let Some((t_val, n_val, title_val, f_val, tpl_val)) = parse_chart_sheet_with_template(sheet)
-        {
-            let chart_theme = extract_theme_from_sheet(sheet);
-            let is_vector = super::super::charts::spec::parse_chart_spec(sheet).is_some();
-            let effective_file = if is_vector || f_val.is_empty() || !f_val.to_lowercase().ends_with(".png") {
-                let filename = format!("{safe_name}.csv");
-                let csv_content = raw_sheet_to_csv(sheet);
-                table_csvs.push((filename.clone(), csv_content));
-                if f_val.is_empty() { filename } else { f_val }
-            } else {
-                f_val
-            };
-
-            let title_en_val =
-                super::super::charts::spec::parse_chart_spec(sheet).and_then(|s| if !s.title_en.is_empty() { Some(s.title_en) } else { None });
-
-            entries.push(CatalogEntryItem {
-                entry_type: t_val,
-                number: n_val,
-                title: title_val,
-                file: effective_file,
-                template: tpl_val,
-                image1: None,
-                image2: None,
-                title_en: title_en_val,
-                file_en: None,
-                theme: chart_theme,
-                ..Default::default()
-            });
-            // CXX sheets are graphic chart figures, not tabular data
+        if is_chart_sheet_with_profile(sheet_name, active_prof) && apply_chart_sheet(sheet, &safe_name, &mut entries, &mut table_csvs) {
             continue;
         }
 
-        // Check if sheet is an MXX_XX map chart sheet
-        if is_map_sheet(sheet_name)
-            && let Some(map_info) = parse_map_sheet(sheet)
-        {
-            let map_theme = extract_theme_from_sheet(sheet).or(map_info.theme.clone());
-            let filename = format!("{safe_name}.csv");
-            let csv_content = raw_sheet_to_csv(sheet);
-            table_csvs.push((filename.clone(), csv_content));
-
-            let mut title_val = map_info.title.clone().unwrap_or_default();
-            let mut title_en_val = map_info.title_en.clone();
-
-            if (title_val.is_empty() || title_en_val.is_none()) && !map_info.data_csv_path.is_empty() {
-                let norm_csv_path = map_info.data_csv_path.replace('\\', "/");
-                let mut candidates = vec![std::path::PathBuf::from(&norm_csv_path), std::path::Path::new(".").join(&norm_csv_path)];
-                if let Some(parent) = base_dir {
-                    candidates.insert(0, parent.join(&norm_csv_path));
-                }
-                for c in &candidates {
-                    if c.is_file() {
-                        if let Ok(content) = std::fs::read_to_string(c)
-                            && let Ok(parsed) = super::super::charts::spec::parse_map_data_csv(&content)
-                        {
-                            if title_val.is_empty() && !parsed.title.is_empty() {
-                                title_val = parsed.title;
-                            }
-                            if title_en_val.is_none() && !parsed.title_en.is_empty() {
-                                title_en_val = Some(parsed.title_en);
-                            }
-                        }
-                        break;
-                    }
-                }
-            }
-
-            let num_val = extract_dotted_number(&title_val).unwrap_or_else(|| {
-                let clean = sheet.name.trim();
-                let stripped = clean.strip_prefix('M').or_else(|| clean.strip_prefix('m')).unwrap_or(clean);
-                let stripped = stripped.strip_prefix("ap_").or_else(|| stripped.strip_prefix("ap")).unwrap_or(stripped);
-                stripped.replace('_', ".")
-            });
-
-            let first_word = title_val.split_whitespace().next().unwrap_or("Grafik");
-            let type_val = if ["grafik", "graph", "chart", "bagan", "diagram", "peta", "map"].iter().any(|k| first_word.eq_ignore_ascii_case(k)) {
-                first_word.to_string()
-            } else {
-                "Grafik".to_string()
-            };
-
-            entries.push(CatalogEntryItem {
-                entry_type: type_val,
-                number: num_val.clone(),
-                title: if title_val.is_empty() { format!("Grafik {num_val}") } else { title_val },
-                file: filename,
-                template: map_info.template,
-                image1: None,
-                image2: None,
-                title_en: title_en_val,
-                file_en: None,
-                theme: map_theme,
-                ..Default::default()
-            });
-            // MXX sheets are map chart figures, not tabular data
+        if is_map_sheet(sheet_name) && apply_map_sheet(sheet, &safe_name, base_dir, &mut entries, &mut table_csvs) {
             continue;
         }
 
-        // Check if sheet is the A02 publication-note sheet (title + RTF path)
         if is_note_sheet(sheet_name)
             && let Some((t_val, n_val, title_val, f_val, tpl_val)) = parse_note_sheet_with_template(sheet)
         {
-            let note_theme = extract_theme_from_sheet(sheet);
             entries.push(CatalogEntryItem {
                 entry_type: t_val,
                 number: n_val,
                 title: title_val,
                 file: f_val,
                 template: tpl_val,
-                image1: None,
-                image2: None,
-                title_en: None,
-                file_en: None,
-                theme: note_theme,
+                theme: extract_theme_from_sheet(sheet),
                 ..Default::default()
             });
-            // The A02 sheet carries a narrative RTF note, not tabular data
             continue;
         }
 
