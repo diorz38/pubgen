@@ -87,19 +87,93 @@ pub(crate) fn new_project(app: &mut DesignApp, _p: &Value) -> Result<Value, Stri
 }
 
 /// Import an Excel publication manifest into a new workspace tab.
-pub(crate) fn import_xlsx(app: &mut DesignApp, _p: &Value) -> Result<Value, String> {
-    if let Some(ctx) = app.egui_ctx.clone() {
-        crate::dock::pubgen::workspace::trigger_host_tab_action(&ctx, crate::dock::pubgen::workspace::HostTabAction::Import);
+/// Without `path`, opens the native non-blocking `.xlsx` file picker whose answer
+/// dispatches `HostTabAction::ImportPath` (never re-triggering `HostTabAction::Import`).
+pub(crate) fn import_xlsx(app: &mut DesignApp, p: &Value) -> Result<Value, String> {
+    let explicit_path = p.get("path").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    if let Some(path) = explicit_path {
+        if path.chars().count() > MAX_PATH_CHARS {
+            return Err("path: too long".into());
+        }
+        if let Some(ctx) = app.egui_ctx.clone() {
+            crate::dock::pubgen::workspace::trigger_host_tab_action(
+                &ctx,
+                crate::dock::pubgen::workspace::HostTabAction::ImportPath(PathBuf::from(&path)),
+            );
+            ctx.request_repaint();
+        }
+        return Ok(serde_json::json!({"action": "importXlsx", "path": path}));
     }
-    Ok(serde_json::json!({"action": "importXlsx"}))
+
+    let ctx = app.egui_ctx.clone();
+    let _ = app.ask_open("pubgenXlsx", crate::app::file_dialogs::Bound::App, move |_app, path| {
+        if let Some(ctx) = &ctx {
+            crate::dock::pubgen::workspace::trigger_host_tab_action(
+                ctx,
+                crate::dock::pubgen::workspace::HostTabAction::ImportPath(PathBuf::from(&path)),
+            );
+            ctx.request_repaint();
+        }
+        Ok(Value::Null)
+    });
+    Ok(serde_json::json!({"dialog": "pubgenXlsx", "open": true}))
 }
 
-/// Export the active publication workspace to an Excel manifest.
-pub(crate) fn export_xlsx(app: &mut DesignApp, _p: &Value) -> Result<Value, String> {
-    if let Some(ctx) = app.egui_ctx.clone() {
-        crate::dock::pubgen::workspace::trigger_host_tab_action(&ctx, crate::dock::pubgen::workspace::HostTabAction::ExportXlsx);
+/// Export the active publication workspace to an Excel manifest (`.xlsx`).
+pub(crate) fn export_xlsx(app: &mut DesignApp, p: &Value) -> Result<Value, String> {
+    let explicit_path = p.get("path").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    if let Some(path) = explicit_path {
+        if path.chars().count() > MAX_PATH_CHARS {
+            return Err("path: too long".into());
+        }
+        return export_workspace_xlsx_to(app, Path::new(&path));
     }
-    Ok(serde_json::json!({"action": "exportXlsx"}))
+
+    let default_name = package_file_name(app).trim_end_matches(".pubgen").to_string() + ".xlsx";
+    let _ = app.ask_save(&default_name, crate::app::file_dialogs::Bound::App, move |app, path| {
+        export_workspace_xlsx_to(app, Path::new(&path)).map(|_| Value::Null)
+    });
+    Ok(serde_json::json!({"dialog": "pubgenXlsx", "open": true}))
+}
+
+fn export_workspace_xlsx_to(app: &mut DesignApp, save_path: &Path) -> Result<Value, String> {
+    let Some(ctx) = app.egui_ctx.clone() else {
+        return Err("No active UI workspace to export".into());
+    };
+    let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
+    let metadata = orch.to_metadata();
+    let mut csv = Vec::new();
+    let mut text = Vec::new();
+    let mut assets = Vec::new();
+    for (key, bytes) in orch.cached_content.iter() {
+        let clean = key.replace('\\', "/");
+        if clean.starts_with("csv/") || clean.ends_with(".csv") {
+            csv.push((clean, bytes.clone()));
+        } else if clean.starts_with("text/") || clean.starts_with("md/") || clean.ends_with(".rtf") || clean.ends_with(".md") {
+            text.push((clean, bytes.clone()));
+        } else {
+            assets.push((clean, bytes.clone()));
+        }
+    }
+    let project_name = save_path.file_stem().and_then(|s| s.to_str()).unwrap_or("publication").to_string();
+    let draft = pubgen_core::WorkspaceDraft {
+        manifest: pubgen_core::ProjectManifest { format_version: 1, name: project_name, template: false, slots: Vec::new() },
+        metadata,
+        glossary: pubgen_core::Glossary::default(),
+        tm: orch.tm.clone(),
+        csv,
+        text,
+        assets,
+        warnings: Vec::new(),
+    };
+    pubgen_core::excel_export::export_workbook(&draft, save_path).map_err(|e| format!("Gagal mengekspor XLSX: {e}"))?;
+
+    let path_str = save_path.to_string_lossy().to_string();
+    let fname = save_path.file_name().and_then(|s| s.to_str()).unwrap_or("publication.xlsx");
+    orch.status_message = Some((format!("Manifest {fname} berhasil diekspor"), true));
+    crate::dock::pubgen::workspace::set_state(&ctx, orch);
+    ctx.request_repaint();
+    Ok(serde_json::json!({"exported": path_str}))
 }
 
 /// The `pubgen.openProject` UI command: read an existing `pubgen_project.json` and load it into the

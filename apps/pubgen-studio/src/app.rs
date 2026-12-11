@@ -83,13 +83,21 @@ impl eframe::App for PubgenStudioApp {
                         let _ = self.app.run("pubgen.openProject", serde_json::Value::Null);
                     }
                     HostTabAction::OpenPath(path) => {
-                        let _ = self.orchestrator_tabs.open(&ctx, &path);
+                        if let Err(err) = self.orchestrator_tabs.open(&ctx, &path) {
+                            let mut st = designcraft_ui_egui::dock::pubgen::workspace::get_state(&ctx);
+                            st.status_message = Some((format!("Gagal membuka berkas: {err}"), false));
+                            designcraft_ui_egui::dock::pubgen::workspace::set_state(&ctx, st);
+                        }
                     }
                     HostTabAction::Import => {
                         let _ = self.app.run("pubgen.importXlsx", serde_json::Value::Null);
                     }
                     HostTabAction::ImportPath(path) => {
-                        let _ = self.orchestrator_tabs.import(&ctx, &path);
+                        if let Err(err) = self.orchestrator_tabs.import(&ctx, &path) {
+                            let mut st = designcraft_ui_egui::dock::pubgen::workspace::get_state(&ctx);
+                            st.status_message = Some((format!("Gagal mengimpor XLSX: {err}"), false));
+                            designcraft_ui_egui::dock::pubgen::workspace::set_state(&ctx, st);
+                        }
                     }
                     HostTabAction::Save => {
                         let _ = self.app.run("pubgen.saveProject", serde_json::Value::Null);

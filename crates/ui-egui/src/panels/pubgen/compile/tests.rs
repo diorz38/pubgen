@@ -527,6 +527,38 @@ fn the_import_and_export_xlsx_commands_are_registered() {
 }
 
 #[test]
+fn import_and_export_xlsx_open_dialogs_without_retriggering_host_action_loop() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    app.egui_ctx = Some(ctx.clone());
+
+    let res = import_xlsx(&mut app, &serde_json::Value::Null).unwrap();
+    assert_eq!(res["dialog"], "pubgenXlsx");
+    assert_eq!(res["open"], true);
+    assert_eq!(
+        crate::dock::pubgen::workspace::take_host_tab_action(&ctx),
+        None,
+        "import_xlsx without path must open a file dialog, not re-trigger HostTabAction::Import"
+    );
+
+    let res_path = import_xlsx(&mut app, &serde_json::json!({"path": "sample.xlsx"})).unwrap();
+    assert_eq!(res_path["path"], "sample.xlsx");
+    assert_eq!(
+        crate::dock::pubgen::workspace::take_host_tab_action(&ctx),
+        Some(crate::dock::pubgen::workspace::HostTabAction::ImportPath(PathBuf::from("sample.xlsx")))
+    );
+
+    let res_exp = export_xlsx(&mut app, &serde_json::Value::Null).unwrap();
+    assert_eq!(res_exp["dialog"], "pubgenXlsx");
+    assert_eq!(res_exp["open"], true);
+    assert_eq!(
+        crate::dock::pubgen::workspace::take_host_tab_action(&ctx),
+        None,
+        "export_xlsx without path must open a save dialog, not re-trigger HostTabAction::ExportXlsx"
+    );
+}
+
+#[test]
 fn new_project_command_triggers_host_tab_action() {
     let ctx = egui::Context::default();
     let mut app = app();

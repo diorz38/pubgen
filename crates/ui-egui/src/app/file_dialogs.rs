@@ -534,6 +534,7 @@ fn open_filters(purpose: &str) -> &'static [OpenFilter] {
         "geojson" => &[OpenFilter { name: "GeoJSON Map (*.geojson, *.json)", extensions: &["geojson", "json"] }],
         "pubgenPackage" => &[OpenFilter { name: "Publication package (*.pubgen)", extensions: &["pubgen"] }],
         "pubgenProject" => &[OpenFilter { name: "Publication project (*.pubgen, *.json)", extensions: &["pubgen", "json"] }],
+        "pubgenXlsx" => &[OpenFilter { name: "Excel Workbook (*.xlsx, *.xlsm)", extensions: &["xlsx", "xlsm"] }],
         "place" => &[
             OpenFilter {
                 name: "Graphics and text",
