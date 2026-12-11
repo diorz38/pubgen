@@ -186,17 +186,22 @@ pub fn resolve_template_path_spec(catalog_path: &str, spec: &str) -> Option<Stri
     None
 }
 
+pub(super) struct TemplatePostProcessCtx<'a> {
+    pub is_cover_or_div: bool,
+    pub doc_margins: designcraft_doc::Margins,
+    pub is_narrative_row: bool,
+    pub title_val: &'a str,
+    pub type_val: &'a str,
+}
+
 /// Post-process an applied template page: margins, text styles, and narrative styling.
-fn post_process_template_applied_page(
+pub(super) fn post_process_template_applied_page(
     app: &mut DesignApp,
     st: &PubgenState,
     applied_info: &Value,
-    is_cover_or_div: bool,
-    doc_margins: designcraft_doc::Margins,
-    is_narrative_row: bool,
-    title_val: &str,
-    type_val: &str,
+    ctx: TemplatePostProcessCtx<'_>,
 ) -> Option<u64> {
+    let TemplatePostProcessCtx { is_cover_or_div, doc_margins, is_narrative_row, title_val, type_val } = ctx;
     let mut table_placeholder_id = None;
     let mut title_slot_ids = Vec::new();
     let mut story_ids_to_tag = Vec::new();

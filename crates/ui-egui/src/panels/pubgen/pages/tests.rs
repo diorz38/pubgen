@@ -2320,7 +2320,12 @@ fn test_brs_template_title_wraps_above_table_and_source_follows() {
 
     let st = PubgenState::default();
     let doc_margins = designcraft_doc::Margins::uniform(36.0);
-    let _table_slot = post_process_template_applied_page(&mut app, &st, &res, false, doc_margins, false, long_title, "Tabel");
+    let _table_slot = post_process_template_applied_page(
+        &mut app,
+        &st,
+        &res,
+        super::TemplatePostProcessCtx { is_cover_or_div: false, doc_margins, is_narrative_row: false, title_val: long_title, type_val: "Tabel" },
+    );
 
     let matrix = vec![
         vec!["Kecamatan".to_string(), "Luas".to_string()],
@@ -2961,9 +2966,14 @@ fn test_general_report_narrative_splits_and_centres_bab_title() {
     app.run("file.new", json!({})).unwrap();
     ensure_brs_heading_styles(&mut app, "Lato");
 
-    let story_id =
-        frame_with_font_full(&mut app, 0, [36.0, 36.0, 300.0, 200.0], "BAB 01 Pemerintahan Daerah\nIsi paragraf.", "Lato", None, 12.0, None)
-            .expect("text frame");
+    let story_id = frame_with_font_full(
+        &mut app,
+        0,
+        [36.0, 36.0, 300.0, 200.0],
+        "BAB 01 Pemerintahan Daerah\nIsi paragraf.",
+        super::super::helpers::FrameFontSpec { family: "Lato", style: None, size: 12.0, para_style: None },
+    )
+    .expect("text frame");
     let fid = app
         .session
         .active()
@@ -3005,8 +3015,14 @@ fn test_general_report_narrative_splits_and_centres_bab_title() {
 fn test_general_report_splits_bab_title_without_an_explicit_title_style() {
     let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
     app.run("file.new", json!({})).unwrap();
-    let story_id = frame_with_font_full(&mut app, 0, [36.0, 36.0, 300.0, 200.0], "BAB 02 Keadaan Alam\nIsi paragraf.", "Lato", None, 12.0, None)
-        .expect("text frame");
+    let story_id = frame_with_font_full(
+        &mut app,
+        0,
+        [36.0, 36.0, 300.0, 200.0],
+        "BAB 02 Keadaan Alam\nIsi paragraf.",
+        super::super::helpers::FrameFontSpec { family: "Lato", style: None, size: 12.0, para_style: None },
+    )
+    .expect("text frame");
     let fid = app
         .session
         .active()

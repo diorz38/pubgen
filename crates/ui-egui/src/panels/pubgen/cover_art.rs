@@ -1,7 +1,7 @@
 //! Procedural cover art: the hand-drawn fallback styles, drawn command-by-command when no
 //! `.designcraft` cover template matches the chosen preset.
 
-use super::{DesignApp, Value, add_cover_text_frame, adjust_hex, item_bounds, json};
+use super::{CoverTextStyle, DesignApp, Value, add_cover_text_frame, adjust_hex, item_bounds, json};
 
 /// Best-effort command for the procedural cover art: a failure cannot abort the style, but
 /// in debug builds it prints, so a typo'd command id cannot stay silently broken forever.
@@ -119,13 +119,53 @@ pub(super) fn cover_style_0(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
     // 6. Top-Right Metadata (#5 and #6)
-    add_cover_text_frame(app, 0, [320.0, 24.0, 555.0, 42.0], cat_text, dark, "Arial", "Bold", 8.5, None, None, "right")?;
-    add_cover_text_frame(app, 0, [320.0, 42.0, 555.0, 60.0], code_text, dark, "Arial", "Bold", 8.5, None, None, "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 24.0, 555.0, 42.0],
+        cat_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5, leading: None, tracking: None, align: "right" },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 42.0, 555.0, 60.0],
+        code_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5, leading: None, tracking: None, align: "right" },
+    )?;
 
     // 7. Headline Block
-    add_cover_text_frame(app, 0, [20.0, 126.0, 575.0, 186.0], title_text, primary, "Arial Black", "Regular", 33.0, Some(39.0), Some(30.0), "center")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [20.0, 126.0, 575.0, 186.0],
+        title_text,
+        CoverTextStyle {
+            color: primary,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 33.0,
+            leading: Some(39.0),
+            tracking: Some(30.0),
+            align: "center",
+        },
+    )?;
     // The second headline line: smaller, and in the accent colour.
-    add_cover_text_frame(app, 0, [20.0, 186.0, 575.0, 225.0], title2_text, accent, "Arial Black", "Regular", 24.0, Some(28.0), Some(30.0), "center")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [20.0, 186.0, 575.0, 225.0],
+        title2_text,
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 24.0,
+            leading: Some(28.0),
+            tracking: Some(30.0),
+            align: "center",
+        },
+    )?;
 
     // 8. Bottom-Left BPS Logo
     app.run("frame.create", json!({"spread": 0, "rect": [40.0, 742.0, 84.0, 788.0], "content": "graphic", "shape": "rectangle"}))?;
@@ -134,11 +174,53 @@ pub(super) fn cover_style_0(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.fit", json!({"mode": "centerContent"}));
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
-    add_cover_text_frame(app, 0, [92.0, 746.0, 290.0, 788.0], agency_text, "#ffffff", "Arial", "Bold Italic", 10.0, Some(13.5), Some(20.0), "left")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [92.0, 746.0, 290.0, 788.0],
+        agency_text,
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 10.0,
+            leading: Some(13.5),
+            tracking: Some(20.0),
+            align: "left",
+        },
+    )?;
 
     // 9. Bottom-Right Year & Volume
-    add_cover_text_frame(app, 0, [320.0, 712.0, 555.0, 768.0], year_text, accent, "Arial Black", "Regular", 48.0, None, Some(30.0), "right")?;
-    add_cover_text_frame(app, 0, [320.0, 768.0, 555.0, 795.0], volume_text, "#cbd5e1", "Arial", "Bold", 12.0, None, Some(20.0), "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 712.0, 555.0, 768.0],
+        year_text,
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 48.0,
+            leading: None,
+            tracking: Some(30.0),
+            align: "right",
+        },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 768.0, 555.0, 795.0],
+        volume_text,
+        CoverTextStyle {
+            color: "#cbd5e1",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 12.0,
+            leading: None,
+            tracking: Some(20.0),
+            align: "right",
+        },
+    )?;
     Ok(())
 }
 
@@ -169,8 +251,20 @@ pub(super) fn cover_style_1(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
     // 2. Top-Right Metadata (#5 and #6)
-    add_cover_text_frame(app, 0, [320.0, 24.0, 555.0, 42.0], cat_text, dark, "Arial", "Bold", 8.5, None, None, "right")?;
-    add_cover_text_frame(app, 0, [320.0, 42.0, 555.0, 60.0], code_text, dark, "Arial", "Bold", 8.5, None, None, "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 24.0, 555.0, 42.0],
+        cat_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5, leading: None, tracking: None, align: "right" },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 42.0, 555.0, 60.0],
+        code_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5, leading: None, tracking: None, align: "right" },
+    )?;
 
     // 3. Diagonal Polygon Graphic Frame (Landscape)
     app.run(
@@ -253,8 +347,36 @@ pub(super) fn cover_style_1(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.color", json!({"color": accent, "target": "stroke"}));
 
     // Headline Block
-    add_cover_text_frame(app, 0, [35.0, 90.0, 440.0, 142.0], title_text, accent, "Arial Black", "Regular", 34.0, None, Some(30.0), "left")?;
-    add_cover_text_frame(app, 0, [35.0, 142.0, 440.0, 195.0], title2_text, dark, "Arial Black", "Regular", 24.0, None, Some(30.0), "left")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [35.0, 90.0, 440.0, 142.0],
+        title_text,
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 34.0,
+            leading: None,
+            tracking: Some(30.0),
+            align: "left",
+        },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [35.0, 142.0, 440.0, 195.0],
+        title2_text,
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 24.0,
+            leading: None,
+            tracking: Some(30.0),
+            align: "left",
+        },
+    )?;
 
     // Bottom-Left Logo
     app.run("frame.create", json!({"spread": 0, "rect": [35.0, 742.0, 82.0, 788.0], "content": "graphic", "shape": "rectangle"}))?;
@@ -263,11 +385,45 @@ pub(super) fn cover_style_1(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.fit", json!({"mode": "centerContent"}));
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
-    add_cover_text_frame(app, 0, [90.0, 746.0, 280.0, 788.0], agency_text, dark, "Arial", "Bold Italic", 10.0, Some(13.5), Some(20.0), "left")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [90.0, 746.0, 280.0, 788.0],
+        agency_text,
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 10.0,
+            leading: Some(13.5),
+            tracking: Some(20.0),
+            align: "left",
+        },
+    )?;
 
     // Bottom-Right Year & Volume
-    add_cover_text_frame(app, 0, [320.0, 712.0, 560.0, 768.0], year_text, accent, "Arial Black", "Regular", 48.0, None, Some(30.0), "right")?;
-    add_cover_text_frame(app, 0, [320.0, 768.0, 560.0, 795.0], volume_text, dark, "Arial", "Bold", 12.0, None, Some(20.0), "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 712.0, 560.0, 768.0],
+        year_text,
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 48.0,
+            leading: None,
+            tracking: Some(30.0),
+            align: "right",
+        },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 768.0, 560.0, 795.0],
+        volume_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 12.0, leading: None, tracking: Some(20.0), align: "right" },
+    )?;
     Ok(())
 }
 
@@ -383,12 +539,52 @@ pub(super) fn cover_style_2(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
     // 8. Top-Right Metadata (#5 and #6)
-    add_cover_text_frame(app, 0, [320.0, 24.0, 555.0, 42.0], cat_text, dark, "Arial", "Bold", 8.5, None, None, "right")?;
-    add_cover_text_frame(app, 0, [320.0, 42.0, 555.0, 60.0], code_text, dark, "Arial", "Bold", 8.5, None, None, "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 24.0, 555.0, 42.0],
+        cat_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5, leading: None, tracking: None, align: "right" },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 42.0, 555.0, 60.0],
+        code_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5, leading: None, tracking: None, align: "right" },
+    )?;
 
     // 9. Headline Block
-    add_cover_text_frame(app, 0, [40.0, 597.0, 550.0, 647.0], title_text, primary, "Arial Black", "Regular", 38.0, None, Some(20.0), "left")?;
-    add_cover_text_frame(app, 0, [40.0, 647.0, 550.0, 697.0], title2_text, accent, "Arial Black", "Regular", 28.0, None, Some(20.0), "left")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [40.0, 597.0, 550.0, 647.0],
+        title_text,
+        CoverTextStyle {
+            color: primary,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 38.0,
+            leading: None,
+            tracking: Some(20.0),
+            align: "left",
+        },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [40.0, 647.0, 550.0, 697.0],
+        title2_text,
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 28.0,
+            leading: None,
+            tracking: Some(20.0),
+            align: "left",
+        },
+    )?;
 
     // 10. Bottom-Left Logo
     app.run("frame.create", json!({"spread": 0, "rect": [40.0, 742.0, 84.0, 788.0], "content": "graphic", "shape": "rectangle"}))?;
@@ -397,11 +593,45 @@ pub(super) fn cover_style_2(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.fit", json!({"mode": "centerContent"}));
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
-    add_cover_text_frame(app, 0, [92.0, 746.0, 290.0, 788.0], agency_text, dark, "Arial", "Bold Italic", 10.0, Some(13.5), Some(20.0), "left")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [92.0, 746.0, 290.0, 788.0],
+        agency_text,
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 10.0,
+            leading: Some(13.5),
+            tracking: Some(20.0),
+            align: "left",
+        },
+    )?;
 
     // 11. Bottom-Right Year & Volume
-    add_cover_text_frame(app, 0, [320.0, 712.0, 555.0, 768.0], year_text, accent, "Arial Black", "Regular", 48.0, None, Some(30.0), "right")?;
-    add_cover_text_frame(app, 0, [320.0, 768.0, 555.0, 795.0], volume_text, dark, "Arial", "Bold", 12.0, None, Some(20.0), "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 712.0, 555.0, 768.0],
+        year_text,
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 48.0,
+            leading: None,
+            tracking: Some(30.0),
+            align: "right",
+        },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [320.0, 768.0, 555.0, 795.0],
+        volume_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 12.0, leading: None, tracking: Some(20.0), align: "right" },
+    )?;
     Ok(())
 }
 
@@ -523,26 +753,30 @@ pub(super) fn cover_style_3(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [311.49 * sx, 22.63 * sy, 569.74 * sx, 42.43 * sy],
         cat_text,
-        "#ffffff",
-        "Arial",
-        "Bold",
-        8.0 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.0 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [311.49 * sx, 42.43 * sy, 569.74 * sx, 62.23 * sy],
         code_text,
-        "#ffffff",
-        "Arial",
-        "Bold",
-        8.0 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.0 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
     )?;
 
     // 10. Headline Block Inside Chevron (Items 25 & 27)
@@ -551,13 +785,15 @@ pub(super) fn cover_style_3(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [21.28 * sx, 201.46 * sy, 573.99 * sx, 275.00 * sy],
         title_text,
-        "#ffffff",
-        "Arial Black",
-        "Regular",
-        26.0 * s_avg,
-        Some(31.0 * s_avg),
-        Some(20.0),
-        "center",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 26.0 * s_avg,
+            leading: Some(31.0 * s_avg),
+            tracking: Some(20.0),
+            align: "center",
+        },
     )?;
     // The second headline line: smaller, and in the accent colour.
     add_cover_text_frame(
@@ -565,13 +801,15 @@ pub(super) fn cover_style_3(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [21.28 * sx, 275.00 * sy, 573.99 * sx, 330.00 * sy],
         title2_text,
-        accent,
-        "Arial Black",
-        "Regular",
-        19.0 * s_avg,
-        Some(23.0 * s_avg),
-        Some(20.0),
-        "center",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 19.0 * s_avg,
+            leading: Some(23.0 * s_avg),
+            tracking: Some(20.0),
+            align: "center",
+        },
     )?;
 
     // 11. Center Medallion Year (Item 33) - 65pt Arial Black in Accent Gold!
@@ -580,13 +818,15 @@ pub(super) fn cover_style_3(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [160.0 * sx, 440.0 * sy, 440.0 * sx, 530.0 * sy],
         year_text,
-        accent,
-        "Arial Black",
-        "Regular",
-        65.0 * s_avg,
-        None,
-        Some(20.0),
-        "center",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 65.0 * s_avg,
+            leading: None,
+            tracking: Some(20.0),
+            align: "center",
+        },
     )?;
 
     // 12. Bottom-Left Logo & Agency Text (Items 29 & 31)
@@ -609,13 +849,15 @@ pub(super) fn cover_style_3(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [93.65 * sx, 773.61 * sy, 368.92 * sx, 830.19 * sy],
         agency_text,
-        "#ffffff",
-        "Arial",
-        "Bold Italic",
-        9.5 * s_avg,
-        Some(12.5 * s_avg),
-        Some(15.0),
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 9.5 * s_avg,
+            leading: Some(12.5 * s_avg),
+            tracking: Some(15.0),
+            align: "left",
+        },
     )?;
 
     // 13. Bottom-Right Volume (Item 35)
@@ -624,13 +866,15 @@ pub(super) fn cover_style_3(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [368.92 * sx, 766.80 * sy, 569.74 * sx, 810.0 * sy],
         volume_text,
-        "#cbd5e1",
-        "Arial",
-        "Bold",
-        9.0 * s_avg,
-        None,
-        Some(15.0),
-        "right",
+        CoverTextStyle {
+            color: "#cbd5e1",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 9.0 * s_avg,
+            leading: None,
+            tracking: Some(15.0),
+            align: "right",
+        },
     )?;
     Ok(())
 }
@@ -797,13 +1041,15 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [82.0 * sx, 34.0 * sy, 320.0 * sx, 72.0 * sy],
         agency_text,
-        "#ffffff",
-        "Arial",
-        "Bold Italic",
-        9.0 * s_avg,
-        Some(12.0 * s_avg),
-        Some(15.0),
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 9.0 * s_avg,
+            leading: Some(12.0 * s_avg),
+            tracking: Some(15.0),
+            align: "left",
+        },
     )?;
 
     // 8. Top-Right Metadata
@@ -812,26 +1058,30 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [pw - 250.0 * sx, 34.0 * sy, pw - 36.0 * sx, 50.0 * sy],
         cat_text,
-        "#ffffff",
-        "Arial",
-        "Bold",
-        8.0 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.0 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [pw - 250.0 * sx, 50.0 * sy, pw - 36.0 * sx, 66.0 * sy],
         code_text,
-        "#ffffff",
-        "Arial",
-        "Bold",
-        8.0 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.0 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
     )?;
 
     // 9. Headline Block (Inside Left Chevron Banner)
@@ -840,13 +1090,15 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [36.0 * sx, 265.0 * sy, 270.0 * sx, 340.0 * sy],
         title_text,
-        "#ffffff",
-        "Arial Black",
-        "Regular",
-        25.0 * s_avg,
-        Some(30.0 * s_avg),
-        Some(15.0),
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 25.0 * s_avg,
+            leading: Some(30.0 * s_avg),
+            tracking: Some(15.0),
+            align: "left",
+        },
     )?;
     // The second headline line: smaller, and in the accent colour.
     add_cover_text_frame(
@@ -854,13 +1106,15 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [36.0 * sx, 340.0 * sy, 270.0 * sx, 395.0 * sy],
         title2_text,
-        accent,
-        "Arial Black",
-        "Regular",
-        18.0 * s_avg,
-        Some(22.0 * s_avg),
-        Some(15.0),
-        "left",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 18.0 * s_avg,
+            leading: Some(22.0 * s_avg),
+            tracking: Some(15.0),
+            align: "left",
+        },
     )?;
 
     // 10. Lower-Left Focal Year Block
@@ -869,13 +1123,15 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [36.0 * sx, 640.0 * sy, 260.0 * sx, 715.0 * sy],
         year_text,
-        "#ffffff",
-        "Arial Black",
-        "Regular",
-        60.0 * s_avg,
-        None,
-        Some(15.0),
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 60.0 * s_avg,
+            leading: None,
+            tracking: Some(15.0),
+            align: "left",
+        },
     )?;
 
     app.run(
@@ -893,13 +1149,15 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [36.0 * sx, 730.0 * sy, 260.0 * sx, 755.0 * sy],
         volume_text,
-        "#cbd5e1",
-        "Arial",
-        "Bold",
-        11.0 * s_avg,
-        None,
-        Some(20.0),
-        "left",
+        CoverTextStyle {
+            color: "#cbd5e1",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 11.0 * s_avg,
+            leading: None,
+            tracking: Some(20.0),
+            align: "left",
+        },
     )?;
 
     // 11. Bottom Subtle Rule
@@ -918,26 +1176,22 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [36.0 * sx, 804.0 * sy, 300.0 * sx, 824.0 * sy],
         "PUBLIKASI BPS KABUPATEN KARAWANG",
-        "#94a3b8",
-        "Arial",
-        "Bold",
-        8.5 * s_avg,
-        None,
-        None,
-        "left",
+        CoverTextStyle {
+            color: "#94a3b8",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.5 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "left",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [pw - 200.0 * sx, 804.0 * sy, pw - 36.0 * sx, 824.0 * sy],
         "bps.go.id",
-        accent,
-        "Arial",
-        "Bold",
-        8.5 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle { color: accent, font_family: "Arial", font_style: "Bold", size: 8.5 * s_avg, leading: None, tracking: None, align: "right" },
     )?;
     Ok(())
 }
@@ -968,26 +1222,14 @@ pub(super) fn cover_style_5(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [pw - 260.0 * sx, 24.0 * sy, pw - 36.0 * sx, 42.0 * sy],
         cat_text,
-        dark,
-        "Arial",
-        "Bold",
-        8.5 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5 * s_avg, leading: None, tracking: None, align: "right" },
     )?;
     add_cover_text_frame(
         app,
         0,
         [pw - 260.0 * sx, 42.0 * sy, pw - 36.0 * sx, 60.0 * sy],
         code_text,
-        dark,
-        "Arial",
-        "Bold",
-        8.5 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5 * s_avg, leading: None, tracking: None, align: "right" },
     )?;
 
     // 4. Bottom-right purple block
@@ -1045,13 +1287,15 @@ pub(super) fn cover_style_5(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [36.0 * sx, 260.0 * sy, 118.0 * sx, 335.0 * sy],
         y1,
-        dark,
-        "Arial Black",
-        "Regular",
-        62.0 * s_avg,
-        None,
-        Some(10.0),
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 62.0 * s_avg,
+            leading: None,
+            tracking: Some(10.0),
+            align: "left",
+        },
     )?;
     if !y2.is_empty() {
         add_cover_text_frame(
@@ -1059,13 +1303,15 @@ pub(super) fn cover_style_5(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
             0,
             [116.0 * sx, 260.0 * sy, 215.0 * sx, 335.0 * sy],
             y2,
-            primary,
-            "Arial Black",
-            "Regular",
-            62.0 * s_avg,
-            None,
-            Some(10.0),
-            "left",
+            CoverTextStyle {
+                color: primary,
+                font_family: "Arial Black",
+                font_style: "Regular",
+                size: 62.0 * s_avg,
+                leading: None,
+                tracking: Some(10.0),
+                align: "left",
+            },
         )?;
     }
 
@@ -1075,13 +1321,15 @@ pub(super) fn cover_style_5(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [36.0 * sx, 340.0 * sy, 220.0 * sx, 360.0 * sy],
         volume_text,
-        dark,
-        "Arial",
-        "Bold",
-        11.0 * s_avg,
-        None,
-        Some(25.0),
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 11.0 * s_avg,
+            leading: None,
+            tracking: Some(25.0),
+            align: "left",
+        },
     )?;
 
     // Accent underline rule
@@ -1122,26 +1370,30 @@ pub(super) fn cover_style_5(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [26.0 * sx, 508.0 * sy, 330.0 * sx, 616.0 * sy],
         &formatted_title,
-        "#ffffff",
-        "Arial Black",
-        "Regular",
-        34.0 * s_avg,
-        Some(39.0 * s_avg),
-        Some(10.0),
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 34.0 * s_avg,
+            leading: Some(39.0 * s_avg),
+            tracking: Some(10.0),
+            align: "left",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [28.0 * sx, 624.0 * sy, 320.0 * sx, 654.0 * sy],
         title2_text,
-        "#ffffff",
-        "Arial",
-        "Bold",
-        15.0 * s_avg,
-        None,
-        Some(50.0),
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 15.0 * s_avg,
+            leading: None,
+            tracking: Some(50.0),
+            align: "left",
+        },
     )?;
 
     // 11. Bottom-Left Logo & Agency Text (Position Lock)
@@ -1164,13 +1416,15 @@ pub(super) fn cover_style_5(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [86.0 * sx, 742.0 * sy, 360.0 * sx, 786.0 * sy],
         agency_text,
-        dark,
-        "Arial",
-        "Bold Italic",
-        10.0 * s_avg,
-        Some(13.5 * s_avg),
-        None,
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 10.0 * s_avg,
+            leading: Some(13.5 * s_avg),
+            tracking: None,
+            align: "left",
+        },
     )?;
     Ok(())
 }
@@ -1237,26 +1491,30 @@ pub(super) fn cover_style_6(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [330.0 * sx, 17.0 * sy, 560.0 * sx, 35.0 * sy],
         cat_text,
-        "#e2e8f0",
-        "Arial",
-        "Bold",
-        8.5 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle {
+            color: "#e2e8f0",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.5 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [330.0 * sx, 35.0 * sy, 560.0 * sx, 53.0 * sy],
         code_text,
-        "#e2e8f0",
-        "Arial",
-        "Bold",
-        8.5 * s_avg,
-        None,
-        None,
-        "right",
+        CoverTextStyle {
+            color: "#e2e8f0",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.5 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
     )?;
 
     // 6. Forward wedge crossing from the white field into the photo
@@ -1278,26 +1536,30 @@ pub(super) fn cover_style_6(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [6.15 * sx, 569.0 * sy, 196.15 * sx, 639.0 * sy],
         year_text,
-        "#ffffff",
-        "Arial Black",
-        "Regular",
-        44.0 * s_avg,
-        None,
-        Some(20.0),
-        "center",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 44.0 * s_avg,
+            leading: None,
+            tracking: Some(20.0),
+            align: "center",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [0.0, 610.0 * sy, 172.30 * sx, 632.0 * sy],
         volume_text,
-        "#e2e8f0",
-        "Arial",
-        "Bold",
-        11.0 * s_avg,
-        None,
-        Some(40.0),
-        "center",
+        CoverTextStyle {
+            color: "#e2e8f0",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 11.0 * s_avg,
+            leading: None,
+            tracking: Some(40.0),
+            align: "center",
+        },
     )?;
 
     // 8. Middle-left headline: the title (accent), then the standard publication suffix
@@ -1307,26 +1569,30 @@ pub(super) fn cover_style_6(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [36.0 * sx, 394.0 * sy, 559.28 * sx, 428.0 * sy],
         title_text,
-        accent,
-        "Arial Black",
-        "Regular",
-        30.0 * s_avg,
-        Some(34.0 * s_avg),
-        Some(10.0),
-        "left",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 30.0 * s_avg,
+            leading: Some(34.0 * s_avg),
+            tracking: Some(10.0),
+            align: "left",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [36.0 * sx, 431.0 * sy, 384.0 * sx, 465.0 * sy],
         title2_text,
-        dark,
-        "Arial Black",
-        "Regular",
-        28.0 * s_avg,
-        None,
-        Some(20.0),
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 28.0 * s_avg,
+            leading: None,
+            tracking: Some(20.0),
+            align: "left",
+        },
     )?;
 
     // 9. Bottom-Left Logo & Agency Text (Position Lock)
@@ -1349,13 +1615,15 @@ pub(super) fn cover_style_6(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [84.0 * sx, 744.0 * sy, 340.0 * sx, 786.0 * sy],
         agency_text,
-        dark,
-        "Arial",
-        "Bold Italic",
-        10.0 * s_avg,
-        Some(13.5 * s_avg),
-        None,
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 10.0 * s_avg,
+            leading: Some(13.5 * s_avg),
+            tracking: None,
+            align: "left",
+        },
     )?;
     Ok(())
 }
@@ -1432,8 +1700,20 @@ pub(super) fn cover_style_7(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
     // 5. Top-right metadata over the photograph (Position Lock: catalogue, then ISSN/ISBN)
-    add_cover_text_frame(app, 0, [x(330.0), y(17.0), x(560.0), y(35.0)], cat_text, dark, "Arial", "Bold", 8.5 * s_avg, None, None, "right")?;
-    add_cover_text_frame(app, 0, [x(330.0), y(35.0), x(560.0), y(53.0)], code_text, dark, "Arial", "Bold", 8.5 * s_avg, None, None, "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [x(330.0), y(17.0), x(560.0), y(35.0)],
+        cat_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5 * s_avg, leading: None, tracking: None, align: "right" },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [x(330.0), y(35.0), x(560.0), y(53.0)],
+        code_text,
+        CoverTextStyle { color: dark, font_family: "Arial", font_style: "Bold", size: 8.5 * s_avg, leading: None, tracking: None, align: "right" },
+    )?;
 
     // 6. Headline inside the dark block: the title (accent), then the standard suffix.
     //    The frames stop short of the accent block, whose left edge cuts into the dark block,
@@ -1445,26 +1725,30 @@ pub(super) fn cover_style_7(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(36.0), y(578.0), x(368.0), y(686.0)],
         &formatted_title,
-        accent,
-        "Arial Black",
-        "Regular",
-        34.0 * s_avg,
-        Some(39.0 * s_avg),
-        Some(10.0),
-        "left",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 34.0 * s_avg,
+            leading: Some(39.0 * s_avg),
+            tracking: Some(10.0),
+            align: "left",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [x(36.0), y(690.0), x(380.0), y(730.0)],
         title2_text,
-        "#ffffff",
-        "Arial Black",
-        "Regular",
-        26.0 * s_avg,
-        None,
-        Some(20.0),
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 26.0 * s_avg,
+            leading: None,
+            tracking: Some(20.0),
+            align: "left",
+        },
     )?;
 
     // 7. Year with its volume directly underneath, centred in the accent block
@@ -1473,26 +1757,30 @@ pub(super) fn cover_style_7(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(390.0), y(540.0), x(580.0), y(620.0)],
         year_text,
-        "#ffffff",
-        "Arial Black",
-        "Regular",
-        56.0 * s_avg,
-        None,
-        Some(20.0),
-        "center",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 56.0 * s_avg,
+            leading: None,
+            tracking: Some(20.0),
+            align: "center",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [x(390.0), y(624.0), x(580.0), y(648.0)],
         volume_text,
-        "#ffffff",
-        "Arial",
-        "Bold",
-        11.0 * s_avg,
-        None,
-        Some(40.0),
-        "center",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 11.0 * s_avg,
+            leading: None,
+            tracking: Some(40.0),
+            align: "center",
+        },
     )?;
 
     // 8. Bottom-Left Logo & Agency Text (Position Lock)
@@ -1515,13 +1803,15 @@ pub(super) fn cover_style_7(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(92.0), y(754.0), x(380.0), y(806.0)],
         agency_text,
-        "#ffffff",
-        "Arial",
-        "Bold Italic",
-        10.0 * s_avg,
-        Some(13.5 * s_avg),
-        None,
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 10.0 * s_avg,
+            leading: Some(13.5 * s_avg),
+            tracking: None,
+            align: "left",
+        },
     )?;
     Ok(())
 }
@@ -1590,8 +1880,36 @@ pub(super) fn cover_style_8(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
 
     // 5. Top-right publication metadata over the orange band (Position Lock: catalogue,
     //    then ISSN/ISBN).
-    add_cover_text_frame(app, 0, [x(320.0), y(14.0), x(580.0), y(32.0)], cat_text, "#ffffff", "Arial", "Bold", 8.5 * s_avg, None, None, "right")?;
-    add_cover_text_frame(app, 0, [x(320.0), y(32.0), x(580.0), y(50.0)], code_text, "#ffffff", "Arial", "Bold", 8.5 * s_avg, None, None, "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [x(320.0), y(14.0), x(580.0), y(32.0)],
+        cat_text,
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.5 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [x(320.0), y(32.0), x(580.0), y(50.0)],
+        code_text,
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.5 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
+    )?;
 
     // 6. Headline stack top-left: the title (orange, one line), then DALAM ANGKA (navy) —
     //    the navy / orange / navy rhythm of the reference.
@@ -1600,26 +1918,30 @@ pub(super) fn cover_style_8(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(36.0), y(128.0), x(370.0), y(174.0)],
         title_text,
-        accent,
-        "Arial Black",
-        "Regular",
-        26.0 * s_avg,
-        Some(30.0 * s_avg),
-        Some(10.0),
-        "left",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 26.0 * s_avg,
+            leading: Some(30.0 * s_avg),
+            tracking: Some(10.0),
+            align: "left",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [x(36.0), y(176.0), x(360.0), y(206.0)],
         title2_text,
-        dark,
-        "Arial Black",
-        "Regular",
-        20.0 * s_avg,
-        None,
-        Some(26.0),
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 20.0 * s_avg,
+            leading: None,
+            tracking: Some(26.0),
+            align: "left",
+        },
     )?;
 
     // 7. Agency logo & name on the navy plane, bottom-left (Position Lock).
@@ -1634,13 +1956,15 @@ pub(super) fn cover_style_8(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(94.0), y(774.0), x(310.0), y(816.0)],
         agency_text,
-        "#ffffff",
-        "Arial",
-        "Bold Italic",
-        10.0 * s_avg,
-        Some(13.5 * s_avg),
-        None,
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 10.0 * s_avg,
+            leading: Some(13.5 * s_avg),
+            tracking: None,
+            align: "left",
+        },
     )?;
 
     // 8. The photograph fills both traced subpaths of design-10's photo frame: the arrow
@@ -1707,39 +2031,45 @@ pub(super) fn cover_style_8(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(78.0), y(512.0), x(160.0), y(558.0)],
         &year_first,
-        dark,
-        "Arial Black",
-        "Regular",
-        54.0 * s_avg,
-        None,
-        Some(10.0),
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 54.0 * s_avg,
+            leading: None,
+            tracking: Some(10.0),
+            align: "left",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [x(140.0), y(512.0), x(222.0), y(558.0)],
         &year_second,
-        accent,
-        "Arial Black",
-        "Regular",
-        54.0 * s_avg,
-        None,
-        Some(10.0),
-        "left",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 54.0 * s_avg,
+            leading: None,
+            tracking: Some(10.0),
+            align: "left",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [x(78.0), y(578.0), x(242.0), y(604.0)],
         volume_text,
-        dark,
-        "Arial",
-        "Bold",
-        10.0 * s_avg,
-        None,
-        Some(30.0),
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 10.0 * s_avg,
+            leading: None,
+            tracking: Some(30.0),
+            align: "left",
+        },
     )?;
     Ok(())
 }
@@ -1840,26 +2170,30 @@ pub(super) fn cover_style_9(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(150.0), y(73.0), x(232.0), y(153.0)],
         y1,
-        "#ffffff",
-        "Arial Black",
-        "Regular",
-        44.0 * s_avg,
-        None,
-        Some(10.0),
-        "center",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 44.0 * s_avg,
+            leading: None,
+            tracking: Some(10.0),
+            align: "center",
+        },
     )?;
     let year2 = add_cover_text_frame(
         app,
         0,
         [x(205.0), y(61.0), x(290.0), y(141.0)],
         y2,
-        accent,
-        "Arial Black",
-        "Regular",
-        44.0 * s_avg,
-        None,
-        Some(10.0),
-        "center",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 44.0 * s_avg,
+            leading: None,
+            tracking: Some(10.0),
+            align: "center",
+        },
     )?;
     fx(app, "transform.rotate", json!({"ids": [year1, year2], "angle": -50.0}));
 
@@ -1869,13 +2203,15 @@ pub(super) fn cover_style_9(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(252.0), y(151.0), x(356.0), y(185.0)],
         volume_text,
-        "#ffffff",
-        "Arial",
-        "Bold",
-        8.0 * s_avg,
-        None,
-        Some(20.0),
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.0 * s_avg,
+            leading: None,
+            tracking: Some(20.0),
+            align: "left",
+        },
     )?;
     fx(app, "transform.rotate", json!({"ids": [vol_id], "angle": -50.0}));
 
@@ -1885,26 +2221,30 @@ pub(super) fn cover_style_9(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(36.0), y(650.0), x(340.0), y(724.0)],
         &title_text.replace(' ', "\n"),
-        accent,
-        "Arial Black",
-        "Regular",
-        30.0 * s_avg,
-        Some(34.0 * s_avg),
-        Some(8.0),
-        "left",
+        CoverTextStyle {
+            color: accent,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 30.0 * s_avg,
+            leading: Some(34.0 * s_avg),
+            tracking: Some(8.0),
+            align: "left",
+        },
     )?;
     add_cover_text_frame(
         app,
         0,
         [x(36.0), y(728.0), x(330.0), y(776.0)],
         title2_text,
-        dark,
-        "Arial Black",
-        "Regular",
-        22.0 * s_avg,
-        None,
-        Some(15.0),
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial Black",
+            font_style: "Regular",
+            size: 22.0 * s_avg,
+            leading: None,
+            tracking: Some(15.0),
+            align: "left",
+        },
     )?;
 
     // 9. Top-left agency logo & text over the orange wedge (Position Lock).
@@ -1919,17 +2259,47 @@ pub(super) fn cover_style_9(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
         0,
         [x(82.0), y(26.0), x(300.0), y(68.0)],
         agency_text,
-        dark,
-        "Arial",
-        "Bold Italic",
-        10.0 * s_avg,
-        Some(13.5 * s_avg),
-        None,
-        "left",
+        CoverTextStyle {
+            color: dark,
+            font_family: "Arial",
+            font_style: "Bold Italic",
+            size: 10.0 * s_avg,
+            leading: Some(13.5 * s_avg),
+            tracking: None,
+            align: "left",
+        },
     )?;
 
     // 10. Top-right publication metadata over the photograph (Position Lock).
-    add_cover_text_frame(app, 0, [x(330.0), y(17.0), x(560.0), y(35.0)], cat_text, "#ffffff", "Arial", "Bold", 8.5 * s_avg, None, None, "right")?;
-    add_cover_text_frame(app, 0, [x(330.0), y(35.0), x(560.0), y(53.0)], code_text, "#ffffff", "Arial", "Bold", 8.5 * s_avg, None, None, "right")?;
+    add_cover_text_frame(
+        app,
+        0,
+        [x(330.0), y(17.0), x(560.0), y(35.0)],
+        cat_text,
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.5 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
+    )?;
+    add_cover_text_frame(
+        app,
+        0,
+        [x(330.0), y(35.0), x(560.0), y(53.0)],
+        code_text,
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial",
+            font_style: "Bold",
+            size: 8.5 * s_avg,
+            leading: None,
+            tracking: None,
+            align: "right",
+        },
+    )?;
     Ok(())
 }

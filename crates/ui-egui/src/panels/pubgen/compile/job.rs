@@ -113,6 +113,14 @@ pub(crate) struct CompileJob {
     page_plan: Vec<PagePlanEntry>,
 }
 
+struct EmitSpec<'a> {
+    from: usize,
+    to: usize,
+    chapter: u32,
+    front_matter: bool,
+    source: &'a str,
+}
+
 impl CompileJob {
     pub(crate) fn new(plan: CompilePlan) -> Self {
         let mut base = PubgenState {
@@ -528,8 +536,8 @@ impl CompileJob {
                 self.warnings.push("front_matter.workbook: the catalog has no rows".into());
                 return Ok(());
             }
-            let pages =
-                self.emit(app, &prepared.state, 1, len, 0, true, &relative_to_proj(self.plan.dir(), &plan.source.workbook().to_string_lossy()))?;
+            let src = relative_to_proj(self.plan.dir(), &plan.source.workbook().to_string_lossy());
+            let pages = self.emit(app, &prepared.state, EmitSpec { from: 1, to: len, chapter: 0, front_matter: true, source: &src })?;
             if pages == 0 {
                 self.warnings.push("front_matter.workbook: no pages were generated".into());
             }
@@ -542,15 +550,8 @@ impl CompileJob {
         if rows == 0 {
             self.warnings.push(format!("{}: no leading narrative rows, so the lists follow the inside cover", first.label()));
         } else {
-            self.emit(
-                app,
-                &prepared.state,
-                1,
-                rows,
-                first.chapter,
-                true,
-                &relative_to_proj(self.plan.dir(), &first.source.workbook().to_string_lossy()),
-            )?;
+            let src = relative_to_proj(self.plan.dir(), &first.source.workbook().to_string_lossy());
+            self.emit(app, &prepared.state, EmitSpec { from: 1, to: rows, chapter: first.chapter, front_matter: true, source: &src })?;
         }
         if let Some(slot) = self.prepared.first_mut() {
             *slot = Some(prepared);
@@ -585,15 +586,8 @@ impl CompileJob {
             (0, 0, 0)
         } else {
             let (tables, charts) = count_kinds(&prepared.state, from, len);
-            let pages = self.emit(
-                app,
-                &prepared.state,
-                from,
-                len,
-                plan.chapter,
-                false,
-                &relative_to_proj(self.plan.dir(), &plan.source.workbook().to_string_lossy()),
-            )?;
+            let src = relative_to_proj(self.plan.dir(), &plan.source.workbook().to_string_lossy());
+            let pages = self.emit(app, &prepared.state, EmitSpec { from, to: len, chapter: plan.chapter, front_matter: false, source: &src })?;
             (pages, tables, charts)
         };
         if pages > 0 {
@@ -812,16 +806,8 @@ impl CompileJob {
         st
     }
 
-    fn emit(
-        &mut self,
-        app: &mut DesignApp,
-        st: &PubgenState,
-        from: usize,
-        to: usize,
-        chapter: u32,
-        front_matter: bool,
-        source: &str,
-    ) -> Result<usize, String> {
+    fn emit(&mut self, app: &mut DesignApp, st: &PubgenState, spec: EmitSpec<'_>) -> Result<usize, String> {
+        let EmitSpec { from, to, chapter, front_matter, source } = spec;
         let mut st = st.clone();
         st.card1_range_all = from == 1 && to == st.card1_records.len();
         st.card1_range_from = from;

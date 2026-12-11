@@ -955,16 +955,16 @@ fn darken_color(c: Color32, amount: u8) -> Color32 {
     Color32::from_rgba_premultiplied(c.r().saturating_sub(amount), c.g().saturating_sub(amount), c.b().saturating_sub(amount), c.a())
 }
 
-pub(super) fn custom_styled_button(
-    ui: &mut Ui,
-    size: [f32; 2],
-    label: &str,
-    font_size: f32,
-    base_color: Color32,
-    text_color: Color32,
-    enabled: bool,
-    t: &Tokens,
-) -> Response {
+pub(super) struct StyledButtonStyle {
+    pub size: [f32; 2],
+    pub font_size: f32,
+    pub base_color: Color32,
+    pub text_color: Color32,
+    pub enabled: bool,
+}
+
+pub(super) fn custom_styled_button(ui: &mut Ui, label: &str, style: StyledButtonStyle, t: &Tokens) -> Response {
+    let StyledButtonStyle { size, font_size, base_color, text_color, enabled } = style;
     let (rect, resp) = ui.allocate_exact_size(vec2(size[0], size[1]), if enabled { Sense::click() } else { Sense::hover() });
     if ui.is_rect_visible(rect) {
         let is_pressed = enabled && resp.is_pointer_button_down_on();
@@ -1054,12 +1054,14 @@ pub(super) fn render_translate_guard_dialog(
                 let btn1_label = crate::i18n::tr(lang, "Translate Untranslated Only");
                 let resp1 = custom_styled_button(
                     ui,
-                    [185.0, 26.0],
                     btn1_label,
-                    11.0,
-                    t.accent_strong,
-                    Color32::WHITE,
-                    !is_translating,
+                    StyledButtonStyle {
+                        size: [185.0, 26.0],
+                        font_size: 11.0,
+                        base_color: t.accent_strong,
+                        text_color: Color32::WHITE,
+                        enabled: !is_translating,
+                    },
                     t,
                 )
                 .on_hover_text(crate::i18n::tr(lang, "Keep existing translations and translate only untranslated items to conserve AI quota"));
@@ -1071,12 +1073,14 @@ pub(super) fn render_translate_guard_dialog(
                 let btn2_label = crate::i18n::tr(lang, "Replace Existing Data");
                 let resp2 = custom_styled_button(
                     ui,
-                    [165.0, 26.0],
                     btn2_label,
-                    11.0,
-                    t.caption_close,
-                    t.caption_close_text,
-                    !is_translating,
+                    StyledButtonStyle {
+                        size: [165.0, 26.0],
+                        font_size: 11.0,
+                        base_color: t.caption_close,
+                        text_color: t.caption_close_text,
+                        enabled: !is_translating,
+                    },
                     t,
                 )
                 .on_hover_text(crate::i18n::tr(lang, "Clear existing translations and re-translate all units from scratch with AI"));

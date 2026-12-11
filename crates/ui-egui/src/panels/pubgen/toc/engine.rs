@@ -822,16 +822,21 @@ pub(crate) fn enrich_paragraph_toc_story(app: &mut DesignApp, sid: designcraft_d
     });
 }
 
+pub(crate) struct TocPostProcessGeom {
+    pub width: f64,
+    pub hanging_indent: f64,
+    pub target_page: usize,
+    pub pages_added: u64,
+}
+
 pub(crate) fn apply_toc_post_process(
     app: &mut DesignApp,
     st: &PubgenState,
     plan: &TocPlan,
     sid: designcraft_doc::StoryId,
-    width: f64,
-    hanging_indent: f64,
-    target_page: usize,
-    mut pages_added: u64,
+    geom: TocPostProcessGeom,
 ) -> u64 {
+    let TocPostProcessGeom { width, hanging_indent, target_page, mut pages_added } = geom;
     enrich_toc_story(app, sid, st, plan, width, hanging_indent, target_page);
 
     // A paragraph list keeps the engine's own level styles, so the entry that lists the table of
@@ -1233,7 +1238,7 @@ pub(crate) fn generate_toc(app: &mut DesignApp, st: &PubgenState, page: usize, p
     let sid_u64 = res.get("story").and_then(Value::as_u64).ok_or("TOC story missing")?;
     let sid = designcraft_doc::StoryId(sid_u64);
 
-    let final_pages_added = apply_toc_post_process(app, st, plan, sid, width, hanging_indent, page, pages_added);
+    let final_pages_added = apply_toc_post_process(app, st, plan, sid, TocPostProcessGeom { width, hanging_indent, target_page: page, pages_added });
     Ok((count, final_pages_added))
 }
 

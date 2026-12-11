@@ -472,7 +472,14 @@ fn the_back_cover_copies_the_front_cover_shapes_on_any_page_count() {
 fn the_back_cover_leaves_no_story_pointing_at_a_removed_frame() {
     let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
     app.run("file.new", json!({ "preset": "A4", "pages": 2, "facingPages": true })).unwrap();
-    add_cover_text_frame(&mut app, 0, [36.0, 36.0, 300.0, 120.0], "Judul", "#FFFFFF", "Arial", "Bold", 18.0, None, None, "left").unwrap();
+    add_cover_text_frame(
+        &mut app,
+        0,
+        [36.0, 36.0, 300.0, 120.0],
+        "Judul",
+        CoverTextStyle { color: "#FFFFFF", font_family: "Arial", font_style: "Bold", size: 18.0, leading: None, tracking: None, align: "left" },
+    )
+    .unwrap();
     execute_generate_back_cover(&mut app, &PubgenState::default()).unwrap();
     let active = app.session.active().unwrap();
     active.doc.check().expect("the back cover leaves a document that opens");
@@ -1055,13 +1062,7 @@ fn test_cover_map_overlay_z_order_behind_textboxes_and_larger_bounds() {
         0,
         [pw * 0.08, ph * 0.35, pw * 0.5, ph * 0.45],
         "KECAMATAN KARAWANG TIMUR DALAM ANGKA",
-        "#ffffff",
-        "Arial",
-        "Bold",
-        18.0,
-        None,
-        None,
-        "left",
+        CoverTextStyle { color: "#ffffff", font_family: "Arial", font_style: "Bold", size: 18.0, leading: None, tracking: None, align: "left" },
     )
     .unwrap();
 
@@ -1070,13 +1071,7 @@ fn test_cover_map_overlay_z_order_behind_textboxes_and_larger_bounds() {
         0,
         [pw * 0.08, ph * 0.85, pw * 0.4, ph * 0.92],
         "BADAN PUSAT STATISTIK",
-        "#ffffff",
-        "Arial",
-        "Regular",
-        9.0,
-        None,
-        None,
-        "left",
+        CoverTextStyle { color: "#ffffff", font_family: "Arial", font_style: "Regular", size: 9.0, leading: None, tracking: None, align: "left" },
     )
     .unwrap();
 

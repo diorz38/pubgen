@@ -45,31 +45,35 @@ fn is_front_matter_type(type_val: &str, title_val: &str) -> bool {
     false
 }
 
-fn apply_row_section_and_styles(
-    app: &mut DesignApp,
-    row_chapter_id: Option<&str>,
-    page_before: usize,
-    cur_sec_chapter: &mut Option<String>,
-    cur_sec_start_page: &mut usize,
-    front_matter_sec_created: &mut bool,
-    body_sec_created: &mut bool,
-    chapter_titles: &std::collections::HashMap<String, String>,
-    title_val: &str,
-    title_en_val: &str,
-    type_val: &str,
-    is_preface_row: bool,
+struct SectionTracker {
+    cur_sec_chapter: Option<String>,
+    cur_sec_start_page: usize,
+    front_matter_sec_created: bool,
+    body_sec_created: bool,
+    chapter_titles: std::collections::HashMap<String, String>,
     is_dda: bool,
-) {
+}
+
+struct RowSectionInfo<'a> {
+    row_chapter_id: Option<&'a str>,
+    page_before: usize,
+    title_val: &'a str,
+    title_en_val: &'a str,
+    type_val: &'a str,
+    is_preface_row: bool,
+}
+
+fn apply_row_section_and_styles(app: &mut DesignApp, tracker: &mut SectionTracker, row: &RowSectionInfo<'_>) {
     let page_after = app.session.active().map(|s| s.doc.page_count()).unwrap_or(0);
-    if page_after <= page_before {
+    if page_after <= row.page_before {
         return;
     }
 
-    let is_front_matter = is_preface_row || is_front_matter_type(type_val, title_val);
+    let is_front_matter = row.is_preface_row || is_front_matter_type(row.type_val, row.title_val);
 
-    if is_dda && is_front_matter {
-        if !*front_matter_sec_created {
-            let start_page = page_before + 1;
+    if tracker.is_dda && is_front_matter {
+        if !tracker.front_matter_sec_created {
+            let start_page = row.page_before + 1;
             let _ = app.run(
                 "layout.section",
                 serde_json::json!({
@@ -79,39 +83,39 @@ fn apply_row_section_and_styles(
                     "marker": "",
                 }),
             );
-            *front_matter_sec_created = true;
+            tracker.front_matter_sec_created = true;
         }
         return;
     }
 
-    if let Some(ch_id) = row_chapter_id {
-        if cur_sec_chapter.as_deref() != Some(ch_id) {
-            let start_page = page_before + 1;
-            let marker = chapter_titles.get(ch_id).cloned().unwrap_or_else(|| {
-                let m = format_chapter_marker(title_val, title_en_val);
+    if let Some(ch_id) = row.row_chapter_id {
+        if tracker.cur_sec_chapter.as_deref() != Some(ch_id) {
+            let start_page = row.page_before + 1;
+            let marker = tracker.chapter_titles.get(ch_id).cloned().unwrap_or_else(|| {
+                let m = format_chapter_marker(row.title_val, row.title_en_val);
                 if !m.is_empty() { m } else { format!("BAB {ch_id}") }
             });
             let mut params = serde_json::json!({
                 "page": start_page,
                 "marker": marker,
             });
-            if is_dda {
+            if tracker.is_dda {
                 params["style"] = serde_json::json!("arabic");
-                if !*body_sec_created {
+                if !tracker.body_sec_created {
                     params["startNumber"] = serde_json::json!(1);
-                    *body_sec_created = true;
+                    tracker.body_sec_created = true;
                 }
             }
             let _ = app.run("layout.section", params);
-            *cur_sec_chapter = Some(ch_id.to_string());
-            *cur_sec_start_page = start_page;
-        } else if is_ulasan_type(type_val) && *cur_sec_start_page > 0 {
-            let rxx_marker = format_chapter_marker(title_val, title_en_val);
+            tracker.cur_sec_chapter = Some(ch_id.to_string());
+            tracker.cur_sec_start_page = start_page;
+        } else if is_ulasan_type(row.type_val) && tracker.cur_sec_start_page > 0 {
+            let rxx_marker = format_chapter_marker(row.title_val, row.title_en_val);
             if !rxx_marker.is_empty() {
                 let _ = app.run(
                     "layout.section",
                     serde_json::json!({
-                        "page": *cur_sec_start_page,
+                        "page": tracker.cur_sec_start_page,
                         "marker": rxx_marker,
                     }),
                 );
@@ -200,17 +204,20 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
         }
     }
 
-    let mut cur_sec_chapter: Option<String> = None;
-    let mut cur_sec_start_page: usize = 0;
-    let mut front_matter_sec_created: bool = false;
-    let mut body_sec_created: bool = false;
-
     let is_facing = app.session.active().is_some_and(|s| s.doc.settings.facing_pages);
     let is_dda = is_facing
         && (st.hf_style.eq_ignore_ascii_case("hf-dda")
             || st.hf_style.eq_ignore_ascii_case("dda")
             || st.hf_style.eq_ignore_ascii_case("bps-dda")
             || st.excel_cover.is_some());
+    let mut section_tracker = SectionTracker {
+        cur_sec_chapter: None,
+        cur_sec_start_page: 0,
+        front_matter_sec_created: false,
+        body_sec_created: false,
+        chapter_titles,
+        is_dda,
+    };
 
     for row in slice {
         let type_val = row.get(st.card1_type_col.min(2)).map(String::as_str).unwrap_or("").trim();
@@ -265,18 +272,8 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
 
             apply_row_section_and_styles(
                 app,
-                None,
-                page_before,
-                &mut cur_sec_chapter,
-                &mut cur_sec_start_page,
-                &mut front_matter_sec_created,
-                &mut body_sec_created,
-                &chapter_titles,
-                title_val,
-                title_en_val,
-                type_val,
-                true,
-                is_dda,
+                &mut section_tracker,
+                &RowSectionInfo { row_chapter_id: None, page_before, title_val, title_en_val, type_val, is_preface_row: true },
             );
 
             generated_count = generated_count.saturating_add(1);
@@ -400,28 +397,14 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                 if let Ok(applied_info) = apply_res {
                     apply_row_section_and_styles(
                         app,
-                        row_chapter_id.as_deref(),
-                        page_before,
-                        &mut cur_sec_chapter,
-                        &mut cur_sec_start_page,
-                        &mut front_matter_sec_created,
-                        &mut body_sec_created,
-                        &chapter_titles,
-                        title_val,
-                        title_en_val,
-                        type_val,
-                        is_preface_row,
-                        is_dda,
+                        &mut section_tracker,
+                        &RowSectionInfo { row_chapter_id: row_chapter_id.as_deref(), page_before, title_val, title_en_val, type_val, is_preface_row },
                     );
                     let table_placeholder_id = post_process_template_applied_page(
                         app,
                         st,
                         &applied_info,
-                        is_cover_or_div,
-                        doc_margins,
-                        is_narrative_row,
-                        title_val,
-                        type_val,
+                        super::TemplatePostProcessCtx { is_cover_or_div, doc_margins, is_narrative_row, title_val, type_val },
                     );
                     generated_count = generated_count.saturating_add(1);
 
@@ -534,7 +517,12 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                         }
 
                         if let Ok(en_applied) = app.run("template.page.apply", en_apply_params) {
-                            post_process_template_applied_page(app, st, &en_applied, false, doc_margins, is_narrative_row, title_val, type_val);
+                            post_process_template_applied_page(
+                                app,
+                                st,
+                                &en_applied,
+                                super::TemplatePostProcessCtx { is_cover_or_div: false, doc_margins, is_narrative_row, title_val, type_val },
+                            );
                             let en_page_idx = app.session.active().map(|s| s.doc.page_count().saturating_sub(1)).unwrap_or(0);
                             italicize_page_stories(app, en_page_idx, en_page_idx);
                             inserted_rtfs_count = inserted_rtfs_count.saturating_add(1);
@@ -578,7 +566,18 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                         }
 
                         if let Ok(en_applied) = app.run("template.page.apply", en_apply_params) {
-                            post_process_template_applied_page(app, st, &en_applied, false, doc_margins, is_narrative_row, &en_title, type_val);
+                            post_process_template_applied_page(
+                                app,
+                                st,
+                                &en_applied,
+                                super::TemplatePostProcessCtx {
+                                    is_cover_or_div: false,
+                                    doc_margins,
+                                    is_narrative_row,
+                                    title_val: &en_title,
+                                    type_val,
+                                },
+                            );
                             inserted_rtfs_count = inserted_rtfs_count.saturating_add(1);
                             generated_count = generated_count.saturating_add(1);
                         }
@@ -593,18 +592,8 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                 app.run("layout.pages.insert", json!({"count": 1}))?;
                 apply_row_section_and_styles(
                     app,
-                    row_chapter_id.as_deref(),
-                    page_before,
-                    &mut cur_sec_chapter,
-                    &mut cur_sec_start_page,
-                    &mut front_matter_sec_created,
-                    &mut body_sec_created,
-                    &chapter_titles,
-                    title_val,
-                    title_en_val,
-                    type_val,
-                    is_preface_row,
-                    is_dda,
+                    &mut section_tracker,
+                    &RowSectionInfo { row_chapter_id: row_chapter_id.as_deref(), page_before, title_val, title_en_val, type_val, is_preface_row },
                 );
                 let cur_page_idx = app.session.active().map(|s| s.doc.page_count().saturating_sub(1)).unwrap_or(0);
                 crate::canvas::go_to_page(app, cur_page_idx);
@@ -727,18 +716,8 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
         // Apply section numbering / styles immediately so repaginate() runs BEFORE placing items and querying margins
         apply_row_section_and_styles(
             app,
-            row_chapter_id.as_deref(),
-            page_before,
-            &mut cur_sec_chapter,
-            &mut cur_sec_start_page,
-            &mut front_matter_sec_created,
-            &mut body_sec_created,
-            &chapter_titles,
-            title_val,
-            title_en_val,
-            type_val,
-            is_preface_row,
-            is_dda,
+            &mut section_tracker,
+            &RowSectionInfo { row_chapter_id: row_chapter_id.as_deref(), page_before, title_val, title_en_val, type_val, is_preface_row },
         );
 
         // Adjust page margins:
@@ -826,10 +805,7 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                         spread_idx,
                         [margin.x0, header_y, margin.x1, header_y + 36.0],
                         &ch_line,
-                        "Arial Black",
-                        None,
-                        24.0,
-                        None,
+                        crate::dock::pubgen::helpers::FrameFontSpec { family: "Arial Black", style: None, size: 24.0, para_style: None },
                     );
                     header_y += 40.0;
                 }
@@ -842,10 +818,12 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                         spread_idx,
                         [margin.x0, header_y, margin.x1, header_y + 32.0],
                         &title_line,
-                        "Arial Black",
-                        None,
-                        20.0,
-                        Some(TOC_NARRATIVE_STYLE),
+                        crate::dock::pubgen::helpers::FrameFontSpec {
+                            family: "Arial Black",
+                            style: None,
+                            size: 20.0,
+                            para_style: Some(TOC_NARRATIVE_STYLE),
+                        },
                     );
                     header_y += 36.0;
                 }
@@ -879,10 +857,7 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                         spread_idx,
                         [margin.x0, header_y, margin.x1, header_y + 28.0],
                         &en_header_text,
-                        "Arial",
-                        Some("Bold Italic"),
-                        15.0,
-                        None,
+                        crate::dock::pubgen::helpers::FrameFontSpec { family: "Arial", style: Some("Bold Italic"), size: 15.0, para_style: None },
                     );
                     if let Some(sid) = sid {
                         let _ = app.session.edit(|doc, _| {
@@ -2158,10 +2133,12 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                     spread_idx,
                     sub_rect,
                     sub_text,
-                    &st.body_font(),
-                    Some("Bold"),
-                    10.5,
-                    Some(designcraft_doc::story::BASIC_PARAGRAPH),
+                    crate::dock::pubgen::helpers::FrameFontSpec {
+                        family: &st.body_font(),
+                        style: Some("Bold"),
+                        size: 10.5,
+                        para_style: Some(designcraft_doc::story::BASIC_PARAGRAPH),
+                    },
                 ) && let Some(slash_idx) = slash_idx_opt
                 {
                     let total_chars = sub_text.chars().count();

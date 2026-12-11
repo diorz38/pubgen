@@ -750,15 +750,17 @@ pub(super) fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                 let is_single_trailing = pair.len() == 1;
                 if let Some(idx) = render_facing_card(
                     ui,
-                    actual_idx_left,
-                    &pair[0],
-                    col_w,
-                    !is_single_trailing,
-                    row_h,
-                    editing_idx == Some(actual_idx_left),
-                    cover_quota,
+                    &FacingCardCtx {
+                        idx: actual_idx_left,
+                        card: &pair[0],
+                        card_w: col_w,
+                        card_h: row_h,
+                        is_verso: !is_single_trailing,
+                        is_editing: editing_idx == Some(actual_idx_left),
+                        cover_quota,
+                        lang,
+                    },
                     t,
-                    lang,
                 ) {
                     clicked_edit_idx = Some(idx);
                 }
@@ -768,15 +770,17 @@ pub(super) fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                     // Right page (Recto: thumbnail on left facing spine, text left-aligned)
                     if let Some(idx) = render_facing_card(
                         ui,
-                        actual_idx_right,
-                        &pair[1],
-                        col_w,
-                        false,
-                        row_h,
-                        editing_idx == Some(actual_idx_right),
-                        cover_quota,
+                        &FacingCardCtx {
+                            idx: actual_idx_right,
+                            card: &pair[1],
+                            card_w: col_w,
+                            card_h: row_h,
+                            is_verso: false,
+                            is_editing: editing_idx == Some(actual_idx_right),
+                            cover_quota,
+                            lang,
+                        },
                         t,
-                        lang,
                     ) {
                         clicked_edit_idx = Some(idx);
                     }
@@ -808,9 +812,20 @@ pub(super) fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                 ui.spacing_mut().item_spacing = vec2(gap, 0.0);
                 for (col_idx, card) in chunk.iter().enumerate() {
                     let actual_idx = start_idx + col_idx;
-                    if let Some(idx) =
-                        render_facing_card(ui, actual_idx, card, card_w, false, row_h, editing_idx == Some(actual_idx), cover_quota, t, lang)
-                    {
+                    if let Some(idx) = render_facing_card(
+                        ui,
+                        &FacingCardCtx {
+                            idx: actual_idx,
+                            card,
+                            card_w,
+                            card_h: row_h,
+                            is_verso: false,
+                            is_editing: editing_idx == Some(actual_idx),
+                            cover_quota,
+                            lang,
+                        },
+                        t,
+                    ) {
                         clicked_edit_idx = Some(idx);
                     }
                 }
@@ -878,18 +893,19 @@ pub(super) fn card_row_height(painter: &egui::Painter, cards: &[PublicationCard]
     cards.iter().map(|c| measured_card_height(painter, c, details_w, lang, has_cover_quota)).fold(84.0, f32::max)
 }
 
-fn render_facing_card(
-    ui: &mut Ui,
+struct FacingCardCtx<'a> {
     idx: usize,
-    card: &PublicationCard,
+    card: &'a PublicationCard,
     card_w: f32,
-    is_verso: bool,
     card_h: f32,
+    is_verso: bool,
     is_editing: bool,
     cover_quota: Option<u64>,
-    t: &Tokens,
-    lang: &str,
-) -> Option<usize> {
+    lang: &'a str,
+}
+
+fn render_facing_card(ui: &mut Ui, ctx: &FacingCardCtx<'_>, t: &Tokens) -> Option<usize> {
+    let FacingCardCtx { idx, card, card_w, card_h, is_verso, is_editing, cover_quota, lang } = *ctx;
     let mut clicked_edit = false;
 
     ui.push_id(idx, |ui| {
@@ -1958,8 +1974,19 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
     } else {
         crate::i18n::tr(lang, "Generate Publication")
     };
-    let gen_resp = custom_styled_button(ui, [ui.available_width(), btn_h], &gen_label, 12.0, gen_color, Color32::WHITE, generate_enabled, t)
-        .on_hover_text(gen_tip);
+    let gen_resp = custom_styled_button(
+        ui,
+        &gen_label,
+        super::compile_modals::StyledButtonStyle {
+            size: [ui.available_width(), btn_h],
+            font_size: 12.0,
+            base_color: gen_color,
+            text_color: Color32::WHITE,
+            enabled: generate_enabled,
+        },
+        t,
+    )
+    .on_hover_text(gen_tip);
     if gen_resp.clicked() {
         let doc_has_pages = app.session.doc().map(|d| d.doc.pages().next().is_some()).unwrap_or(false);
         if doc_has_pages {
@@ -1984,8 +2011,19 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
     } else {
         crate::i18n::tr(lang, "Generate & Publish PDF")
     };
-    let pub_resp = custom_styled_button(ui, [ui.available_width(), btn_h], &pub_label, 12.0, pub_color, Color32::WHITE, generate_enabled, t)
-        .on_hover_text(pub_tip);
+    let pub_resp = custom_styled_button(
+        ui,
+        &pub_label,
+        super::compile_modals::StyledButtonStyle {
+            size: [ui.available_width(), btn_h],
+            font_size: 12.0,
+            base_color: pub_color,
+            text_color: Color32::WHITE,
+            enabled: generate_enabled,
+        },
+        t,
+    )
+    .on_hover_text(pub_tip);
     if pub_resp.clicked() {
         let doc_has_pages = app.session.doc().map(|d| d.doc.pages().next().is_some()).unwrap_or(false);
         if doc_has_pages {

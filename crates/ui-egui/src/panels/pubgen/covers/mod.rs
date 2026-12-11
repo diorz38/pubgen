@@ -5,7 +5,7 @@ mod render;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub(crate) use brs_and_ai::{add_cover_text_frame, ai_cover_aspect, ai_cover_output_dir, ai_cover_output_path, apply_ai_cover_front};
+pub(crate) use brs_and_ai::{CoverTextStyle, add_cover_text_frame, ai_cover_aspect, ai_cover_output_dir, ai_cover_output_path, apply_ai_cover_front};
 pub use brs_and_ai::{
     apply_ai_cover_batch_item, apply_ai_cover_result, execute_generate_brs_back_cover, execute_generate_brs_front_and_point, format_indonesian_date,
     format_indonesian_month_year, trigger_generate_cover, trigger_generate_cover_batch_confirmed,

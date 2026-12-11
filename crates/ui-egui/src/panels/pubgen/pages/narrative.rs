@@ -820,10 +820,12 @@ pub(super) fn execute_generate_pages_brs(
                     spread_idx,
                     sub_rect,
                     &sub_text,
-                    &brs_font,
-                    Some("Bold"),
-                    10.5,
-                    Some(designcraft_doc::story::BASIC_PARAGRAPH),
+                    crate::dock::pubgen::helpers::FrameFontSpec {
+                        family: &brs_font,
+                        style: Some("Bold"),
+                        size: 10.5,
+                        para_style: Some(designcraft_doc::story::BASIC_PARAGRAPH),
+                    },
                 ) && let Some(slash_idx) = slash_idx_opt
                 {
                     let total_chars = sub_text.chars().count();
@@ -843,7 +845,13 @@ pub(super) fn execute_generate_pages_brs(
                     };
                 let title_h = 16.0;
                 let title_rect = [margin.x0, cur_y, margin.x1, cur_y + title_h];
-                if let Some(sid) = frame_with_font_full(app, spread_idx, title_rect, &full_title, &brs_font, Some("Bold"), 10.5, None) {
+                if let Some(sid) = frame_with_font_full(
+                    app,
+                    spread_idx,
+                    title_rect,
+                    &full_title,
+                    crate::dock::pubgen::helpers::FrameFontSpec { family: &brs_font, style: Some("Bold"), size: 10.5, para_style: None },
+                ) {
                     // The general report keeps its table titles black; BRS tints them with the
                     // table's color theme.
                     let theme_hex = if is_general {

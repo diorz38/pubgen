@@ -1005,19 +1005,18 @@ pub fn trigger_generate_cover_batch_confirmed(
     st.cover_job = Some(job);
     st.cover_status = Some(("Generating AI covers\u{2026}".into(), true));
 }
-pub(crate) fn add_cover_text_frame(
-    app: &mut DesignApp,
-    spread: usize,
-    rect: [f64; 4],
-    text: &str,
-    color: &str,
-    font_family: &str,
-    font_style: &str,
-    size: f64,
-    leading: Option<f64>,
-    tracking: Option<f64>,
-    align: &str,
-) -> Result<u64, String> {
+pub(crate) struct CoverTextStyle<'a> {
+    pub color: &'a str,
+    pub font_family: &'a str,
+    pub font_style: &'a str,
+    pub size: f64,
+    pub leading: Option<f64>,
+    pub tracking: Option<f64>,
+    pub align: &'a str,
+}
+
+pub(crate) fn add_cover_text_frame(app: &mut DesignApp, spread: usize, rect: [f64; 4], text: &str, style: CoverTextStyle<'_>) -> Result<u64, String> {
+    let CoverTextStyle { color, font_family, font_style, size, leading, tracking, align } = style;
     let res = app
         .run(
             "frame.create",
