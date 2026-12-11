@@ -1109,23 +1109,25 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                     card.title = format!("Sampul Rilis: {new_title}");
                                                     card.settings.insert("title".into(), new_title.to_string());
                                                 }
-                                                card.title_en = pubgen_st.cover_title_en.clone();
-                                                card.settings.insert("title_en".into(), pubgen_st.cover_title_en.clone());
-                                                card.cover_title2 = pubgen_st.cover_title2.clone();
-                                                card.settings.insert("title2".into(), pubgen_st.cover_title2.clone());
-                                                card.cover_year = pubgen_st.cover_year.clone();
-                                                card.settings.insert("year".into(), pubgen_st.cover_year.clone());
-                                                card.cover_volume = pubgen_st.cover_volume.clone();
-                                                card.settings.insert("volume".into(), pubgen_st.cover_volume.clone());
-                                                card.cover_catalogue = pubgen_st.cover_catalogue.clone();
-                                                card.settings.insert("catalogue".into(), pubgen_st.cover_catalogue.clone());
-                                                card.cover_code_num = pubgen_st.cover_code_num.clone();
-                                                card.settings.insert("code".into(), pubgen_st.cover_code_num.clone());
-                                                card.cover_pub_office = pubgen_st.cover_agency_text.clone();
-                                                card.settings.insert("pub_office".into(), pubgen_st.cover_agency_text.clone());
-                                                card.settings.insert("agency".into(), pubgen_st.cover_agency_text.clone());
-                                                card.cover_office_address = pubgen_st.cover_office_address.clone();
-                                                card.settings.insert("office_address".into(), pubgen_st.cover_office_address.clone());
+                                                use super::cover_sync::put_field;
+                                                put_field(&mut card.title_en, &mut card.settings, &["title_en"], &pubgen_st.cover_title_en);
+                                                put_field(&mut card.cover_title2, &mut card.settings, &["title2"], &pubgen_st.cover_title2);
+                                                put_field(&mut card.cover_year, &mut card.settings, &["year"], &pubgen_st.cover_year);
+                                                put_field(&mut card.cover_volume, &mut card.settings, &["volume"], &pubgen_st.cover_volume);
+                                                put_field(&mut card.cover_catalogue, &mut card.settings, &["catalogue"], &pubgen_st.cover_catalogue);
+                                                put_field(&mut card.cover_code_num, &mut card.settings, &["code"], &pubgen_st.cover_code_num);
+                                                put_field(
+                                                    &mut card.cover_pub_office,
+                                                    &mut card.settings,
+                                                    &["pub_office", "agency"],
+                                                    &pubgen_st.cover_agency_text,
+                                                );
+                                                put_field(
+                                                    &mut card.cover_office_address,
+                                                    &mut card.settings,
+                                                    &["office_address"],
+                                                    &pubgen_st.cover_office_address,
+                                                );
                                                 card.cover_style_idx = pubgen_st.cover_style;
                                                 card.cover_add_map = pubgen_st.cover_add_map;
                                                 // The GeoJSON choice made in the embedded cover editor must

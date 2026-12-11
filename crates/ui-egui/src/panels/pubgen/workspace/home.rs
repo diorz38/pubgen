@@ -182,6 +182,8 @@ pub(super) fn render_host_tabs(ui: &mut Ui, t: &Tokens, lang: &str) -> Option<Ho
     action
 }
 
+use super::cover_sync::adopt_field;
+
 pub(crate) fn sync_card_to_pubgen_state(
     card: &PublicationCard,
     state: &OrchestratorWorkspaceState,
@@ -213,29 +215,10 @@ pub(crate) fn sync_card_to_pubgen_state(
         pubgen_st.cover_title2.clear();
     }
 
-    if !card.cover_year.trim().is_empty() {
-        pubgen_st.cover_year = card.cover_year.clone();
-    } else if let Some(yr) = card.settings.get("year") {
-        pubgen_st.cover_year = yr.clone();
-    }
-
-    if !card.cover_volume.trim().is_empty() {
-        pubgen_st.cover_volume = card.cover_volume.clone();
-    } else if let Some(vol) = card.settings.get("volume") {
-        pubgen_st.cover_volume = vol.clone();
-    }
-
-    if !card.cover_catalogue.trim().is_empty() {
-        pubgen_st.cover_catalogue = card.cover_catalogue.clone();
-    } else if let Some(cat) = card.settings.get("catalogue") {
-        pubgen_st.cover_catalogue = cat.clone();
-    }
-
-    if !card.cover_code_num.trim().is_empty() {
-        pubgen_st.cover_code_num = card.cover_code_num.clone();
-    } else if let Some(cd) = card.settings.get("code") {
-        pubgen_st.cover_code_num = cd.clone();
-    }
+    adopt_field(&mut pubgen_st.cover_year, &card.cover_year, &card.settings, "year");
+    adopt_field(&mut pubgen_st.cover_volume, &card.cover_volume, &card.settings, "volume");
+    adopt_field(&mut pubgen_st.cover_catalogue, &card.cover_catalogue, &card.settings, "catalogue");
+    adopt_field(&mut pubgen_st.cover_code_num, &card.cover_code_num, &card.settings, "code");
 
     if !card.cover_pub_office.trim().is_empty() {
         pubgen_st.cover_agency_text = card.cover_pub_office.clone();
@@ -245,11 +228,7 @@ pub(crate) fn sync_card_to_pubgen_state(
         pubgen_st.cover_agency_text = state.meta_agency.clone();
     }
 
-    if !card.cover_office_address.trim().is_empty() {
-        pubgen_st.cover_office_address = card.cover_office_address.clone();
-    } else if let Some(addr) = card.settings.get("office_address") {
-        pubgen_st.cover_office_address = addr.clone();
-    }
+    adopt_field(&mut pubgen_st.cover_office_address, &card.cover_office_address, &card.settings, "office_address");
 
     pubgen_st.cover_style = card.cover_style_idx;
     pubgen_st.cover_add_map = card.cover_add_map;

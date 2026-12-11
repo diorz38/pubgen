@@ -1044,6 +1044,7 @@ pub fn set_state(ctx: &egui::Context, state: OrchestratorWorkspaceState) {
 
 mod card_modal;
 mod compile_modals;
+mod cover_sync;
 mod home;
 mod ingest;
 mod panels;

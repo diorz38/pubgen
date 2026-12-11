@@ -211,9 +211,7 @@ fn build_cover_from_card(
     state: &OrchestratorWorkspaceState,
     stage: &std::path::Path,
 ) -> crate::dock::pubgen::excel::ExcelCoverData {
-    let field_or = |primary: &str, key: &str| -> String {
-        if !primary.trim().is_empty() { primary.to_string() } else { card.settings.get(key).cloned().unwrap_or_default() }
-    };
+    let field_or = |primary: &str, key: &str| super::cover_sync::field_or_setting(primary, &card.settings, key);
     let mut cover = crate::dock::pubgen::excel::ExcelCoverData {
         style: field_or(&card.cover_template, "style"),
         title1: if !card.title.trim().is_empty() { strip_cover_prefix(&card.title) } else { state.meta_title.clone() },
