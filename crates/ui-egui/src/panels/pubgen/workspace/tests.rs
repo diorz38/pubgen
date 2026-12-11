@@ -1871,15 +1871,15 @@ fn test_kcda_kartim_translated_pubgen_paragraph_toc_pairs_english() {
     let para_toc =
         all_text.iter().find(|t| t.contains("Daftar Isi") || t.contains("Table of Contents")).copied().expect("TOC Paragraph story must exist");
 
-    // Bab 03 and Bab 04 paragraph headings must pair with their English translations
+    // Bab 03 and Bab 04 paragraph headings must pair with their English translations on the same TOC entry.
     assert!(
-        para_toc.contains("Profil Sosio-Ekonomi dan Tantangan Ketenagakerjaan")
-            && para_toc.contains("Socio-Economic Profile and Labor Market Challenges"),
+        para_toc.lines().any(|l| l.contains("Profil Sosio-Ekonomi dan Tantangan Ketenagakerjaan /") && l.contains("Employment Challenges")),
         "Bab 03 heading 1 must pair with English: {para_toc}"
     );
     assert!(
-        para_toc.contains("Dinamika Sosio-Ekonomi dan Ketenagakerjaan Karawang Timur")
-            && para_toc.contains("Socio-Economic and Employment Dynamics of East Karawang"),
+        para_toc
+            .lines()
+            .any(|l| l.contains("Dinamika Sosio-Ekonomi dan Ketenagakerjaan Karawang Timur /") && l.contains("Employment in East Karawang")),
         "Bab 04 heading 1 must pair with English: {para_toc}"
     );
 }

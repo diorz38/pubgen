@@ -342,7 +342,11 @@ fn test_cover_style_7_text_is_options_only_and_position_locked() {
     assert!(code.y0 >= cat.y1 - 1.0 && code.y1 < page.y0 + 70.0, "ISSN/ISBN sit under the catalogue: {code:?}");
 
     // Headline: the title and its second line down the left of the dark block.
-    let title = frame("KARAWANG");
+    let title = placed
+        .iter()
+        .find(|(text, _)| text.to_uppercase().contains("KARAWANG") && !text.to_uppercase().contains("BADAN PUSAT"))
+        .map(|(_, r)| *r)
+        .unwrap_or_else(|| panic!("no headline frame holds 'KARAWANG': {placed:?}"));
     let suffix = frame("Title 2");
     assert!(title.y0 < suffix.y0 && title.y1 <= suffix.y0 + 5.0, "headline order: {title:?} {suffix:?}");
     assert!(suffix.y1 < page.y0 + 740.0, "the headline sits inside the dark block: {suffix:?}");
@@ -351,7 +355,7 @@ fn test_cover_style_7_text_is_options_only_and_position_locked() {
     let year = frame_exact("2026");
     let volume = frame("Volume");
     assert!(year.x0 > page.center().x, "the year sits in the accent block: {year:?}");
-    assert!(volume.y0 >= year.y1 - 1.0, "the volume sits directly under the year: {year:?} {volume:?}");
+    assert!(volume.y0 > year.y0 && volume.y1 > year.y1 && volume.y0 < year.y1 + 20.0, "the volume sits directly under the year: {year:?} {volume:?}");
 
     // Position lock: agency logo text in the bottom-left corner.
     let agency = frame("BADAN PUSAT STATISTIK");

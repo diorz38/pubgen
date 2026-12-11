@@ -209,9 +209,11 @@ fn icon_column(icon_groups: Option<&[Vec<String>]>, placed: &mut Placed) -> Opti
         Some(groups) => (groups.iter().filter_map(|g| placed.group(g, 0)).collect(), NAMED_ICON_WIDTH),
         None => {
             let mut groups: Vec<Group<String>> = ICON_GROUPS.iter().filter_map(|g| placed.group(g, 0)).collect();
-            groups.extend(
-                crate::dock::DOCK_TABS.iter().chain(crate::dock::ICON_PANELS).filter_map(|p| placed.take(p.0)).map(|id| Group::new(vec![id], 0)),
-            );
+            #[cfg(feature = "pubgen")]
+            let extra = crate::dock::DOCK_TABS.iter().chain(crate::dock::ICON_PANELS).chain(crate::dock::PUBGEN_PANELS);
+            #[cfg(not(feature = "pubgen"))]
+            let extra = crate::dock::DOCK_TABS.iter().chain(crate::dock::ICON_PANELS);
+            groups.extend(extra.filter_map(|p| placed.take(p.0)).map(|id| Group::new(vec![id], 0)));
             (groups, ICON_WIDTH)
         }
     };

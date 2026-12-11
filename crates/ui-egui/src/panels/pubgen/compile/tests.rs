@@ -608,6 +608,7 @@ fn saving_and_opening_a_pubgen_package_roundtrips_workspace_state() {
     orch.meta_title = "Kabupaten Karawang Dalam Angka 2026".into();
     orch.meta_subtitle = "BPS Karawang".into();
     orch.meta_release_no = "1234.56".into();
+    orch.workbook = pubgen_core::Workbook::default();
     std::sync::Arc::make_mut(&mut orch.cached_content).insert("csv/test.csv".into(), b"col1,col2\nval1,val2\n".to_vec());
     std::sync::Arc::make_mut(&mut orch.cached_content).insert("md/test.md".into(), b"# Chapter 1\n".to_vec());
     crate::dock::pubgen::workspace::set_state(&ctx, orch);

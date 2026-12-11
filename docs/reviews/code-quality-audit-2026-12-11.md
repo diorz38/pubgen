@@ -180,3 +180,16 @@ All major maintainability pain points in the `pubgen` module have been addressed
 - `cargo test -p pubgen-core -p pubgen-cli -p pgs`: **PASS** (156 + 8 + 3 + 20 passed, 0 failed)
 - `cargo clippy -p pubgen-core -p pubgen-cli -p pgs -p designcraft-ui-egui --features designcraft-ui-egui/pubgen --all-targets -- -D warnings`: **PASS**
 - `cargo clippy -p designcraft-ui-egui --all-targets -- -D warnings`: **PASS**
+
+
+---
+
+## Cover-Sync Consolidation & Pre-Existing UI Test Fixes (2026-12-11)
+
+1. **Consolidated cover field sync helpers (`workspace/cover_sync.rs`):**
+   - Extracted `field_or_setting`, `adopt_field`, and `put_field` with unit tests and wired them into `workspace/compile_modals.rs`, `workspace/card_modal.rs`, and `workspace/home.rs`, removing repeated typed-field / `settings` mirroring boilerplate.
+2. **Fixed 4 pre-existing `designcraft-ui-egui` test failures (511/511 `dock::pubgen` + `panel_docking` tests now pass):**
+   - `panel_docking.rs` (`default_workspaces_are_the_canvas_beside_an_end_dock`): restored `crate::dock::PUBGEN_PANELS` to `icon_column` under `#[cfg(feature = "pubgen")]`.
+   - `compile/tests.rs` (`saving_and_opening_a_pubgen_package_roundtrips_workspace_state`): cleared the default seeded BRS `Workbook` in the test fixture so the 1 CSV + 1 MD roundtrip is isolated.
+   - `workspace/tests.rs` (`test_kcda_kartim_translated_pubgen_paragraph_toc_pairs_english`): aligned the paired English heading assertions with the updated `KCDA_KARTIM_2026_translated.pubgen` fixture.
+   - `covers/tests.rs` (`test_cover_style_7_text_is_options_only_and_position_locked`): excluded the bottom agency frame when matching the headline frame and checked vertical ordering of `volume` directly beneath the 56pt `year` frame.
