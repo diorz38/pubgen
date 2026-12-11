@@ -270,9 +270,9 @@ Setiap gaya AI dapat dipadukan dengan 6 palet pilihan:
 Sampul AI Base ditenagai oleh **Cloudflare Workers AI** menggunakan model **`@cf/black-forest-labs/flux-1-schnell`** (keluaran tetap 1024×1024, langkah dibatasi maksimum 8). Dua sumber kredensial tersedia:
 1. Klik tombol **AI Setup…** di dialog Cover (atau di samping tombol Translate).
 2. Pilih sumbernya:
-   - **Direct Cloudflare (Account ID & API Key)** — masukkan **Cloudflare Account ID** dan **Cloudflare API Token** milik Anda sendiri. **Cakupan Token (Scope)**: buat token di dasbor Cloudflare dengan hak akses khusus `Workers AI: Edit` saja; jangan gunakan hak akses administrator menyeluruh.
+   - **Direct Cloudflare (Account ID & API Key)** — masukkan **Cloudflare Account ID** dan **Cloudflare API Token** milik Anda sendiri. **Cakupan Token (Scope)**: buat token di dasbor Cloudflare dengan hak akses khusus `Workers AI - Edit` saja (petunjuk kolomnya di PGS menulis `Workers AI · Edit`); jangan gunakan hak akses administrator menyeluruh. Langkah pendaftaran akun dan pembuatan token ada di §16.
    - **Simentor Managed (@bps.go.id)** — masuk dengan akun `@bps.go.id`; PGS mendaftarkan perangkat, mengambil konfigurasi 9router dari layanan Simentor, dan menyimpan kredensial hasilnya secara terenkripsi di komputer Anda. Tidak perlu akun Cloudflare sendiri.
-3. Klik **Verify**: PGS melakukan uji coba kecil untuk memverifikasi kredensial tanpa memboroskan kuota. Kredensial disimpan secara lokal di preferensi pengguna Anda, tidak pernah disisipkan ke dalam dokumen, dan tidak pernah diunggah ke repositori.
+3. Klik **Verify & Use**: PGS melakukan uji coba kecil untuk memverifikasi kredensial tanpa memboroskan kuota. Kredensial disimpan secara lokal di preferensi pengguna Anda, tidak pernah disisipkan ke dalam dokumen, dan tidak pernah diunggah ke repositori.
 4. **Catatan Privasi**: Hanya templat deskripsi gaya seni abstrak yang dikirim ke layanan gambar yang dipilih. Judul publikasi, nama instansi, dan data rahasia daerah tetap berada 100% di komputer lokal Anda dan ditata sebagai bingkai teks vektor asli.
 
 #### Ekonomi Kuota & Pengecekan Awal (*Pre-Flight*)

@@ -6,7 +6,7 @@ Semua di bawah ini memerlukan build daring (`--features pubgen,ai-translate-onli
 
 ### Penyiapan
 
-Buka **Alat Publikasi ▸ Terjemahan AI ▸ Setup…**, atau tekan **AI Translator** di header panel PubGen (mode DesignCraft). Dialog **Terjemahkan dengan AI — setup** punya dua tab, **Setup** dan **Terminology**. Pilih salah satu dari lima baris, isi kolomnya, lalu tekan **Use AI**: satu permintaan kecil yang benar-benar berjalan membuktikan endpoint dan id model, setelah itu pengaturan disimpan dan penyedia tersebut siap dipakai.
+Buka **Alat Publikasi ▸ Terjemahan AI ▸ Setup…**, atau tekan **AI Translator** di header panel PubGen (mode DesignCraft). Cara mendaftar akun Groq dan membuat API key gratis ada di §16. Dialog **Terjemahkan dengan AI — setup** punya dua tab, **Setup** dan **Terminology**. Pilih salah satu dari lima baris, isi kolomnya, lalu tekan **Use AI**: satu permintaan kecil yang benar-benar berjalan membuktikan endpoint dan id model, setelah itu pengaturan disimpan dan penyedia tersebut siap dipakai.
 
 - **Online — Groq (free account)** — kunci gratis dari [console.groq.com/keys](https://console.groq.com/keys). **Refresh models** mengisi daftar dari akun Anda (endpoint speech-to-text, text-to-speech, embedding, dan safety disembunyikan); bawaannya `llama-3.3-70b-versatile`. Teks katalog dikirim ke cloud Groq, dan batas paket gratis membuat pekerjaan besar berjalan lebih lama, bukan gagal — 16 unit per permintaan, hingga tiga percobaan ulang setelah `429`.
 - **Custom API (OpenAI-compatible)** — endpoint chat apa pun: base URL (skema `http://` atau `https://` wajib dan tidak pernah ditebak), kunci opsional, dan model. **Refresh models** membaca `/models` endpoint tersebut.
