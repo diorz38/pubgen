@@ -96,6 +96,101 @@ impl CardKind {
             CardKind::Divider => "🔖",
         }
     }
+
+    /// Canonical Indonesian tag key stored in `PublicationCard::tag1` (translated on display).
+    pub fn default_tag(self) -> &'static str {
+        match self {
+            CardKind::Cover => "Sampul",
+            CardKind::Narrative => "Paragraf",
+            CardKind::Chart => "Grafik",
+            CardKind::MapChart => "Peta Tematik",
+            CardKind::Table => "Tabel",
+            CardKind::Image => "Gambar",
+            CardKind::Toc => "Daftar Isi",
+            CardKind::Divider => "Pembatas",
+        }
+    }
+
+    /// Whether cards of this kind normally bind to an external or workbook content source.
+    pub fn expects_source(self) -> bool {
+        matches!(self, CardKind::Narrative | CardKind::Chart | CardKind::MapChart | CardKind::Table | CardKind::Image)
+    }
+}
+
+/// Returns `true` when a card source string represents an unbound / missing source.
+fn is_unbound_source(source: &str) -> bool {
+    let trimmed = source.trim();
+    trimmed.is_empty() || trimmed.eq_ignore_ascii_case("Tanpa sumber") || trimmed.eq_ignore_ascii_case("No source")
+}
+
+/// Formats a card's source path for compact display on a page card: strips directory prefixes
+/// (e.g. `csv/01_01.csv` → `01_01.csv`) and translates unbound sentinels.
+fn format_card_source_display(source: &str, lang: &str) -> String {
+    if is_unbound_source(source) {
+        return crate::i18n::tr(lang, "No source").to_string();
+    }
+    let normalized = source.trim().replace('\\', "/");
+    normalized.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or(&normalized).to_string()
+}
+
+/// Runs a real preflight QA check over the workspace's publication cards and cached content.
+/// Returns a list of human-readable issue descriptions (empty means QA clean).
+fn run_workspace_qa_audit(state: &OrchestratorWorkspaceState) -> Vec<String> {
+    let mut issues = Vec::new();
+    if state.cards.is_empty() {
+        issues.push("Workspace has no publication cards.".to_string());
+        return issues;
+    }
+    for (idx, card) in state.cards.iter().enumerate() {
+        let label = format!("Card #{} (Pg. {})", idx + 1, card.page);
+        if card.title.trim().is_empty() && card.kind != CardKind::Cover {
+            issues.push(format!("{label}: missing title."));
+        }
+        if card.kind.expects_source() && is_unbound_source(&card.source) {
+            issues.push(format!("{label} ({}): no bound data source.", card.title));
+        } else if card.kind.expects_source()
+            && !card.source.eq_ignore_ascii_case("Manual")
+            && !state.cached_content.is_empty()
+            && cached_content_bytes(&state.cached_content, &card.source).is_none()
+            && !std::path::Path::new(&card.source).exists()
+        {
+            issues.push(format!("{label}: source '{}' not found in workspace cache or on disk.", card.source));
+        }
+    }
+    issues
+}
+
+/// Opens an exported PDF in the operating system's default viewer.
+#[cfg(not(target_arch = "wasm32"))]
+fn open_local_pdf(path: &str) -> Result<(), String> {
+    let p = std::path::Path::new(path);
+    if !p.exists() {
+        return Err(format!("PDF file not found: {path}"));
+    }
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", "", path]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(path);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(path);
+        c
+    };
+    cmd.spawn().map(|_| ()).map_err(|err| format!("Could not open {path}: {err}"))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn open_local_pdf(_path: &str) -> Result<(), String> {
+    Err("Opening local PDF files is not supported in the web build.".to_string())
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -391,16 +486,7 @@ impl PublicationCard {
             source: source.into(),
             page,
             scope_new_page: is_new_page,
-            tag1: match kind {
-                CardKind::Cover => "Sampul".into(),
-                CardKind::Narrative => "Paragraf".into(),
-                CardKind::Chart => "Grafik".into(),
-                CardKind::MapChart => "Peta Tematik".into(),
-                CardKind::Table => "Tabel".into(),
-                CardKind::Image => "Gambar".into(),
-                CardKind::Toc => "Daftar Isi".into(),
-                CardKind::Divider => "Pembatas".into(),
-            },
+            tag1: kind.default_tag().into(),
             tag2: if is_new_page { "Halaman Baru".into() } else { "Objek Baru".into() },
             ..Self::default()
         }
@@ -3197,23 +3283,46 @@ fn render_center_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Orchestrato
             .clicked()
         {
             let now = format_now();
-            state.last_qa_clean = true;
-            state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "QA audit finished: 0 errors, 0 warnings. Print standard passed.")));
-            state.status_message = Some(("Audit QA Mutu Lolos (100%)".into(), true));
+            let issues = run_workspace_qa_audit(state);
+            state.last_qa_clean = issues.is_empty();
+            if issues.is_empty() {
+                state
+                    .execution_log
+                    .push(format!("[{now}] {}", crate::i18n::tr(lang, "QA audit finished: 0 errors, 0 warnings. Print standard passed.")));
+                state.status_message = Some((crate::i18n::tr(lang, "QA audit passed (0 issues)").to_string(), true));
+            } else {
+                let count = issues.len();
+                state.execution_log.push(format!("[{now}] QA audit found {count} issue(s):"));
+                for issue in issues.iter().take(10) {
+                    state.execution_log.push(format!("  • {issue}"));
+                }
+                if count > 10 {
+                    state.execution_log.push(format!("  … and {} more issue(s).", count - 10));
+                }
+                state.status_message = Some((format!("QA audit found {count} issue(s) — see Execution Log"), false));
+            }
         }
 
-        if let Some(pdf) = &state.last_output_pdf
+        if let Some(pdf) = state.last_output_pdf.clone()
             && ui
                 .add(
                     egui::Button::new(RichText::new(crate::i18n::tr(lang, "View Latest PDF")).font(FontId::proportional(11.0)).color(t.accent))
                         .corner_radius(CornerRadius::same(t.radius)),
                 )
-                .on_hover_text(crate::i18n::tr(lang, "Open {path}").replace("{path}", pdf))
+                .on_hover_text(crate::i18n::tr(lang, "Open {path}").replace("{path}", &pdf))
                 .clicked()
         {
             let now = format_now();
-            state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Opening release file: {path}").replace("{path}", pdf)));
-            state.status_message = Some(("Membuka berkas PDF".into(), true));
+            match open_local_pdf(&pdf) {
+                Ok(()) => {
+                    state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Opening release file: {path}").replace("{path}", &pdf)));
+                    state.status_message = Some((crate::i18n::tr(lang, "Opened PDF file").to_string(), true));
+                }
+                Err(err) => {
+                    state.execution_log.push(format!("[{now}] {err}"));
+                    state.status_message = Some((err, false));
+                }
+            }
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -3446,6 +3555,8 @@ fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
     let gap = 8.0f32;
     let mut clicked_edit_idx = None;
     let visible_window = ui.clip_rect().expand2(vec2(0.0, 100.0));
+    let cover_quota = super::with_state(ui.ctx(), |st| st.cover_quota_covers);
+    let editing_idx = state.editing_card_idx;
     let col_count = if state.page_layout_facing || avail_w > 520.0 { 2 } else { 1 };
     let total_rows = card_grid_total_rows(state.cards.len(), state.page_layout_facing, col_count);
     let total_pages = total_rows.div_ceil(CARD_PAGE_ROWS).max(1);
@@ -3469,7 +3580,7 @@ fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
             if pair.is_empty() {
                 continue;
             }
-            let row_h = card_row_height(ui.painter(), pair, det_w, lang);
+            let row_h = card_row_height(ui.painter(), pair, det_w, lang, cover_quota.is_some());
             let row_rect = Rect::from_min_size(ui.cursor().min, vec2(avail_w, row_h));
             if !visible_window.intersects(row_rect) {
                 ui.allocate_exact_size(vec2(avail_w, row_h), Sense::hover());
@@ -3480,14 +3591,36 @@ fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
                 ui.spacing_mut().item_spacing = vec2(gap, 0.0);
                 let actual_idx_left = if row_idx == 0 { 0 } else { 1 + (row_idx - 1) * 2 };
                 let is_single_trailing = pair.len() == 1;
-                if let Some(idx) = render_facing_card(ui, actual_idx_left, &pair[0], col_w, !is_single_trailing, row_h, t, lang) {
+                if let Some(idx) = render_facing_card(
+                    ui,
+                    actual_idx_left,
+                    &pair[0],
+                    col_w,
+                    !is_single_trailing,
+                    row_h,
+                    editing_idx == Some(actual_idx_left),
+                    cover_quota,
+                    t,
+                    lang,
+                ) {
                     clicked_edit_idx = Some(idx);
                 }
 
                 if pair.len() > 1 {
                     let actual_idx_right = actual_idx_left + 1;
                     // Right page (Recto: thumbnail on left facing spine, text left-aligned)
-                    if let Some(idx) = render_facing_card(ui, actual_idx_right, &pair[1], col_w, false, row_h, t, lang) {
+                    if let Some(idx) = render_facing_card(
+                        ui,
+                        actual_idx_right,
+                        &pair[1],
+                        col_w,
+                        false,
+                        row_h,
+                        editing_idx == Some(actual_idx_right),
+                        cover_quota,
+                        t,
+                        lang,
+                    ) {
                         clicked_edit_idx = Some(idx);
                     }
                 } else {
@@ -3507,7 +3640,7 @@ fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
             if chunk.is_empty() {
                 continue;
             }
-            let row_h = card_row_height(ui.painter(), chunk, det_w, lang);
+            let row_h = card_row_height(ui.painter(), chunk, det_w, lang, cover_quota.is_some());
             let row_rect = Rect::from_min_size(ui.cursor().min, vec2(avail_w, row_h));
             if !visible_window.intersects(row_rect) {
                 ui.allocate_exact_size(vec2(avail_w, row_h), Sense::hover());
@@ -3518,7 +3651,9 @@ fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
                 ui.spacing_mut().item_spacing = vec2(gap, 0.0);
                 for (col_idx, card) in chunk.iter().enumerate() {
                     let actual_idx = start_idx + col_idx;
-                    if let Some(idx) = render_facing_card(ui, actual_idx, card, card_w, false, row_h, t, lang) {
+                    if let Some(idx) =
+                        render_facing_card(ui, actual_idx, card, card_w, false, row_h, editing_idx == Some(actual_idx), cover_quota, t, lang)
+                    {
                         clicked_edit_idx = Some(idx);
                     }
                 }
@@ -3557,22 +3692,24 @@ fn card_details_width(card_w: f32) -> f32 {
 /// Rows rendered with `Ui::horizontal` are never shorter than the style's
 /// `interact_size.y` (18 px by default), so the same minimum applies here —
 /// assuming text height alone under-measured and clipped card footers.
-fn measured_card_height(painter: &egui::Painter, card: &PublicationCard, details_w: f32, lang: &str) -> f32 {
-    let cache_id = egui::Id::unique(("card_h", card.page, &card.title, &card.source, lang, details_w.round() as i32));
+fn measured_card_height(painter: &egui::Painter, card: &PublicationCard, details_w: f32, lang: &str, has_cover_quota: bool) -> f32 {
+    let show_quota = card.kind == CardKind::Cover && has_cover_quota;
+    let src_display = format_card_source_display(&card.source, lang);
+    let cache_id = egui::Id::unique(("card_h", card.page, card.kind as u8, show_quota, &card.title, &src_display, lang, details_w.round() as i32));
     if let Some(h) = painter.ctx().data(|d| d.get_temp::<f32>(cache_id)) {
         return h;
     }
     // Only metrics matter here (nothing is painted): PLACEHOLDER keeps the layout independent of the
     // theme's text colour.
     let title = painter.layout(card.title.clone(), semibold(12.0), Color32::PLACEHOLDER, details_w);
-    let src = format!("{}: {}", crate::i18n::tr(lang, "Source"), card.source);
+    let src = format!("{}: {src_display}", crate::i18n::tr(lang, "Source"));
     let source = painter.layout(src, FontId::proportional(11.0), Color32::PLACEHOLDER, details_w);
     let row_min = painter.ctx().global_style().spacing.interact_size.y;
     const LINE_GAP: f32 = 2.0;
     const PAD_Y: f32 = 12.0; // 6px top + 6px bottom inner padding
     let rows = [row_min, title.size().y.max(row_min), source.size().y.max(row_min), row_min];
     let mut h = PAD_Y + LINE_GAP * (rows.len() - 1) as f32 + rows.iter().sum::<f32>();
-    if card.kind == CardKind::Cover {
+    if show_quota {
         h += row_min + LINE_GAP;
     }
     painter.ctx().data_mut(|d| d.insert_temp(cache_id, h));
@@ -3580,8 +3717,8 @@ fn measured_card_height(painter: &egui::Painter, card: &PublicationCard, details
 }
 
 /// Uniform row height: the tallest card in the row, never below the legacy 84px.
-fn card_row_height(painter: &egui::Painter, cards: &[PublicationCard], details_w: f32, lang: &str) -> f32 {
-    cards.iter().map(|c| measured_card_height(painter, c, details_w, lang)).fold(84.0, f32::max)
+fn card_row_height(painter: &egui::Painter, cards: &[PublicationCard], details_w: f32, lang: &str, has_cover_quota: bool) -> f32 {
+    cards.iter().map(|c| measured_card_height(painter, c, details_w, lang, has_cover_quota)).fold(84.0, f32::max)
 }
 
 fn render_facing_card(
@@ -3591,6 +3728,8 @@ fn render_facing_card(
     card_w: f32,
     is_verso: bool,
     card_h: f32,
+    is_editing: bool,
+    cover_quota: Option<u64>,
     t: &Tokens,
     lang: &str,
 ) -> Option<usize> {
@@ -3611,12 +3750,13 @@ fn render_facing_card(
         }
 
         let is_hovered = card_resp.hovered();
-        let bg = if is_hovered { t.hover } else { t.panel };
-        let border_c = if is_hovered { t.accent } else { t.field_border };
+        let bg = if is_editing || is_hovered { t.hover } else { t.panel };
+        let border_c = if is_editing || is_hovered { t.accent } else { t.field_border };
+        let border_w = if is_editing { 1.5 } else { 1.0 };
         let card_clip = card_rect.intersect(ui.clip_rect());
         let painter = ui.painter().with_clip_rect(card_clip);
         painter.rect_filled(card_rect, 4.0, bg);
-        painter.rect_stroke(card_rect, 4.0, Stroke::new(1.0, border_c), egui::StrokeKind::Inside);
+        painter.rect_stroke(card_rect, 4.0, Stroke::new(border_w, border_c), egui::StrokeKind::Inside);
 
         let inner_rect = card_rect.shrink2(vec2(10.0, 6.0));
         let thumb_w = 34.0f32;
@@ -3625,12 +3765,12 @@ fn render_facing_card(
         let thumb_y = inner_rect.min.y + ((inner_rect.height() - thumb_h) / 2.0).max(0.0);
 
         let (thumb_rect, details_rect) = if is_verso {
-            // Verso (Left Page): Thumbnail on the right facing spine, text details on left (right-aligned)
+            // Verso (Left Page): thumbnail on the right facing spine, details on the left.
             let thumb_r = Rect::from_min_size(pos2(inner_rect.max.x - thumb_w, thumb_y), thumb_size);
             let det_r = Rect::from_min_max(inner_rect.min, pos2(inner_rect.max.x - thumb_w - 8.0, inner_rect.max.y));
             (thumb_r, det_r)
         } else {
-            // Recto (Right Page): Thumbnail on the left facing spine, text details on right (left-aligned)
+            // Recto (Right Page): thumbnail on the left facing spine, details on the right.
             let thumb_r = Rect::from_min_size(pos2(inner_rect.min.x, thumb_y), thumb_size);
             let det_r = Rect::from_min_max(pos2(inner_rect.min.x + thumb_w + 8.0, inner_rect.min.y), inner_rect.max);
             (thumb_r, det_r)
@@ -3654,32 +3794,41 @@ fn render_facing_card(
         });
 
         // Line 2: Title
-        let title_label = egui::Label::new(RichText::new(&card.title).font(semibold(12.0)).color(t.text_strong)).sense(Sense::click());
-        let title_resp = child_ui.add(title_label);
-        if title_resp.clicked() {
-            clicked_edit = true;
+        child_ui.add(egui::Label::new(RichText::new(&card.title).font(semibold(12.0)).color(t.text_strong)));
+
+        // Line 3: Source (compact basename; full path on hover; warning tint when unbound on data cards)
+        let unbound = is_unbound_source(&card.source);
+        let src_display = format_card_source_display(&card.source, lang);
+        let src_color = if unbound && card.kind.expects_source() { t.danger } else { t.text_dim };
+        let src_label = format!("{}: {src_display}", crate::i18n::tr(lang, "Source"));
+        let src_resp = child_ui.add(egui::Label::new(RichText::new(src_label).font(FontId::proportional(11.0)).color(src_color)));
+        if !unbound && card.source.trim() != src_display {
+            src_resp.on_hover_text(&card.source);
         }
 
-        // Line 3: Source
-        let src_label = format!("{}: {}", crate::i18n::tr(lang, "Source"), card.source);
-        child_ui.add(egui::Label::new(RichText::new(src_label).font(FontId::proportional(11.0)).color(t.text_dim)));
-
-        // Line 4: Footer
+        // Line 4: Footer (page number, optional chapter id, and hover/active edit cue)
         child_ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} {}", crate::i18n::tr(lang, "Pg."), card.page)).font(semibold(11.0)).color(t.text_dim));
-            ui.add_space(8.0);
-            let edit_resp =
-                ui.link(RichText::new(format!("✎ {}", crate::i18n::tr(lang, "Click to edit"))).font(FontId::proportional(11.0)).color(t.accent));
-            if edit_resp.clicked() {
-                clicked_edit = true;
+            if !card.chapter_id.trim().is_empty() {
+                ui.add_space(6.0);
+                ui.label(RichText::new(format!("· {}", card.chapter_id.trim())).font(FontId::proportional(11.0)).color(t.text_dim));
+            }
+            if is_hovered || is_editing {
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new(format!("✎ {}", crate::i18n::tr(lang, if is_editing { "Editing" } else { "Edit" })))
+                        .font(FontId::proportional(11.0))
+                        .color(t.accent),
+                );
             }
         });
 
         // Cover Cloudflare AI quota indicator
         if card.kind == CardKind::Cover
-            && let Some(n) = super::with_state(ui.ctx(), |st| st.cover_quota_covers)
+            && let Some(n) = cover_quota
         {
-            child_ui.label(RichText::new(format!("Cloudflare AI: ~{n} covers left today")).font(FontId::proportional(11.0)).color(t.text_dim));
+            let quota_text = crate::i18n::tr(lang, "Cloudflare AI: ~{n} covers left today").replace("{n}", &n.to_string());
+            child_ui.label(RichText::new(quota_text).font(FontId::proportional(11.0)).color(t.text_dim));
         }
     });
 
@@ -3692,16 +3841,7 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
 
         ui.label(RichText::new(crate::i18n::tr(lang, "Add Card:")).font(semibold(11.0)).color(t.text_dim));
 
-        let kind_label = match state.new_card_kind {
-            CardKind::Narrative => crate::i18n::tr(lang, "Paragraph"),
-            CardKind::Chart => crate::i18n::tr(lang, "Chart"),
-            CardKind::MapChart => crate::i18n::tr(lang, "Map Chart"),
-            CardKind::Table => crate::i18n::tr(lang, "Table"),
-            CardKind::Image => crate::i18n::tr(lang, "Image"),
-            CardKind::Cover => crate::i18n::tr(lang, "Cover"),
-            CardKind::Toc => crate::i18n::tr(lang, "Table of Contents"),
-            CardKind::Divider => crate::i18n::tr(lang, "Divider"),
-        };
+        let kind_label = state.new_card_kind.label(lang);
 
         crate::widgets::ComboBox::from_id_salt("add_card_kind_combo")
             .selected_text(RichText::new(kind_label).font(FontId::proportional(11.0)))
@@ -3727,20 +3867,12 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
             .clicked()
         {
             let next_page = state.cards.last().map(|c| c.page + 1).unwrap_or(1);
-            let title_prefix = match state.new_card_kind {
-                CardKind::Narrative => "Ulasan Narasi Baru",
-                CardKind::Chart => "Grafik Baru",
-                CardKind::MapChart => "Peta Tematik Baru",
-                CardKind::Table => "Tabel Baru",
-                CardKind::Image => "Infografis Baru",
-                CardKind::Cover => "Sampul Baru",
-                CardKind::Toc => "Daftar Isi Baru",
-                CardKind::Divider => "Pembatas Bab Baru",
-            };
+            let kind_name = state.new_card_kind.label(lang);
+            let pg_lbl = crate::i18n::tr(lang, "Pg.");
             state.cards.push(PublicationCard::new_with(
                 state.new_card_kind,
-                &format!("{title_prefix} (Hal. {next_page})"),
-                "Draf konten baru",
+                &format!("{kind_name} ({pg_lbl} {next_page})"),
+                crate::i18n::tr(lang, "New content draft"),
                 "Manual",
                 next_page,
                 true,
@@ -3764,20 +3896,12 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
             .clicked()
         {
             let curr_page = state.cards.last().map(|c| c.page).unwrap_or(1);
-            let title_prefix = match state.new_card_kind {
-                CardKind::Narrative => "Objek Paragraf",
-                CardKind::Chart => "Objek Grafik",
-                CardKind::MapChart => "Objek Peta Tematik",
-                CardKind::Table => "Objek Tabel",
-                CardKind::Image => "Objek Gambar",
-                CardKind::Cover => "Objek Sampul",
-                CardKind::Toc => "Objek Daftar Isi",
-                CardKind::Divider => "Objek Pembatas Bab",
-            };
+            let kind_name = state.new_card_kind.label(lang);
+            let pg_lbl = crate::i18n::tr(lang, "Pg.");
             state.cards.push(PublicationCard::new_with(
                 state.new_card_kind,
-                &format!("{title_prefix} Tambahan Hal {curr_page}"),
-                "Objek baru dalam halaman",
+                &format!("{kind_name} ({pg_lbl} {curr_page})"),
+                crate::i18n::tr(lang, "New object on page"),
                 "Manual",
                 curr_page,
                 false,
@@ -5635,7 +5759,6 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
     let scroll_h = max_modal_h - 90.0;
     let content_w = modal_w - 24.0;
 
-    let cached_content = state.cached_content.clone();
     let mut switch_to_chart_tab = false;
 
     egui::Window::new(format!("{} — {} {}", crate::i18n::tr(lang, "Edit Publication Card"), crate::i18n::tr(lang, "Pg."), page_num))
@@ -5787,16 +5910,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                             for k in CardKind::ALL {
                                                 if ui.selectable_label(card.kind == k, format!("{} {}", k.icon(), k.label(lang))).clicked() {
                                                     card.kind = k;
-                                                    card.tag1 = match k {
-                                                        CardKind::Cover => "Sampul".into(),
-                                                        CardKind::Narrative => "Paragraf".into(),
-                                                        CardKind::Chart => "Grafik".into(),
-                                                        CardKind::MapChart => "Peta Tematik".into(),
-                                                        CardKind::Table => "Tabel".into(),
-                                                        CardKind::Image => "Gambar".into(),
-                                                        CardKind::Toc => "Daftar Isi".into(),
-                                                        CardKind::Divider => "Pembatas".into(),
-                                                    };
+                                                    card.tag1 = k.default_tag().into();
                                                 }
                                             }
                                         });
@@ -5839,11 +5953,12 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
                                     ui.horizontal(|ui| {
                                         ui.label(RichText::new(crate::i18n::tr(lang, "Source:")).font(semibold(11.0)).color(t.text_strong));
+                                        let no_source_lbl = crate::i18n::tr(lang, "No source");
                                         crate::widgets::ComboBox::from_id_salt("card_source_select_box")
-                                            .selected_text(if card.source.is_empty() { "Tanpa sumber" } else { &card.source })
+                                            .selected_text(if is_unbound_source(&card.source) { no_source_lbl } else { &card.source })
                                             .width(240.0)
                                             .show_ui(ui, |ui| {
-                                                if ui.selectable_label(card.source == "Tanpa sumber", "Tanpa sumber").clicked() {
+                                                if ui.selectable_label(is_unbound_source(&card.source), no_source_lbl).clicked() {
                                                     card.source = "Tanpa sumber".into();
                                                 }
                                                 for f in &state.content_files {
@@ -5856,7 +5971,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                                     if ui.selectable_label(card.source == f.path, &f.path).clicked() {
                                                         card.source = f.path.clone();
                                                         if card.kind == CardKind::Chart {
-                                                            load_chart_data_from_source(card, &f.path, &cached_content);
+                                                            load_chart_data_from_source(card, &f.path, &state.cached_content);
                                                         }
                                                     }
                                                 }
@@ -6412,7 +6527,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                         }
                         CardEditTab::OpsiGrafik => {
                             if card.kind == CardKind::Chart {
-                                render_chart_options_form(app, ui, card, &cached_content, t, lang);
+                                render_chart_options_form(app, ui, card, &state.cached_content, t, lang);
                             } else {
                                 ui.label(RichText::new(crate::i18n::tr(lang, "This card kind does not use chart options.")).font(FontId::proportional(11.0)).color(t.text_dim));
                             }
@@ -7955,8 +8070,8 @@ mod tests {
         );
         let det_w = 120.0; // narrow enough that `long` wraps to several lines
 
-        let h_short = measured_card_height(&painter, &short, det_w, "en");
-        let h_long = measured_card_height(&painter, &long, det_w, "en");
+        let h_short = measured_card_height(&painter, &short, det_w, "en", false);
+        let h_long = measured_card_height(&painter, &long, det_w, "en", false);
 
         let interact = ctx.global_style().spacing.interact_size.y;
         // PAD_Y (12) + three LINE_GAPs (2) + four rows at the interactive minimum.
@@ -9961,5 +10076,41 @@ Triwulan IV,162.7,8.2\n";
         assert!(csv_str.contains("Penduduk -- Laki-laki"));
         assert!(csv_str.contains("Karawang,100,102"));
         assert!(files.iter().any(|f| f.path == "csv/T01.csv"));
+    }
+
+    #[test]
+    fn format_card_source_display_extracts_basename_and_handles_unbound() {
+        assert_eq!(format_card_source_display("csv/01_01_penduduk.csv", "en"), "01_01_penduduk.csv");
+        assert_eq!(format_card_source_display(r"text\a02_kata_pengantar.rtf", "en"), "a02_kata_pengantar.rtf");
+        assert_eq!(format_card_source_display("Manual", "en"), "Manual");
+        assert_eq!(format_card_source_display("", "en"), "No source");
+        assert_eq!(format_card_source_display("Tanpa sumber", "en"), "No source");
+    }
+
+    #[test]
+    fn workspace_qa_audit_detects_missing_titles_and_unbound_sources() {
+        let mut st = OrchestratorWorkspaceState::default();
+        st.cards.clear();
+        assert!(!run_workspace_qa_audit(&st).is_empty(), "empty workspace must report a QA issue");
+
+        st.cards.push(PublicationCard::new_with(CardKind::Cover, "Sampul", "", "Manual", 1, true));
+        st.cards.push(PublicationCard::new_with(CardKind::Table, "Tabel 1.1", "", "Tanpa sumber", 2, true));
+        st.cards.push(PublicationCard::new_with(CardKind::Narrative, "   ", "", "Manual", 3, true));
+
+        let issues = run_workspace_qa_audit(&st);
+        assert_eq!(issues.len(), 2, "expected unbound source + missing title issues, got: {issues:?}");
+
+        st.cards[1].source = "Manual".into();
+        st.cards[2].title = "Pendahuluan".into();
+        assert!(run_workspace_qa_audit(&st).is_empty(), "repaired workspace should pass QA audit");
+    }
+
+    #[test]
+    fn card_kind_default_tag_is_non_empty_for_every_kind() {
+        for kind in CardKind::ALL {
+            assert!(!kind.default_tag().is_empty());
+            let card = PublicationCard::new_with(kind, "Title", "", "Manual", 1, true);
+            assert_eq!(card.tag1, kind.default_tag());
+        }
     }
 }
