@@ -14,7 +14,6 @@ use crate::DesignApp;
 use crate::theme::Tokens;
 use crate::widgets::{divider, full_width, outline_button, rule, section, selection_band};
 
-#[path = "excel.rs"]
 pub mod excel;
 
 #[path = "locale.rs"]
