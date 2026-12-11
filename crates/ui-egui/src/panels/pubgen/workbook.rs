@@ -332,9 +332,12 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
         state.is_dirty = true;
     }
 
-    // Reserve space at bottom for the Excel-like sheet tab strip
+    // Reserve exact bottom strip height above the status bar so sheet tabs are never clipped
     let tab_bar_h = 34.0;
-    let body_h = (ui.available_height() - tab_bar_h - 4.0).max(180.0);
+    let avail = ui.available_rect_before_wrap();
+    let body_h = (avail.height() - tab_bar_h).max(160.0);
+    let body_rect = egui::Rect::from_min_size(avail.min, egui::vec2(avail.width(), body_h));
+    let tab_rect = egui::Rect::from_min_size(egui::pos2(avail.min.x, body_rect.max.y), egui::vec2(avail.width(), tab_bar_h));
 
     // 2. Active Sheet Body
     let active_idx = state.active_workbook_sheet.min(state.workbook.sheets.len().saturating_sub(1));
@@ -349,126 +352,134 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
         set_scratch(&ctx, None);
     }
 
-    egui::Frame::NONE
-        .fill(t.panel_darker)
-        .inner_margin(Margin::same(8))
-        .show(ui, |ui| {
-            ui.set_min_height(body_h);
-            ui.set_max_height(body_h);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(body_rect), |ui| {
+        egui::Frame::NONE
+            .fill(t.panel_darker)
+            .inner_margin(Margin::same(8))
+            .show(ui, |ui| {
+                ui.set_min_height((body_h - 16.0).max(140.0));
+                ui.set_max_height((body_h - 16.0).max(140.0));
 
-            // Compact sheet header strip (ID, kind badge, reorder/duplicate/delete)
-            ui.horizontal(|ui| {
-                let sheet = &mut state.workbook.sheets[active_idx];
-                let (badge, badge_color) = sheet_badge(sheet.kind, &t);
-                egui::Frame::NONE
-                    .fill(badge_color.gamma_multiply(0.18))
-                    .corner_radius(CornerRadius::same(4))
-                    .inner_margin(Margin::symmetric(6, 2))
-                    .show(ui, |ui| {
-                        ui.label(RichText::new(badge).font(semibold(10.5)).color(badge_color));
-                    });
-
-                ui.label(RichText::new(crate::i18n::tr(&lang, "Sheet ID:")).font(FontId::proportional(11.0)).color(t.text_dim));
-                if ui.add(egui::TextEdit::singleline(&mut sheet.id).desired_width(110.0)).changed() {
-                    state.is_dirty = true;
-                }
-                ui.label(RichText::new(crate::i18n::tr(&lang, "Title (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
-                if ui.add(egui::TextEdit::singleline(&mut sheet.title_id).desired_width(240.0)).changed() {
-                    state.is_dirty = true;
-                }
-                let mut title_en = sheet.title_en.clone().unwrap_or_default();
-                ui.label(RichText::new(crate::i18n::tr(&lang, "Title (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
-                if ui.add(egui::TextEdit::singleline(&mut title_en).desired_width(200.0)).changed() {
-                    sheet.title_en = if title_en.trim().is_empty() { None } else { Some(title_en) };
-                    state.is_dirty = true;
-                }
-
-                ui.with_layout(Layout::right_to_left(EAlign::Center), |ui| {
-                    if state.workbook.sheets.len() > 1 && ui.button("×").on_hover_text(crate::i18n::tr(&lang, "Delete sheet")).clicked() {
-                        delete_active_sheet = true;
-                    }
-                    if ui.button(crate::i18n::tr(&lang, "Duplicate")).clicked() {
-                        duplicate_active_sheet = true;
-                    }
-                    if active_idx + 1 < state.workbook.sheets.len() && ui.button("▶").on_hover_text(crate::i18n::tr(&lang, "Move sheet right")).clicked() {
-                        move_sheet_delta = 1;
-                    }
-                    if active_idx > 0 && ui.button("◀").on_hover_text(crate::i18n::tr(&lang, "Move sheet left")).clicked() {
-                        move_sheet_delta = -1;
-                    }
-                });
-            });
-
-            ui.separator();
-
-            match active_kind {
-                SheetKind::Table => {
-                    let sheet = &mut state.workbook.sheets[active_idx];
-                    if render_table_sheet_editor(ui, sheet, &t, &lang) {
-                        sync_sheet_payload_to_cache(sheet, &mut state.cached_content, &mut state.content_files);
-                        state.is_dirty = true;
-                    }
-                }
-                SheetKind::Chart => {
-                    let sheet = &mut state.workbook.sheets[active_idx];
-                    if render_chart_sheet_editor(ui, sheet, &t, &lang) {
-                        sync_sheet_payload_to_cache(sheet, &mut state.cached_content, &mut state.content_files);
-                        state.is_dirty = true;
-                    }
-                }
-                SheetKind::CoverMeta => {
-                    let sheet = &mut state.workbook.sheets[active_idx];
-                    if render_cover_meta_sheet_editor(ui, sheet, &t, &lang) {
-                        state.is_dirty = true;
-                    }
-                }
-                SheetKind::RichDoc => {
-                    render_wysiwyg_rich_doc_editor(app, ui, &mut state, active_idx, &mut editing_en, &t, &lang);
-                }
-            }
-        });
-
-    // 3. Bottom Excel-Style Sheet Tab Strip
-    egui::Frame::NONE
-        .fill(t.tab_strip)
-        .stroke(Stroke::new(1.0, t.border))
-        .inner_margin(Margin::symmetric(8, 4))
-        .show(ui, |ui| {
-            ScrollArea::horizontal().id_salt("pubgen_workbook_sheet_tabs").show(ui, |ui| {
+                // Compact sheet header strip (ID, kind badge, reorder/duplicate/delete)
                 ui.horizontal(|ui| {
-                    for (idx, sheet) in state.workbook.sheets.iter().enumerate() {
-                        let selected = idx == state.active_workbook_sheet;
-                        let (badge_icon, badge_color) = sheet_short_icon(sheet.kind, &t);
-                        let label = format!("{badge_icon} {}", sheet.id);
-                        let fill = if selected { t.panel } else { Color32::TRANSPARENT };
-                        let stroke = if selected { Stroke::new(1.0, t.accent) } else { Stroke::new(1.0, t.border) };
-                        let resp = egui::Frame::NONE
-                            .fill(fill)
-                            .stroke(stroke)
-                            .corner_radius(CornerRadius::same(4))
-                            .inner_margin(Margin::symmetric(8, 3))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(label)
-                                        .font(if selected { semibold(11.0) } else { FontId::proportional(11.0) })
-                                        .color(if selected { t.text_strong } else { badge_color }),
-                                )
-                            })
-                            .response
-                            .interact(egui::Sense::click());
-                        if resp.clicked() {
-                            state.active_workbook_sheet = idx;
+                    let sheet = &mut state.workbook.sheets[active_idx];
+                    let (badge, badge_color) = sheet_badge(sheet.kind, &t);
+                    egui::Frame::NONE
+                        .fill(badge_color.gamma_multiply(0.18))
+                        .corner_radius(CornerRadius::same(4))
+                        .inner_margin(Margin::symmetric(6, 2))
+                        .show(ui, |ui| {
+                            ui.label(RichText::new(badge).font(semibold(10.5)).color(badge_color));
+                        });
+
+                    ui.label(RichText::new(crate::i18n::tr(&lang, "Sheet ID:")).font(FontId::proportional(11.0)).color(t.text_dim));
+                    if ui.add(egui::TextEdit::singleline(&mut sheet.id).desired_width(110.0)).changed() {
+                        state.is_dirty = true;
+                    }
+                    ui.label(RichText::new(crate::i18n::tr(&lang, "Title (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
+                    if ui.add(egui::TextEdit::singleline(&mut sheet.title_id).desired_width(240.0)).changed() {
+                        state.is_dirty = true;
+                    }
+                    let mut title_en = sheet.title_en.clone().unwrap_or_default();
+                    ui.label(RichText::new(crate::i18n::tr(&lang, "Title (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
+                    if ui.add(egui::TextEdit::singleline(&mut title_en).desired_width(200.0)).changed() {
+                        sheet.title_en = if title_en.trim().is_empty() { None } else { Some(title_en) };
+                        state.is_dirty = true;
+                    }
+
+                    ui.with_layout(Layout::right_to_left(EAlign::Center), |ui| {
+                        if state.workbook.sheets.len() > 1 && ui.button("×").on_hover_text(crate::i18n::tr(&lang, "Delete sheet")).clicked() {
+                            delete_active_sheet = true;
+                        }
+                        if ui.button(crate::i18n::tr(&lang, "Duplicate")).clicked() {
+                            duplicate_active_sheet = true;
+                        }
+                        if active_idx + 1 < state.workbook.sheets.len()
+                            && ui.button("▶").on_hover_text(crate::i18n::tr(&lang, "Move sheet right")).clicked()
+                        {
+                            move_sheet_delta = 1;
+                        }
+                        if active_idx > 0 && ui.button("◀").on_hover_text(crate::i18n::tr(&lang, "Move sheet left")).clicked() {
+                            move_sheet_delta = -1;
+                        }
+                    });
+                });
+
+                ui.separator();
+
+                match active_kind {
+                    SheetKind::Table => {
+                        let sheet = &mut state.workbook.sheets[active_idx];
+                        if render_table_sheet_editor(ui, sheet, &t, &lang) {
+                            sync_sheet_payload_to_cache(sheet, &mut state.cached_content, &mut state.content_files);
+                            state.is_dirty = true;
                         }
                     }
-                    if ui.button("+").on_hover_text(crate::i18n::tr(&lang, "Add Table Sheet")).clicked() {
-                        let sheet = make_new_sheet(&state.workbook, SheetKind::Table);
-                        state.workbook.sheets.push(sheet);
-                        state.active_workbook_sheet = state.workbook.sheets.len().saturating_sub(1);
-                        state.is_dirty = true;
+                    SheetKind::Chart => {
+                        let sheet = &mut state.workbook.sheets[active_idx];
+                        if render_chart_sheet_editor(ui, sheet, &t, &lang) {
+                            sync_sheet_payload_to_cache(sheet, &mut state.cached_content, &mut state.content_files);
+                            state.is_dirty = true;
+                        }
                     }
+                    SheetKind::CoverMeta => {
+                        let sheet = &mut state.workbook.sheets[active_idx];
+                        if render_cover_meta_sheet_editor(ui, sheet, &t, &lang) {
+                            state.is_dirty = true;
+                        }
+                    }
+                    SheetKind::RichDoc => {
+                        render_wysiwyg_rich_doc_editor(app, ui, &mut state, active_idx, &mut editing_en, &t, &lang);
+                    }
+                }
+            });
+    });
+
+    // 3. Bottom Excel-Style Sheet Tab Strip
+    ui.scope_builder(egui::UiBuilder::new().max_rect(tab_rect), |ui| {
+        egui::Frame::NONE
+            .fill(t.tab_strip)
+            .stroke(Stroke::new(1.0, t.border))
+            .inner_margin(Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                ui.set_min_height((tab_bar_h - 8.0).max(24.0));
+                ScrollArea::horizontal().id_salt("pubgen_workbook_sheet_tabs").show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        for (idx, sheet) in state.workbook.sheets.iter().enumerate() {
+                            let selected = idx == state.active_workbook_sheet;
+                            let (badge_icon, badge_color) = sheet_short_icon(sheet.kind, &t);
+                            let label = format!("{badge_icon} {}", sheet.id);
+                            let fill = if selected { t.panel } else { Color32::TRANSPARENT };
+                            let stroke = if selected { Stroke::new(1.0, t.accent) } else { Stroke::new(1.0, t.border) };
+                            let resp = egui::Frame::NONE
+                                .fill(fill)
+                                .stroke(stroke)
+                                .corner_radius(CornerRadius::same(4))
+                                .inner_margin(Margin::symmetric(8, 3))
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(label)
+                                            .font(if selected { semibold(11.0) } else { FontId::proportional(11.0) })
+                                            .color(if selected { t.text_strong } else { badge_color }),
+                                    )
+                                })
+                                .response
+                                .interact(egui::Sense::click());
+                            if resp.clicked() {
+                                state.active_workbook_sheet = idx;
+                            }
+                        }
+                        if ui.button("+").on_hover_text(crate::i18n::tr(&lang, "Add Table Sheet")).clicked() {
+                            let sheet = make_new_sheet(&state.workbook, SheetKind::Table);
+                            state.workbook.sheets.push(sheet);
+                            state.active_workbook_sheet = state.workbook.sheets.len().saturating_sub(1);
+                            state.is_dirty = true;
+                        }
+                    });
                 });
             });
-        });
+    });
+    ui.allocate_rect(avail, egui::Sense::hover());
 
     // Apply sheet structural mutations
     if delete_active_sheet && state.workbook.sheets.len() > 1 {
@@ -1450,8 +1461,11 @@ mod tests {
                 ],
                 extra: std::collections::BTreeMap::new(),
             },
-            csv: vec![("01_01.csv".into(), b"Kategori,2024\nTotal,100\n".to_vec())],
-            text: vec![("R01.rtf".into(), b"{\\rtf1\\ansi Ringkasan hasil.}".to_vec())],
+            csv: vec![
+                ("csv/01_01.csv".into(), b"Kategori,2024\nTotal,100\n".to_vec()),
+                ("csv/R01.csv".into(), b"type,R01\nsource,rtf/R01.rtf\n".to_vec()),
+            ],
+            text: vec![("rtf/R01.rtf".into(), b"{\\rtf1\\ansi Ringkasan hasil.}".to_vec())],
             assets: Vec::new(),
             warnings: Vec::new(),
         };

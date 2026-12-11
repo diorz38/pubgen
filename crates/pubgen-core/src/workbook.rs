@@ -393,13 +393,39 @@ impl Workbook {
             }
         }
 
-        // 4. Legacy CSV entries not already represented
-        for (name, bytes) in &content.csv {
-            let id = name.trim_end_matches(".csv").to_string();
+        // 4. Legacy RTF/text entries not already represented (checked BEFORE raw CSV dumps so
+        // narrative/front-matter sheets like `A02` or `R01` become WYSIWYG RichDocs, not Tables).
+        for (name, bytes) in &content.text {
+            let id = clean_entry_stem(name, &[".rtf", ".md"]);
             if seen_ids.contains(&id.to_ascii_lowercase()) {
                 continue;
             }
-            if id.to_ascii_uppercase().starts_with('C')
+            if let Ok(frag) = import_rtf_to_fragment(name, bytes)
+                && seen_ids.insert(id.to_ascii_lowercase())
+            {
+                sheets.push(WorkbookSheet {
+                    title_id: id.clone(),
+                    title_en: None,
+                    chapter_id: id.clone(),
+                    theme_override: None,
+                    id,
+                    kind: SheetKind::RichDoc,
+                    table: None,
+                    chart: None,
+                    doc_id: Some(frag),
+                    doc_en: None,
+                    meta_kv: BTreeMap::new(),
+                });
+            }
+        }
+
+        // 5. Legacy CSV entries not already represented
+        for (name, bytes) in &content.csv {
+            let id = clean_entry_stem(name, &[".csv"]);
+            if seen_ids.contains(&id.to_ascii_lowercase()) {
+                continue;
+            }
+            if is_chart_sheet_id(&id)
                 && let Ok(mut chart) = ChartData::from_csv_bytes(bytes)
                 && seen_ids.insert(id.to_ascii_lowercase())
             {
@@ -432,31 +458,6 @@ impl Workbook {
                     table: Some(tbl),
                     chart: None,
                     doc_id: None,
-                    doc_en: None,
-                    meta_kv: BTreeMap::new(),
-                });
-            }
-        }
-
-        // 5. Legacy RTF/text entries not already represented
-        for (name, bytes) in &content.text {
-            let id = name.trim_end_matches(".rtf").trim_end_matches(".md").to_string();
-            if seen_ids.contains(&id.to_ascii_lowercase()) {
-                continue;
-            }
-            if let Ok(frag) = import_rtf_to_fragment(name, bytes)
-                && seen_ids.insert(id.to_ascii_lowercase())
-            {
-                sheets.push(WorkbookSheet {
-                    title_id: id.clone(),
-                    title_en: None,
-                    chapter_id: id.clone(),
-                    theme_override: None,
-                    id,
-                    kind: SheetKind::RichDoc,
-                    table: None,
-                    chart: None,
-                    doc_id: Some(frag),
                     doc_en: None,
                     meta_kv: BTreeMap::new(),
                 });
@@ -600,6 +601,22 @@ pub fn sanitize_sheet_id(raw: &str) -> String {
         .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect();
     if cleaned.is_empty() { "sheet".into() } else { cleaned }
+}
+
+fn clean_entry_stem(raw: &str, exts: &[&str]) -> String {
+    let norm = raw.replace('\\', "/");
+    let mut s = norm.rsplit('/').next().unwrap_or(&norm);
+    for ext in exts {
+        if let Some(stripped) = s.strip_suffix(ext) {
+            s = stripped;
+        }
+    }
+    s.to_string()
+}
+
+fn is_chart_sheet_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    matches!(chars.next(), Some('C' | 'c')) && chars.next().is_some_and(|c| c.is_ascii_digit())
 }
 
 fn upsert_raw(entries: &mut Vec<(String, Vec<u8>)>, key: &str, bytes: Vec<u8>) {
