@@ -455,7 +455,7 @@ mod tests {
         st.apply_profile(corp, true);
 
         assert_eq!(st.active_profile_id, "corporate_annual");
-        assert_eq!(st.card2_col_numbers, false, "Column numbers row should be false for corporate annual");
+        assert!(!st.card2_col_numbers, "Column numbers row should be false for corporate annual");
         assert_eq!(st.card2_style, 3, "Style should be 3 (horizontal rules only) for corporate annual");
         assert!(st.profile_user_locked);
     }

@@ -1,6 +1,16 @@
 //! The page generation engine: one CSV record -> one templated document page.
 
-use super::*;
+use super::{
+    DesignApp, DividerArtVals, PUBGEN_EN_UNTRANSLATED_LABEL, PubgenState, TOC_NARRATIVE_STYLE, Value, ai, compute_signature_placement,
+    detect_delimiter, detect_document_margins, divider_art, effective_col, ensure_back_cover_at_end, ensure_para_style, ensure_swatch,
+    estimate_text_width, excel, execute_insert_table_matrix_info, execute_page_from_rtf, file_en_same_as_file, frame_with_centered_arial,
+    frame_with_centered_bold_title, frame_with_font_and_style, frame_with_font_full, frame_with_style, frame_with_style_info,
+    harmonize_signatory_block, is_chart_type, is_divider_type, is_ulasan_type, italicize_page_stories, italicize_story, json, locale,
+    parse_csv_content_with_delim, parse_table_color_theme, place_catalog_image, resolve_catalog_related_file, resolve_image_file, set_en_frame_label,
+    split_chapter_title, split_chapter_title_locale, split_chart_title, story_is_overset, story_of_frame, tag_page_title, thread_overset_table,
+};
+#[cfg(test)]
+use super::{charts, covers, toc, translate_stage};
 
 // ---------------------------------------------------------------------------
 // CSV File Ingestion (RFC 4180 parsing with quotes and delimiter sniffing)
@@ -1081,15 +1091,15 @@ pub(crate) fn format_general_report_narrative_story(app: &mut DesignApp, fid: u6
 
 fn set_brs_page_margins(app: &mut DesignApp, page_idx: usize, margins: designcraft_doc::Margins) {
     let _ = app.session.edit(|doc, _| {
-        if let Some((si, pi)) = doc.page_loc(page_idx) {
-            if let Some(sp) = doc.spreads.get_mut(si) {
-                let sp = std::sync::Arc::make_mut(sp);
-                if let Some(pg) = sp.pages.get_mut(pi) {
-                    pg.margins = margins;
-                    pg.local_margins = true;
-                }
-                sp.relayout();
+        if let Some((si, pi)) = doc.page_loc(page_idx)
+            && let Some(sp) = doc.spreads.get_mut(si)
+        {
+            let sp = std::sync::Arc::make_mut(sp);
+            if let Some(pg) = sp.pages.get_mut(pi) {
+                pg.margins = margins;
+                pg.local_margins = true;
             }
+            sp.relayout();
         }
         Ok(Value::Null)
     });
@@ -1125,11 +1135,9 @@ fn get_page_items_bottom(app: &DesignApp, page_idx: usize) -> Option<f64> {
     let mut found = false;
     for it in &sp.items {
         let b = it.bounds();
-        if b.x0 >= pg_bounds.x0 && b.x1 <= pg_bounds.x1 + 10.0 {
-            if b.y1 > max_y {
-                max_y = b.y1;
-                found = true;
-            }
+        if b.x0 >= pg_bounds.x0 && b.x1 <= pg_bounds.x1 + 10.0 && b.y1 > max_y {
+            max_y = b.y1;
+            found = true;
         }
     }
     if found { Some(max_y) } else { None }
@@ -1393,14 +1401,13 @@ fn execute_generate_pages_brs(
                 let sheet_data = excel::ExcelSheetData { name: num_val.to_string(), grid, merges: Vec::new() };
                 if let Some(mut chart_spec) = super::charts::spec::parse_chart_spec(&sheet_data) {
                     chart_spec.include_data_table = true;
-                    if let Ok((cats, vals)) = super::charts::spec::extract_chart_data(&sheet_data, &chart_spec) {
-                        if let Ok(layout) = super::charts::layout::compute_layout(&chart_spec, &cats, &vals, chart_margin, st.bilingual_output) {
-                            let palette = if !theme_val.is_empty() { vec![theme_val.to_string()] } else { Vec::new() };
-                            let _ =
-                                super::charts::emitter::emit_chart(app, spread_idx, &chart_spec, &layout, &palette, st.bilingual_output, &brs_font);
-                            rendered = true;
-                            vector_charts_count = vector_charts_count.saturating_add(1);
-                        }
+                    if let Ok((cats, vals)) = super::charts::spec::extract_chart_data(&sheet_data, &chart_spec)
+                        && let Ok(layout) = super::charts::layout::compute_layout(&chart_spec, &cats, &vals, chart_margin, st.bilingual_output)
+                    {
+                        let palette = if !theme_val.is_empty() { vec![theme_val.to_string()] } else { Vec::new() };
+                        let _ = super::charts::emitter::emit_chart(app, spread_idx, &chart_spec, &layout, &palette, st.bilingual_output, &brs_font);
+                        rendered = true;
+                        vector_charts_count = vector_charts_count.saturating_add(1);
                     }
                 }
             }
@@ -1463,28 +1470,26 @@ fn execute_generate_pages_brs(
                 effective_col(999, &st.card1_headers, &["section_en", "sectionen", "subtitle_en", "subtitleen", "subbaben", "subjudulen"], 999);
             let section_val = row.get(section_col).map(String::as_str).unwrap_or("").trim();
             let section_en_val = row.get(section_en_col).map(String::as_str).unwrap_or("").trim();
-            if !section_val.is_empty() {
-                if let Some((sub_text, slash_idx_opt)) =
+            if !section_val.is_empty()
+                && let Some((sub_text, slash_idx_opt)) =
                     format_table_page_subtitle(section_val, if section_en_val.is_empty() { None } else { Some(section_en_val) })
+            {
+                let sub_rect = [margin.x0, cur_y, margin.x1, cur_y + 18.0];
+                if let Some(story) = frame_with_font_full(
+                    app,
+                    spread_idx,
+                    sub_rect,
+                    &sub_text,
+                    &brs_font,
+                    Some("Bold"),
+                    10.5,
+                    Some(designcraft_doc::story::BASIC_PARAGRAPH),
+                ) && let Some(slash_idx) = slash_idx_opt
                 {
-                    let sub_rect = [margin.x0, cur_y, margin.x1, cur_y + 18.0];
-                    if let Some(story) = frame_with_font_full(
-                        app,
-                        spread_idx,
-                        sub_rect,
-                        &sub_text,
-                        &brs_font,
-                        Some("Bold"),
-                        10.5,
-                        Some(designcraft_doc::story::BASIC_PARAGRAPH),
-                    ) {
-                        if let Some(slash_idx) = slash_idx_opt {
-                            let total_chars = sub_text.chars().count();
-                            locale::italicize_ranges_style(app, story, &sub_text, &[(slash_idx, total_chars)], "Bold Italic");
-                        }
-                    }
-                    cur_y += 24.0;
+                    let total_chars = sub_text.chars().count();
+                    locale::italicize_ranges_style(app, story, &sub_text, &[(slash_idx, total_chars)], "Bold Italic");
                 }
+                cur_y += 24.0;
             }
 
             // Draw table title if present
@@ -1862,12 +1867,12 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
         let title_en_v = r.get(title_en_col).map(String::as_str).unwrap_or("").trim();
         let en_str = if !title_en_v.is_empty() { title_en_v } else { st.translations.get(title_v).map(String::as_str).unwrap_or("") };
         let file_v = r.get(file_col).map(String::as_str).unwrap_or("").trim();
-        if is_ulasan_type(t_val) {
-            if let Some(ch) = extract_catalog_chapter_id(n_val, t_val, file_v, title_v) {
-                let marker = format_chapter_marker(title_v, en_str);
-                if !marker.is_empty() {
-                    chapter_titles.insert(ch, marker);
-                }
+        if is_ulasan_type(t_val)
+            && let Some(ch) = extract_catalog_chapter_id(n_val, t_val, file_v, title_v)
+        {
+            let marker = format_chapter_marker(title_v, en_str);
+            if !marker.is_empty() {
+                chapter_titles.insert(ch, marker);
             }
         }
     }
@@ -1878,14 +1883,13 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
         let title_en_v = r.get(title_en_col).map(String::as_str).unwrap_or("").trim();
         let en_str = if !title_en_v.is_empty() { title_en_v } else { st.translations.get(title_v).map(String::as_str).unwrap_or("") };
         let file_v = r.get(file_col).map(String::as_str).unwrap_or("").trim();
-        if is_divider_type(t_val) {
-            if let Some(ch) = extract_catalog_chapter_id(n_val, t_val, file_v, title_v) {
-                if let std::collections::hash_map::Entry::Vacant(e) = chapter_titles.entry(ch) {
-                    let marker = format_chapter_marker(title_v, en_str);
-                    if !marker.is_empty() {
-                        e.insert(marker);
-                    }
-                }
+        if is_divider_type(t_val)
+            && let Some(ch) = extract_catalog_chapter_id(n_val, t_val, file_v, title_v)
+            && let std::collections::hash_map::Entry::Vacant(e) = chapter_titles.entry(ch)
+        {
+            let marker = format_chapter_marker(title_v, en_str);
+            if !marker.is_empty() {
+                e.insert(marker);
             }
         }
     }
@@ -3252,15 +3256,15 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                         let grid = parse_csv_content_with_delim(&content, delim);
                         let sheet_data = excel::ExcelSheetData { name: num_val.to_string(), grid, merges: Vec::new() };
                         if let Some(map_info) = excel::parse_map_sheet(&sheet_data) {
-                            if let Some(ref t) = map_info.title {
-                                if !t.is_empty() {
-                                    detected_map_title = Some(t.clone());
-                                }
+                            if let Some(ref t) = map_info.title
+                                && !t.is_empty()
+                            {
+                                detected_map_title = Some(t.clone());
                             }
-                            if let Some(ref te) = map_info.title_en {
-                                if !te.is_empty() {
-                                    detected_map_title_en = Some(te.clone());
-                                }
+                            if let Some(ref te) = map_info.title_en
+                                && !te.is_empty()
+                            {
+                                detected_map_title_en = Some(te.clone());
                             }
                             let data_rel = map_info.data_csv_path.replace('\\', "/");
                             let data_candidate = resolve_catalog_related_file(&st.card1_path, &data_rel, "csv")
@@ -3272,16 +3276,15 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                                     let p = std::path::PathBuf::from(&data_rel);
                                     if p.is_file() { Some(p) } else { None }
                                 });
-                            if let Some(csv_p) = data_candidate {
-                                if let Ok(csv_text) = std::fs::read_to_string(&csv_p) {
-                                    if let Ok(parsed_data) = super::charts::spec::parse_map_data_csv(&csv_text) {
-                                        if !parsed_data.title.is_empty() {
-                                            detected_map_title = Some(parsed_data.title);
-                                        }
-                                        if !parsed_data.title_en.is_empty() {
-                                            detected_map_title_en = Some(parsed_data.title_en);
-                                        }
-                                    }
+                            if let Some(csv_p) = data_candidate
+                                && let Ok(csv_text) = std::fs::read_to_string(&csv_p)
+                                && let Ok(parsed_data) = super::charts::spec::parse_map_data_csv(&csv_text)
+                            {
+                                if !parsed_data.title.is_empty() {
+                                    detected_map_title = Some(parsed_data.title);
+                                }
+                                if !parsed_data.title_en.is_empty() {
+                                    detected_map_title_en = Some(parsed_data.title_en);
                                 }
                             }
                             if detected_map_title.is_some() || detected_map_title_en.is_some() {
@@ -3843,11 +3846,10 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                     Some("Bold"),
                     10.5,
                     Some(designcraft_doc::story::BASIC_PARAGRAPH),
-                ) {
-                    if let Some(slash_idx) = slash_idx_opt {
-                        let total_chars = sub_text.chars().count();
-                        locale::italicize_ranges_style(app, story, sub_text, &[(slash_idx, total_chars)], "Bold Italic");
-                    }
+                ) && let Some(slash_idx) = slash_idx_opt
+                {
+                    let total_chars = sub_text.chars().count();
+                    locale::italicize_ranges_style(app, story, sub_text, &[(slash_idx, total_chars)], "Bold Italic");
                 }
                 26.0
             } else {
@@ -3926,8 +3928,8 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                         num_val.to_string()
                     };
 
-                    if !formatted_num.is_empty() {
-                        if let Ok(res) = app.run(
+                    if !formatted_num.is_empty()
+                        && let Ok(res) = app.run(
                             "frame.create",
                             json!({
                                 "spread": spread_idx,
@@ -3936,17 +3938,16 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                                 "text": formatted_num,
                                 "caret": false
                             }),
-                        ) {
-                            if let Some(id) = res.get("id").and_then(Value::as_u64) {
-                                let _ = app.session.edit(|doc, _| {
-                                    if let Some(it) = doc.item_mut(designcraft_doc::ItemId(id)) {
-                                        it.label = "#slot:text:table_num".to_string();
-                                    }
-                                    Ok(serde_json::Value::Null)
-                                });
-                                let _ = app.run("object.fit", json!({"mode": "fitFrameToContent", "axis": "height", "ids": [id]}));
+                        )
+                        && let Some(id) = res.get("id").and_then(Value::as_u64)
+                    {
+                        let _ = app.session.edit(|doc, _| {
+                            if let Some(it) = doc.item_mut(designcraft_doc::ItemId(id)) {
+                                it.label = "#slot:text:table_num".to_string();
                             }
-                        }
+                            Ok(serde_json::Value::Null)
+                        });
+                        let _ = app.run("object.fit", json!({"mode": "fitFrameToContent", "axis": "height", "ids": [id]}));
                     }
 
                     if !title_val.is_empty() {
@@ -4201,15 +4202,14 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                                 "text": formatted_num,
                                 "caret": false
                             }),
-                        ) {
-                            if let Some(id) = res.get("id").and_then(Value::as_u64) {
-                                let _ = app.session.edit(|doc, _| {
-                                    if let Some(it) = doc.item_mut(designcraft_doc::ItemId(id)) {
-                                        it.label = "#slot:text:table_num".to_string();
-                                    }
-                                    Ok(serde_json::Value::Null)
-                                });
-                            }
+                        ) && let Some(id) = res.get("id").and_then(Value::as_u64)
+                        {
+                            let _ = app.session.edit(|doc, _| {
+                                if let Some(it) = doc.item_mut(designcraft_doc::ItemId(id)) {
+                                    it.label = "#slot:text:table_num".to_string();
+                                }
+                                Ok(serde_json::Value::Null)
+                            });
                         }
                     }
 
@@ -4478,7 +4478,10 @@ pub(super) fn substitute_a02_placeholders(app: &mut DesignApp, st: &PubgenState)
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::testutil::*;
+    #[allow(clippy::wildcard_imports)]
+    use super::super::testutil::*;
+    #[allow(clippy::wildcard_imports)]
+    use super::super::*;
     use super::*;
     use std::collections::HashMap;
 

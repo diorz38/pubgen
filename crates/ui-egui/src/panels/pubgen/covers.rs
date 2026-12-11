@@ -1,4 +1,6 @@
-use super::*;
+use super::{CoverArtVals, DesignApp, PubgenState, Value, cover_art, ensure_swatch, json};
+#[cfg(test)]
+use super::{ai_cover, ai_cover_job};
 use designcraft_imagegen as imagegen;
 
 /// Index of the "Modern Horizon" cover style — the one traced from the reference annual-report
@@ -1698,12 +1700,12 @@ pub fn parse_flexible_date(raw: &str) -> Option<chrono::NaiveDate> {
         } else {
             None
         };
-        if let Some(base_date) = base {
-            if let Some(date) = base_date.checked_add_signed(chrono::Duration::days(days)) {
-                use chrono::Datelike;
-                if (1900..=2100).contains(&date.year()) {
-                    return Some(date);
-                }
+        if let Some(base_date) = base
+            && let Some(date) = base_date.checked_add_signed(chrono::Duration::days(days))
+        {
+            use chrono::Datelike;
+            if (1900..=2100).contains(&date.year()) {
+                return Some(date);
             }
         }
     }
@@ -2727,6 +2729,8 @@ pub(super) fn add_cover_text_frame(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::super::state::default_cover_title;
+    #[allow(clippy::wildcard_imports)]
+    use super::super::*;
     use super::*;
 
     #[test]
@@ -3959,10 +3963,10 @@ pub(crate) mod tests {
                 let p = entry.path();
                 if let Some(ext) = p.extension().and_then(|s| s.to_str()) {
                     let ext_lower = ext.to_lowercase();
-                    if matches!(ext_lower.as_str(), "rtf" | "png" | "jpg" | "jpeg" | "csv") {
-                        if let Some(file_name) = p.file_name() {
-                            let _ = std::fs::copy(&p, dir.join(file_name));
-                        }
+                    if matches!(ext_lower.as_str(), "rtf" | "png" | "jpg" | "jpeg" | "csv")
+                        && let Some(file_name) = p.file_name()
+                    {
+                        let _ = std::fs::copy(&p, dir.join(file_name));
                     }
                 }
             }

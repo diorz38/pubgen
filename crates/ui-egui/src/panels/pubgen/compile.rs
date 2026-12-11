@@ -456,6 +456,7 @@ fn is_zero_u32(val: &u32) -> bool {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
+#[derive(Default)]
 pub(crate) struct PagePlanEntry {
     /// 1-based page number; 0 = the row produced no page.
     pub page: usize,
@@ -477,21 +478,6 @@ pub(crate) struct PagePlanEntry {
     /// The catalog row's data file (table CSV, image) when it has one.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub file: String,
-}
-
-impl Default for PagePlanEntry {
-    fn default() -> Self {
-        Self {
-            page: 0,
-            kind: String::new(),
-            chapter: 0,
-            number: String::new(),
-            title: String::new(),
-            list: String::new(),
-            source: String::new(),
-            file: String::new(),
-        }
-    }
 }
 
 /// The profile a manifest builds with: the embedded version 2 definition when present, else the
@@ -601,18 +587,17 @@ impl CompilePlan {
         let mut warnings = Vec::new();
 
         let mut manifest = manifest;
-        if let Some(prof) = effective_profile(&manifest) {
-            if (manifest.document.margins_mm.top - DEFAULT_MARGIN_TOP_MM).abs() < 1e-4
-                && (manifest.document.margins_mm.bottom - DEFAULT_MARGIN_BOTTOM_MM).abs() < 1e-4
-            {
-                manifest.document.margins_mm = MarginSpec {
-                    top: prof.geometry.margins_mm.top,
-                    bottom: prof.geometry.margins_mm.bottom,
-                    inside: prof.geometry.margins_mm.inside,
-                    outside: prof.geometry.margins_mm.outside,
-                };
-                manifest.document.facing_pages = prof.geometry.facing_pages;
-            }
+        if let Some(prof) = effective_profile(&manifest)
+            && (manifest.document.margins_mm.top - DEFAULT_MARGIN_TOP_MM).abs() < 1e-4
+            && (manifest.document.margins_mm.bottom - DEFAULT_MARGIN_BOTTOM_MM).abs() < 1e-4
+        {
+            manifest.document.margins_mm = MarginSpec {
+                top: prof.geometry.margins_mm.top,
+                bottom: prof.geometry.margins_mm.bottom,
+                inside: prof.geometry.margins_mm.inside,
+                outside: prof.geometry.margins_mm.outside,
+            };
+            manifest.document.facing_pages = prof.geometry.facing_pages;
         }
         let chapters = plan_chapters(dir, &manifest, &mut warnings)?;
         let output_document = output_path(dir, manifest_path, &manifest, &mut warnings)?;
@@ -1937,27 +1922,27 @@ fn ask_for_manifest(app: &mut DesignApp) {
     let _ = app.ask_open("pubgenPackage", crate::app::file_dialogs::Bound::App, move |_app, path| {
         let p_path = Path::new(&path);
         let ext = p_path.extension().and_then(std::ffi::OsStr::to_str).map(|e| e.to_ascii_lowercase());
-        if ext.as_deref() == Some("pubgen") {
-            if let Ok(opened) = pubgen_core::container::open_pubgen(p_path) {
-                if let Some(ctx) = &ctx {
-                    crate::dock::pubgen::workspace::sync_external_workspace(
-                        ctx,
-                        &path,
-                        &opened.metadata,
-                        &opened.tm,
-                        &opened.content.csv,
-                        &opened.content.text,
-                        &opened.content.assets,
-                    );
-                    crate::dock::pubgen::workspace::set_workspace_glossary(ctx, &opened.glossary.entries);
-                    let mut orch = crate::dock::pubgen::workspace::get_state(ctx);
-                    orch.workbook = pubgen_core::Workbook::from_project_content(&opened.metadata, &opened.content);
-                    orch.active_workbook_sheet = 0;
-                    crate::dock::pubgen::workspace::set_state(ctx, orch);
-                    ctx.request_repaint();
-                }
-                return Ok(Value::Null);
+        if ext.as_deref() == Some("pubgen")
+            && let Ok(opened) = pubgen_core::container::open_pubgen(p_path)
+        {
+            if let Some(ctx) = &ctx {
+                crate::dock::pubgen::workspace::sync_external_workspace(
+                    ctx,
+                    &path,
+                    &opened.metadata,
+                    &opened.tm,
+                    &opened.content.csv,
+                    &opened.content.text,
+                    &opened.content.assets,
+                );
+                crate::dock::pubgen::workspace::set_workspace_glossary(ctx, &opened.glossary.entries);
+                let mut orch = crate::dock::pubgen::workspace::get_state(ctx);
+                orch.workbook = pubgen_core::Workbook::from_project_content(&opened.metadata, &opened.content);
+                orch.active_workbook_sheet = 0;
+                crate::dock::pubgen::workspace::set_state(ctx, orch);
+                ctx.request_repaint();
             }
+            return Ok(Value::Null);
         }
         if let Some(ctx) = &ctx {
             super::with_state(ctx, |st| {
@@ -2070,11 +2055,11 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
                     let fname = p_disk.file_name().and_then(|s| s.to_str()).unwrap_or(&item.path);
                     content.text.push((fname.to_string(), bytes));
                 }
-            } else if !content.assets.iter().any(|(n, _)| clean.ends_with(n)) {
-                if let Ok(bytes) = std::fs::read(p_disk) {
-                    let fname = p_disk.file_name().and_then(|s| s.to_str()).unwrap_or(&item.path);
-                    content.assets.push((fname.to_string(), bytes));
-                }
+            } else if !content.assets.iter().any(|(n, _)| clean.ends_with(n))
+                && let Ok(bytes) = std::fs::read(p_disk)
+            {
+                let fname = p_disk.file_name().and_then(|s| s.to_str()).unwrap_or(&item.path);
+                content.assets.push((fname.to_string(), bytes));
             }
         }
     }
@@ -2517,7 +2502,7 @@ impl NewProjectDialog {
 
         let manifest_dir = save_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
 
-        let rel = |raw: &str| relative_to_proj(&manifest_dir, raw);
+        let rel = |raw: &str| relative_to_proj(manifest_dir, raw);
 
         let title = self.publication_title.trim().to_string();
 
@@ -2710,20 +2695,20 @@ pub(crate) fn compile_card_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
         {
             job.cancel();
         }
-        if !running && has_doc {
-            if ui
+        if !running
+            && has_doc
+            && ui
                 .button(crate::i18n::tr(&lang, "Rebuild TOC"))
                 .on_hover_text(crate::i18n::tr(&lang, "Rebuild all tables of contents in the active document without recompiling chapters"))
                 .clicked()
-            {
-                match rebuild_all_tocs(app, st) {
-                    Ok(msg) if !msg.is_empty() => st.compile_status = Some((msg, true)),
-                    Ok(_) => {
-                        st.compile_status =
-                            Some((crate::i18n::tr(&lang, "No Table of Contents found to rebuild in the active document").to_string(), false))
-                    }
-                    Err(e) => st.compile_status = Some((e, false)),
+        {
+            match rebuild_all_tocs(app, st) {
+                Ok(msg) if !msg.is_empty() => st.compile_status = Some((msg, true)),
+                Ok(_) => {
+                    st.compile_status =
+                        Some((crate::i18n::tr(&lang, "No Table of Contents found to rebuild in the active document").to_string(), false))
                 }
+                Err(e) => st.compile_status = Some((e, false)),
             }
         }
     });

@@ -1,6 +1,9 @@
 //! The table generation engine: CSV matrix -> native styled table items.
 
-use super::*;
+use super::{
+    DesignApp, PubgenState, TABLE_COLOR_THEMES, TableColorTheme, Value, ai, ensure_swatch, excel, is_index_or_empty, is_numeric_or_dash, json,
+    matches_pubgen_row_condition, page_utils, parse_table_color_theme, story_is_overset, target_page_index,
+};
 
 #[derive(Debug, Clone)]
 pub(crate) struct TableInsertOutput {
@@ -1044,18 +1047,17 @@ pub(crate) fn execute_insert_table_matrix_info(
                 "text": fn_str,
                 "caret": false
             }),
-        ) {
-            if let Some(fn_sid) = res.get("story").and_then(Value::as_u64) {
-                let _ = app.session.edit(|doc, _| {
-                    if let Some(story) = doc.story_mut(designcraft_doc::StoryId(fn_sid)) {
-                        story.format_chars(0..story.text.len(), |f| {
-                            f.over.size = Some(8.0);
-                        });
-                        story.rev += 1;
-                    }
-                    Ok(serde_json::Value::Null)
-                });
-            }
+        ) && let Some(fn_sid) = res.get("story").and_then(Value::as_u64)
+        {
+            let _ = app.session.edit(|doc, _| {
+                if let Some(story) = doc.story_mut(designcraft_doc::StoryId(fn_sid)) {
+                    story.format_chars(0..story.text.len(), |f| {
+                        f.over.size = Some(8.0);
+                    });
+                    story.rev += 1;
+                }
+                Ok(serde_json::Value::Null)
+            });
         }
         below_table_y = Some(fn_rect[3] + 6.0);
     }
@@ -1383,6 +1385,8 @@ pub(crate) fn estimate_text_width(text: &str, is_uppercase_kicker: bool) -> f64 
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[allow(clippy::wildcard_imports)]
+    use super::super::*;
     use super::*;
 
     #[test]

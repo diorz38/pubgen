@@ -384,25 +384,26 @@ impl Default for PublicationCard {
 
 impl PublicationCard {
     pub fn new_with(kind: CardKind, title: &str, subtitle: &str, source: &str, page: usize, is_new_page: bool) -> Self {
-        let mut card = Self::default();
-        card.kind = kind;
-        card.title = title.into();
-        card.subtitle = subtitle.into();
-        card.source = source.into();
-        card.page = page;
-        card.scope_new_page = is_new_page;
-        card.tag1 = match kind {
-            CardKind::Cover => "Sampul".into(),
-            CardKind::Narrative => "Paragraf".into(),
-            CardKind::Chart => "Grafik".into(),
-            CardKind::MapChart => "Peta Tematik".into(),
-            CardKind::Table => "Tabel".into(),
-            CardKind::Image => "Gambar".into(),
-            CardKind::Toc => "Daftar Isi".into(),
-            CardKind::Divider => "Pembatas".into(),
-        };
-        card.tag2 = if is_new_page { "Halaman Baru".into() } else { "Objek Baru".into() };
-        card
+        Self {
+            kind,
+            title: title.into(),
+            subtitle: subtitle.into(),
+            source: source.into(),
+            page,
+            scope_new_page: is_new_page,
+            tag1: match kind {
+                CardKind::Cover => "Sampul".into(),
+                CardKind::Narrative => "Paragraf".into(),
+                CardKind::Chart => "Grafik".into(),
+                CardKind::MapChart => "Peta Tematik".into(),
+                CardKind::Table => "Tabel".into(),
+                CardKind::Image => "Gambar".into(),
+                CardKind::Toc => "Daftar Isi".into(),
+                CardKind::Divider => "Pembatas".into(),
+            },
+            tag2: if is_new_page { "Halaman Baru".into() } else { "Objek Baru".into() },
+            ..Self::default()
+        }
     }
 }
 
@@ -1268,71 +1269,71 @@ pub fn apply_ingest_report_to_state(
                     // Self-healing: if pc.title is literally "subtitle" or starts with "Tabel 2 " / chapter name,
                     // or if the card's CSV has metadata rows, extract chapter/section and the real table title.
                     let matching_csv = report.csv.iter().find(|(path, _)| path == &pc.source || pc.source.ends_with(path));
-                    if let Some((_, csv_bytes)) = matching_csv {
-                        if let Ok(csv_text) = std::str::from_utf8(csv_bytes) {
-                            let lines: Vec<&str> = csv_text.lines().collect();
-                            let has_meta_lines = lines.iter().take(6).any(|l| {
-                                let lower = l.to_lowercase();
-                                lower.starts_with("title,")
-                                    || lower.starts_with("title_en,")
-                                    || lower.starts_with("subtitle,")
-                                    || lower.starts_with("subtitle_en,")
-                            });
-                            if has_meta_lines || pc.title.eq_ignore_ascii_case("subtitle") || pc.title.starts_with("Tabel 2 ") {
-                                let mut ch_opt = None;
-                                let mut ch_en_opt = None;
-                                let mut sec_opt = None;
-                                let mut sec_en_opt = None;
-                                let mut table_title_opt = None;
+                    if let Some((_, csv_bytes)) = matching_csv
+                        && let Ok(csv_text) = std::str::from_utf8(csv_bytes)
+                    {
+                        let lines: Vec<&str> = csv_text.lines().collect();
+                        let has_meta_lines = lines.iter().take(6).any(|l| {
+                            let lower = l.to_lowercase();
+                            lower.starts_with("title,")
+                                || lower.starts_with("title_en,")
+                                || lower.starts_with("subtitle,")
+                                || lower.starts_with("subtitle_en,")
+                        });
+                        if has_meta_lines || pc.title.eq_ignore_ascii_case("subtitle") || pc.title.starts_with("Tabel 2 ") {
+                            let mut ch_opt = None;
+                            let mut ch_en_opt = None;
+                            let mut sec_opt = None;
+                            let mut sec_en_opt = None;
+                            let mut table_title_opt = None;
 
-                                for l in &lines {
-                                    let trimmed = l.trim();
-                                    if trimmed.is_empty() {
-                                        continue;
-                                    }
-                                    let parts: Vec<&str> = trimmed.splitn(3, ',').collect();
-                                    let key = parts[0].trim().trim_matches('"').to_lowercase();
-                                    let val = parts.get(1).map(|s| s.trim().trim_matches('"')).unwrap_or("");
-                                    if key == "title" {
-                                        ch_opt = Some(val.to_string());
-                                    } else if key == "title_en" {
-                                        ch_en_opt = Some(val.to_string());
-                                    } else if key == "subtitle" {
-                                        sec_opt = Some(val.to_string());
-                                    } else if key == "subtitle_en" {
-                                        sec_en_opt = Some(val.to_string());
-                                    } else if table_title_opt.is_none()
-                                        && (trimmed.starts_with("Tabel ")
-                                            || trimmed.starts_with("\"Tabel ")
-                                            || trimmed.starts_with("Table ")
-                                            || trimmed.starts_with("\"Table "))
-                                    {
-                                        let unquoted = parts[0].trim().trim_matches('"');
-                                        table_title_opt = Some(unquoted.to_string());
-                                    }
+                            for l in &lines {
+                                let trimmed = l.trim();
+                                if trimmed.is_empty() {
+                                    continue;
                                 }
+                                let parts: Vec<&str> = trimmed.splitn(3, ',').collect();
+                                let key = parts[0].trim().trim_matches('"').to_lowercase();
+                                let val = parts.get(1).map(|s| s.trim().trim_matches('"')).unwrap_or("");
+                                if key == "title" {
+                                    ch_opt = Some(val.to_string());
+                                } else if key == "title_en" {
+                                    ch_en_opt = Some(val.to_string());
+                                } else if key == "subtitle" {
+                                    sec_opt = Some(val.to_string());
+                                } else if key == "subtitle_en" {
+                                    sec_en_opt = Some(val.to_string());
+                                } else if table_title_opt.is_none()
+                                    && (trimmed.starts_with("Tabel ")
+                                        || trimmed.starts_with("\"Tabel ")
+                                        || trimmed.starts_with("Table ")
+                                        || trimmed.starts_with("\"Table "))
+                                {
+                                    let unquoted = parts[0].trim().trim_matches('"');
+                                    table_title_opt = Some(unquoted.to_string());
+                                }
+                            }
 
-                                if let Some(ch) = ch_opt {
-                                    pc.settings.insert("chapter".into(), ch.clone());
-                                    pc.settings.insert("chapter_title".into(), ch);
-                                }
-                                if let Some(chen) = ch_en_opt {
-                                    pc.settings.insert("chapter_en".into(), chen.clone());
-                                    pc.settings.insert("chapter_title_en".into(), chen);
-                                }
-                                if let Some(sec) = sec_opt {
-                                    pc.settings.insert("section".into(), sec.clone());
-                                    pc.settings.insert("section_title".into(), sec.clone());
-                                    pc.settings.insert("subtitle".into(), sec);
-                                }
-                                if let Some(secen) = sec_en_opt {
-                                    pc.settings.insert("section_en".into(), secen.clone());
-                                    pc.settings.insert("section_title_en".into(), secen.clone());
-                                    pc.settings.insert("subtitle_en".into(), secen);
-                                }
-                                if let Some(tbl_title) = table_title_opt {
-                                    pc.title = tbl_title;
-                                }
+                            if let Some(ch) = ch_opt {
+                                pc.settings.insert("chapter".into(), ch.clone());
+                                pc.settings.insert("chapter_title".into(), ch);
+                            }
+                            if let Some(chen) = ch_en_opt {
+                                pc.settings.insert("chapter_en".into(), chen.clone());
+                                pc.settings.insert("chapter_title_en".into(), chen);
+                            }
+                            if let Some(sec) = sec_opt {
+                                pc.settings.insert("section".into(), sec.clone());
+                                pc.settings.insert("section_title".into(), sec.clone());
+                                pc.settings.insert("subtitle".into(), sec);
+                            }
+                            if let Some(secen) = sec_en_opt {
+                                pc.settings.insert("section_en".into(), secen.clone());
+                                pc.settings.insert("section_title_en".into(), secen.clone());
+                                pc.settings.insert("subtitle_en".into(), secen);
+                            }
+                            if let Some(tbl_title) = table_title_opt {
+                                pc.title = tbl_title;
                             }
                         }
                     }
@@ -1350,14 +1351,14 @@ pub fn apply_ingest_report_to_state(
                     for (k, v) in &report.metadata.extra {
                         pc.settings.entry(k.clone()).or_insert_with(|| v.clone());
                     }
-                    if let Some(t) = pc.settings.get("title").or_else(|| pc.settings.get("title1")) {
-                        if !t.is_empty() {
-                            pc.title = if state.selected_profile == "bps_dda" || state.selected_profile == "bps_general_report" {
-                                t.clone()
-                            } else {
-                                format!("Sampul Rilis: {t}")
-                            };
-                        }
+                    if let Some(t) = pc.settings.get("title").or_else(|| pc.settings.get("title1"))
+                        && !t.is_empty()
+                    {
+                        pc.title = if state.selected_profile == "bps_dda" || state.selected_profile == "bps_general_report" {
+                            t.clone()
+                        } else {
+                            format!("Sampul Rilis: {t}")
+                        };
                     }
                     if let Some(t2) = pc.settings.get("title2").filter(|s| !s.trim().is_empty()) {
                         pc.cover_title2 = t2.clone();
@@ -1932,25 +1933,25 @@ pub(crate) fn sync_card_to_pubgen_state(card: &PublicationCard, state: &Orchestr
     pubgen_st.cover_map_custom_path = card.cover_map_custom_path.clone();
     pubgen_st.cover_include_inside_back = card.cover_inside_back;
 
-    if let Some(h) = card.settings.get("image_hero").or_else(|| card.settings.get("imagehero")).or_else(|| card.settings.get("image")) {
-        if !h.trim().is_empty() {
-            pubgen_st.cover_image_skyline = h.clone();
-        }
+    if let Some(h) = card.settings.get("image_hero").or_else(|| card.settings.get("imagehero")).or_else(|| card.settings.get("image"))
+        && !h.trim().is_empty()
+    {
+        pubgen_st.cover_image_skyline = h.clone();
     }
-    if let Some(l) = card.settings.get("image_landscape").or_else(|| card.settings.get("imagelandscape")).or_else(|| card.settings.get("landscape")) {
-        if !l.trim().is_empty() {
-            pubgen_st.cover_image_landscape = l.clone();
-        }
+    if let Some(l) = card.settings.get("image_landscape").or_else(|| card.settings.get("imagelandscape")).or_else(|| card.settings.get("landscape"))
+        && !l.trim().is_empty()
+    {
+        pubgen_st.cover_image_landscape = l.clone();
     }
-    if let Some(lg) = card.settings.get("logo").or_else(|| card.settings.get("officelogo")) {
-        if !lg.trim().is_empty() {
-            pubgen_st.cover_image_logo = lg.clone();
-        }
+    if let Some(lg) = card.settings.get("logo").or_else(|| card.settings.get("officelogo"))
+        && !lg.trim().is_empty()
+    {
+        pubgen_st.cover_image_logo = lg.clone();
     }
-    if let Some(ev) = card.settings.get("event_theme").or_else(|| card.settings.get("themeevent")).or_else(|| card.settings.get("backcover")) {
-        if !ev.trim().is_empty() {
-            pubgen_st.cover_image_back = ev.clone();
-        }
+    if let Some(ev) = card.settings.get("event_theme").or_else(|| card.settings.get("themeevent")).or_else(|| card.settings.get("backcover"))
+        && !ev.trim().is_empty()
+    {
+        pubgen_st.cover_image_back = ev.clone();
     }
 }
 
@@ -2149,10 +2150,10 @@ fn pgs_orchestrator_home_logo_texture(ctx: &egui::Context) -> Option<egui::Textu
 /// Windows package ships at `samples\<profile>`, so the sample buttons work in a portable app too.
 fn sample_file_candidates(relative: &str) -> Vec<std::path::PathBuf> {
     let mut candidates = vec![std::path::Path::new("plan/pubgen/samples").join(relative), std::path::Path::new("samples").join(relative)];
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            candidates.push(dir.join("samples").join(relative));
-        }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join("samples").join(relative));
     }
     candidates.push(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plan/pubgen/samples").join(relative));
     candidates
@@ -2743,11 +2744,11 @@ fn render_expanded_dock(
                 super::translate_stage::review_pane(ui, &mut state.tm, &mut dirty);
                 if dirty && !state.is_dirty {
                     for card in &mut state.cards {
-                        if let Some(entry) = state.tm.lookup(&card.title) {
-                            if !entry.target.is_empty() {
-                                card.title_en = entry.target.clone();
-                                card.settings.insert("title_en".into(), entry.target.clone());
-                            }
+                        if let Some(entry) = state.tm.lookup(&card.title)
+                            && !entry.target.is_empty()
+                        {
+                            card.title_en = entry.target.clone();
+                            card.settings.insert("title_en".into(), entry.target.clone());
                         }
                     }
                 }
@@ -2775,13 +2776,13 @@ fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
         ui.label(RichText::new(crate::i18n::tr(lang, "Sources & Content")).font(semibold(12.0)).color(t.text_strong));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             // Home button
-            let home_btn = crate::icons::button(ui, "home", 22.0, false, &crate::i18n::tr(lang, "Home"));
+            let home_btn = crate::icons::button(ui, "home", 22.0, false, crate::i18n::tr(lang, "Home"));
             if home_btn.clicked() {
                 state.view = OrchestratorView::Home;
             }
 
             // Save button
-            let save_btn = crate::icons::button(ui, "preset-save", 22.0, false, &crate::i18n::tr(lang, "Save"));
+            let save_btn = crate::icons::button(ui, "preset-save", 22.0, false, crate::i18n::tr(lang, "Save"));
             if save_btn.clicked() {
                 let now = format_now();
                 let recent = state.recent_documents.first().cloned().unwrap_or_default();
@@ -3201,19 +3202,18 @@ fn render_center_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Orchestrato
             state.status_message = Some(("Audit QA Mutu Lolos (100%)".into(), true));
         }
 
-        if let Some(pdf) = &state.last_output_pdf {
-            if ui
+        if let Some(pdf) = &state.last_output_pdf
+            && ui
                 .add(
                     egui::Button::new(RichText::new(crate::i18n::tr(lang, "View Latest PDF")).font(FontId::proportional(11.0)).color(t.accent))
                         .corner_radius(CornerRadius::same(t.radius)),
                 )
                 .on_hover_text(crate::i18n::tr(lang, "Open {path}").replace("{path}", pdf))
                 .clicked()
-            {
-                let now = format_now();
-                state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Opening release file: {path}").replace("{path}", pdf)));
-                state.status_message = Some(("Membuka berkas PDF".into(), true));
-            }
+        {
+            let now = format_now();
+            state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Opening release file: {path}").replace("{path}", pdf)));
+            state.status_message = Some(("Membuka berkas PDF".into(), true));
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -3235,13 +3235,13 @@ fn render_center_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Orchestrato
         let tab2_title = crate::i18n::tr(lang, "Visual Live Preview");
         let tab3_title = crate::i18n::tr(lang, "Execution Log");
 
-        if tab_button(ui, &tab1_title, is_tab1, t).clicked() {
+        if tab_button(ui, tab1_title, is_tab1, t).clicked() {
             state.center_tab = OrchestratorTab::StrukturHalaman;
         }
-        if tab_button(ui, &tab2_title, is_tab2, t).clicked() {
+        if tab_button(ui, tab2_title, is_tab2, t).clicked() {
             state.center_tab = OrchestratorTab::VisualLivePreview;
         }
-        if tab_button(ui, &tab3_title, is_tab3, t).clicked() {
+        if tab_button(ui, tab3_title, is_tab3, t).clicked() {
             state.center_tab = OrchestratorTab::LogEksekusi;
         }
     });
@@ -3676,10 +3676,10 @@ fn render_facing_card(
         });
 
         // Cover Cloudflare AI quota indicator
-        if card.kind == CardKind::Cover {
-            if let Some(n) = super::with_state(ui.ctx(), |st| st.cover_quota_covers) {
-                child_ui.label(RichText::new(format!("Cloudflare AI: ~{n} covers left today")).font(FontId::proportional(11.0)).color(t.text_dim));
-            }
+        if card.kind == CardKind::Cover
+            && let Some(n) = super::with_state(ui.ctx(), |st| st.cover_quota_covers)
+        {
+            child_ui.label(RichText::new(format!("Cloudflare AI: ~{n} covers left today")).font(FontId::proportional(11.0)).color(t.text_dim));
         }
     });
 
@@ -4125,14 +4125,13 @@ pub fn detect_translation_rule_units(state: &OrchestratorWorkspaceState) -> Vec<
                     }
                     if let Some(note) = collected_units.iter().find(|u| {
                         (u.card_id == card_core_id || u.card_id == card.chapter_id) && u.role == pubgen_core::translation_units::UnitRole::TableNote
-                    }) {
-                        if seen_texts.insert(note.text.clone()) {
-                            out.push(SlotItem {
-                                name: format!("catatan_kaki_{cid}"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::TableNote),
-                                text: note.text.clone(),
-                            });
-                        }
+                    }) && seen_texts.insert(note.text.clone())
+                    {
+                        out.push(SlotItem {
+                            name: format!("catatan_kaki_{cid}"),
+                            budget: role_budget(pubgen_core::translation_units::UnitRole::TableNote),
+                            text: note.text.clone(),
+                        });
                     }
                     for (h_idx, h) in collected_units
                         .iter()
@@ -4531,35 +4530,35 @@ fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Orchestrator
                 .selected_text(RichText::new(current_label).font(FontId::proportional(11.0)))
                 .width(ui.available_width() - 8.0)
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(state.selected_profile == "bps_brs", "BPS Berita Resmi Statistik (BRS)").clicked() {
-                        if state.selected_profile != "bps_brs" {
-                            state.selected_profile = "bps_brs".into();
-                            refresh_detected_slots(state);
-                        }
+                    if ui.selectable_label(state.selected_profile == "bps_brs", "BPS Berita Resmi Statistik (BRS)").clicked()
+                        && state.selected_profile != "bps_brs"
+                    {
+                        state.selected_profile = "bps_brs".into();
+                        refresh_detected_slots(state);
                     }
-                    if ui.selectable_label(state.selected_profile == "bps_dda", "BPS Daerah Dalam Angka (DDA)").clicked() {
-                        if state.selected_profile != "bps_dda" {
-                            state.selected_profile = "bps_dda".into();
-                            refresh_detected_slots(state);
-                        }
+                    if ui.selectable_label(state.selected_profile == "bps_dda", "BPS Daerah Dalam Angka (DDA)").clicked()
+                        && state.selected_profile != "bps_dda"
+                    {
+                        state.selected_profile = "bps_dda".into();
+                        refresh_detected_slots(state);
                     }
-                    if ui.selectable_label(state.selected_profile == "bps_general_report", "BPS General Report").clicked() {
-                        if state.selected_profile != "bps_general_report" {
-                            state.selected_profile = "bps_general_report".into();
-                            refresh_detected_slots(state);
-                        }
+                    if ui.selectable_label(state.selected_profile == "bps_general_report", "BPS General Report").clicked()
+                        && state.selected_profile != "bps_general_report"
+                    {
+                        state.selected_profile = "bps_general_report".into();
+                        refresh_detected_slots(state);
                     }
-                    if ui.selectable_label(state.selected_profile == "corporate_annual", "Corporate Annual Report").clicked() {
-                        if state.selected_profile != "corporate_annual" {
-                            state.selected_profile = "corporate_annual".into();
-                            refresh_detected_slots(state);
-                        }
+                    if ui.selectable_label(state.selected_profile == "corporate_annual", "Corporate Annual Report").clicked()
+                        && state.selected_profile != "corporate_annual"
+                    {
+                        state.selected_profile = "corporate_annual".into();
+                        refresh_detected_slots(state);
                     }
-                    if ui.selectable_label(state.selected_profile == "academic_monograph", "Academic Monograph").clicked() {
-                        if state.selected_profile != "academic_monograph" {
-                            state.selected_profile = "academic_monograph".into();
-                            refresh_detected_slots(state);
-                        }
+                    if ui.selectable_label(state.selected_profile == "academic_monograph", "Academic Monograph").clicked()
+                        && state.selected_profile != "academic_monograph"
+                    {
+                        state.selected_profile = "academic_monograph".into();
+                        refresh_detected_slots(state);
                     }
                 });
 
@@ -5140,19 +5139,19 @@ fn auto_detect_chart_columns(card: &mut PublicationCard) {
     }
 
     if let Some(row1_cells) = grid.get(1) {
-        if let Some(t_idx) = headers.iter().position(|h| h == "title" || h == "judul") {
-            if let Some(t_val) = row1_cells.get(t_idx).map(|c| c.trim()) {
-                if !t_val.is_empty() && (card.title.is_empty() || card.title.starts_with("Grafik Baru") || card.title.starts_with("Objek Grafik")) {
-                    card.title = t_val.to_string();
-                }
-            }
+        if let Some(t_idx) = headers.iter().position(|h| h == "title" || h == "judul")
+            && let Some(t_val) = row1_cells.get(t_idx).map(|c| c.trim())
+            && !t_val.is_empty()
+            && (card.title.is_empty() || card.title.starts_with("Grafik Baru") || card.title.starts_with("Objek Grafik"))
+        {
+            card.title = t_val.to_string();
         }
-        if let Some(te_idx) = headers.iter().position(|h| h == "title_en" || h == "judul_en") {
-            if let Some(te_val) = row1_cells.get(te_idx).map(|c| c.trim()) {
-                if !te_val.is_empty() && card.title_en.is_empty() {
-                    card.title_en = te_val.to_string();
-                }
-            }
+        if let Some(te_idx) = headers.iter().position(|h| h == "title_en" || h == "judul_en")
+            && let Some(te_val) = row1_cells.get(te_idx).map(|c| c.trim())
+            && !te_val.is_empty()
+            && card.title_en.is_empty()
+        {
+            card.title_en = te_val.to_string();
         }
         card.chart_data_start_row = 2;
         card.chart_data_end_row = grid.len();
@@ -5474,11 +5473,13 @@ fn render_chart_options_form(
                     card.chart_data_start_row = 2;
                     card.chart_data_end_row = 6;
                 }
-                if !card.source.is_empty() && card.source != "Tanpa sumber" && card.source != "Manual" {
-                    if ui.small_button(crate::i18n::tr(lang, "Reload From Source")).clicked() {
-                        let src = card.source.clone();
-                        load_chart_data_from_source(card, &src, cached_content);
-                    }
+                if !card.source.is_empty()
+                    && card.source != "Tanpa sumber"
+                    && card.source != "Manual"
+                    && ui.small_button(crate::i18n::tr(lang, "Reload From Source")).clicked()
+                {
+                    let src = card.source.clone();
+                    load_chart_data_from_source(card, &src, cached_content);
                 }
                 if ui.small_button(crate::i18n::tr(lang, "Auto-Detect Columns")).clicked() {
                     auto_detect_chart_columns(card);
@@ -5544,11 +5545,11 @@ fn render_chart_options_form(
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("image", crate::app::file_dialogs::Bound::App, move |_app, path| {
                         let mut st = get_state(&ctx);
-                        if let Some(idx) = st.editing_card_idx {
-                            if let Some(c) = st.cards.get_mut(idx) {
-                                c.chart_image = path.clone();
-                                c.source = path;
-                            }
+                        if let Some(idx) = st.editing_card_idx
+                            && let Some(c) = st.cards.get_mut(idx)
+                        {
+                            c.chart_image = path.clone();
+                            c.source = path;
                         }
                         set_state(&ctx, st);
                         ctx.request_repaint();
@@ -5820,11 +5821,10 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                                         .font(FontId::proportional(11.0))
                                                         .color(if reviewed { t.success } else { t.accent }),
                                                 );
-                                                if !reviewed && ui.button(RichText::new("Accept").font(FontId::proportional(11.0))).clicked() {
-                                                    if state.tm.promote(&card.title) {
+                                                if !reviewed && ui.button(RichText::new("Accept").font(FontId::proportional(11.0))).clicked()
+                                                    && state.tm.promote(&card.title) {
                                                         state.is_dirty = true;
                                                     }
-                                                }
                                             });
                                         }
                                     }
@@ -6208,13 +6208,12 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                                     let ctx = ui.ctx().clone();
                                                     let _ = app.ask_open("geojson", crate::app::file_dialogs::Bound::App, move |_app, path| {
                                                         let mut st = get_state(&ctx);
-                                                        if let Some(idx) = st.editing_card_idx {
-                                                            if let Some(c) = st.cards.get_mut(idx) {
+                                                        if let Some(idx) = st.editing_card_idx
+                                                            && let Some(c) = st.cards.get_mut(idx) {
                                                                 c.map_custom_geojson = path.clone();
                                                                 c.source = path;
                                                                 c.map_is_custom = true;
                                                             }
-                                                        }
                                                         set_state(&ctx, st);
                                                         ctx.request_repaint();
                                                         Ok(serde_json::Value::Null)
@@ -6588,18 +6587,16 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
         return;
     }
 
-    if apply_all_tables {
-        if let Some(src_card) = state.cards.get(idx).cloned() {
-            for c in &mut state.cards {
-                if c.kind == CardKind::Table {
-                    c.table_first_row_header = src_card.table_first_row_header;
-                    c.table_col_numbers = src_card.table_col_numbers;
-                    c.table_footer = src_card.table_footer;
-                    c.table_row_conditions = src_card.table_row_conditions;
-                    c.table_style = src_card.table_style.clone();
-                    c.table_theme = src_card.table_theme.clone();
-                    c.table_layout_preset = src_card.table_layout_preset.clone();
-                }
+    if apply_all_tables && let Some(src_card) = state.cards.get(idx).cloned() {
+        for c in &mut state.cards {
+            if c.kind == CardKind::Table {
+                c.table_first_row_header = src_card.table_first_row_header;
+                c.table_col_numbers = src_card.table_col_numbers;
+                c.table_footer = src_card.table_footer;
+                c.table_row_conditions = src_card.table_row_conditions;
+                c.table_style = src_card.table_style.clone();
+                c.table_theme = src_card.table_theme.clone();
+                c.table_layout_preset = src_card.table_layout_preset.clone();
             }
         }
     }
@@ -6665,15 +6662,15 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
         state.last_editing_card_idx = None;
         refresh_detected_slots(state);
     } else if close {
-        if let Some(card) = state.cards.get_mut(idx) {
-            if card.kind == CardKind::Toc {
-                card.settings.insert("toc_style".into(), card.toc_style.clone());
-                card.settings.insert("toc_columns".into(), card.toc_columns.clone());
-                card.settings.insert("toc_layout_style".into(), card.toc_layout_style.to_string());
-                card.settings.insert("toc_hanging_indent".into(), card.toc_hanging_indent.to_string());
-                card.settings.insert("toc_include_self".into(), card.toc_include_self.to_string());
-                card.settings.insert("toc_pair_bilingual".into(), card.toc_pair_bilingual.to_string());
-            }
+        if let Some(card) = state.cards.get_mut(idx)
+            && card.kind == CardKind::Toc
+        {
+            card.settings.insert("toc_style".into(), card.toc_style.clone());
+            card.settings.insert("toc_columns".into(), card.toc_columns.clone());
+            card.settings.insert("toc_layout_style".into(), card.toc_layout_style.to_string());
+            card.settings.insert("toc_hanging_indent".into(), card.toc_hanging_indent.to_string());
+            card.settings.insert("toc_include_self".into(), card.toc_include_self.to_string());
+            card.settings.insert("toc_pair_bilingual".into(), card.toc_pair_bilingual.to_string());
         }
         state.is_dirty = true;
         if state.cards.get(idx).map(|c| c.kind != CardKind::Cover).unwrap_or(false) && app.session.active().is_some() {
@@ -6734,10 +6731,10 @@ pub fn count_existing_translations(state: &OrchestratorWorkspaceState, pubgen_st
             count += 1;
         }
     }
-    if count == 0 {
-        if let Some(st) = pubgen_st {
-            count = st.translations.len();
-        }
+    if count == 0
+        && let Some(st) = pubgen_st
+    {
+        count = st.translations.len();
     }
     count
 }
@@ -6966,10 +6963,10 @@ fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceSta
         st.excel_had_cover = true;
         st.cover_include_inside_back = card.cover_inside_back;
         st.cover_style = card.cover_style_idx;
-        if !card.cover_template.trim().is_empty() {
-            if let Some(idx) = super::excel::cover_style_index(&card.cover_template) {
-                st.cover_style = idx;
-            }
+        if !card.cover_template.trim().is_empty()
+            && let Some(idx) = super::excel::cover_style_index(&card.cover_template)
+        {
+            st.cover_style = idx;
         }
         let mut cover = super::excel::ExcelCoverData {
             style: if !card.cover_template.trim().is_empty() {
@@ -7328,10 +7325,10 @@ fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceSta
         let placeholder_loc = app.session.doc().ok().and_then(|d| {
             for sp in &d.doc.spreads {
                 for it in &sp.items {
-                    if it.label == "pubgen_toc_card" {
-                        if let Some(pg) = d.doc.page_of_item(it.id) {
-                            return Some((it.id, pg));
-                        }
+                    if it.label == "pubgen_toc_card"
+                        && let Some(pg) = d.doc.page_of_item(it.id)
+                    {
+                        return Some((it.id, pg));
                     }
                 }
             }
@@ -7767,7 +7764,7 @@ fn render_translate_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, state
                 let resp1 = custom_styled_button(
                     ui,
                     [185.0, 26.0],
-                    &btn1_label,
+                    btn1_label,
                     11.0,
                     t.accent_strong,
                     Color32::WHITE,
@@ -7784,7 +7781,7 @@ fn render_translate_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, state
                 let resp2 = custom_styled_button(
                     ui,
                     [165.0, 26.0],
-                    &btn2_label,
+                    btn2_label,
                     11.0,
                     t.caption_close,
                     t.caption_close_text,

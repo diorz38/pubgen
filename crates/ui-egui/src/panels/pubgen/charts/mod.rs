@@ -35,14 +35,12 @@
 
 pub mod dialog;
 pub mod emitter;
-pub mod engine;
-pub mod geojson;
 pub mod layout;
 #[cfg(test)]
 pub mod map_load_tests;
-pub mod palette;
 pub mod spec;
 pub mod stock_maps;
+pub use pubgen_core::charts::{engine, geojson, palette};
 
 pub use dialog::ChartDialog;
 pub use emitter::{emit_chart, emit_prims};

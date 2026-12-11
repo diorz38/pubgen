@@ -1,6 +1,6 @@
 //! Style thumbnail textures: painted fallback cover previews and hover tooltips.
 
-use super::*;
+use super::{Color32, RichText, Sense, Tokens, Ui, vec2};
 
 pub(crate) fn adjust_hex(hex: &str, factor: f32) -> String {
     let clean = hex.trim().trim_start_matches('#');

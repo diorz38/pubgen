@@ -481,7 +481,7 @@ pub fn translated_body_rtf_bytes(source: &[u8], lookup: &dyn Fn(&str) -> Option<
 fn usable_target(target: Option<String>) -> Option<String> {
     target
         .map(|target| {
-            let one_line = target.replace('\r', " ").replace('\n', " ");
+            let one_line = target.replace(['\r', '\n'], " ");
             one_line.split_whitespace().collect::<Vec<_>>().join(" ")
         })
         .filter(|target| !target.is_empty())

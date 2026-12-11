@@ -5,7 +5,7 @@
 use crate::{Error, Result};
 
 pub mod auth {
-    use super::*;
+    use super::{Error, Result};
 
     pub fn eligible(_email: &str, _confirmed: bool) -> bool {
         false
@@ -25,7 +25,7 @@ pub mod auth {
 }
 
 pub mod enroll {
-    use super::*;
+    use super::{Error, Result};
 
     /// Placeholder keypair type: never constructible without the online feature.
     #[derive(Clone)]
@@ -82,7 +82,7 @@ pub mod enroll {
 }
 
 pub mod creds {
-    use super::*;
+    use super::{Error, Result};
     use std::path::Path;
 
     pub const CACHE_FILE: &str = "simentor_credentials.json";

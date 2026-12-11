@@ -354,13 +354,13 @@ pub fn normalize_chart_sheet(sheet: &ExcelSheetData) -> ExcelSheetData {
     let mut header_row_idx = None;
     for (r_idx, row) in sheet.grid.iter().enumerate() {
         let non_empty: Vec<&str> = row.iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
-        if non_empty.len() >= 3 {
-            if let Some(next_row) = sheet.grid.get(r_idx + 1) {
-                let numbers_count = next_row.iter().skip(1).filter_map(|c| parse_cell_number(c)).count();
-                if numbers_count >= 2 {
-                    header_row_idx = Some(r_idx);
-                    break;
-                }
+        if non_empty.len() >= 3
+            && let Some(next_row) = sheet.grid.get(r_idx + 1)
+        {
+            let numbers_count = next_row.iter().skip(1).filter_map(|c| parse_cell_number(c)).count();
+            if numbers_count >= 2 {
+                header_row_idx = Some(r_idx);
+                break;
             }
         }
     }
@@ -395,9 +395,9 @@ pub fn normalize_chart_sheet(sheet: &ExcelSheetData) -> ExcelSheetData {
 
     let chart_type_raw = lookup(&kv, CHART_TYPE_KEYS).unwrap_or_else(|| "line".to_string());
     let title_id = lookup(&kv, TITLE_KEYS).unwrap_or_default();
-    let clean_title_id = title_id.replace("\r\n", " ").replace('\n', " ").replace('\r', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean_title_id = title_id.replace("\r\n", " ").replace(['\n', '\r'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
     let title_en = lookup(&kv, TITLE_EN_KEYS).unwrap_or_default();
-    let clean_title_en = title_en.replace("\r\n", " ").replace('\n', " ").replace('\r', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean_title_en = title_en.replace("\r\n", " ").replace(['\n', '\r'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
 
     let mut new_grid = Vec::new();
     new_grid.push(vec!["chart_type".to_string(), chart_type_raw]);
@@ -650,15 +650,15 @@ pub fn parse_map_data_csv(content: &str) -> Result<MapCsvData, String> {
         if row.is_empty() {
             continue;
         }
-        if title.is_empty() {
-            if let Some(t) = row.get(col_title).map(|s| s.trim()).filter(|s| !s.is_empty()) {
-                title = t.to_string();
-            }
+        if title.is_empty()
+            && let Some(t) = row.get(col_title).map(|s| s.trim()).filter(|s| !s.is_empty())
+        {
+            title = t.to_string();
         }
-        if title_en.is_empty() {
-            if let Some(t) = row.get(col_title_en).map(|s| s.trim()).filter(|s| !s.is_empty()) {
-                title_en = t.to_string();
-            }
+        if title_en.is_empty()
+            && let Some(t) = row.get(col_title_en).map(|s| s.trim()).filter(|s| !s.is_empty())
+        {
+            title_en = t.to_string();
         }
 
         let cat = row.get(col_desa).map(|s| s.trim()).unwrap_or("");
@@ -673,11 +673,11 @@ pub fn parse_map_data_csv(content: &str) -> Result<MapCsvData, String> {
                 .unwrap_or("")
         };
 
-        if !cat.is_empty() {
-            if let Some(num) = parse_cell_number(val_raw) {
-                categories.push(cat.to_string());
-                values.push(num);
-            }
+        if !cat.is_empty()
+            && let Some(num) = parse_cell_number(val_raw)
+        {
+            categories.push(cat.to_string());
+            values.push(num);
         }
     }
 
@@ -851,7 +851,7 @@ mod tests {
     fn parse_cell_number_handles_english_format() {
         assert_eq!(parse_cell_number("1,234.56"), Some(1234.56));
         assert_eq!(parse_cell_number("1234"), Some(1234.0));
-        assert_eq!(parse_cell_number("3.14"), Some(3.14));
+        assert_eq!(parse_cell_number("3.25"), Some(3.25));
     }
 
     #[test]

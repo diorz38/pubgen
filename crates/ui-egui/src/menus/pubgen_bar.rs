@@ -113,7 +113,7 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
         let dc_active = mode == StudioMode::DesignCraft;
         let dc_tip = crate::i18n::tr(&app.ui.language, "DesignCraft Layout Studio");
 
-        if mode_tab_button(ui, "DesignCraft", dc_active, &dc_tip).clicked() {
+        if mode_tab_button(ui, "DesignCraft", dc_active, dc_tip).clicked() {
             set_studio_mode(ui.ctx(), StudioMode::DesignCraft);
         }
 
@@ -121,7 +121,7 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
         let orch_active = mode == StudioMode::Orchestrator;
         let orch_tip = crate::i18n::tr(&app.ui.language, "Publication Orchestrator");
 
-        if mode_tab_button(ui, "Orchestrator", orch_active, &orch_tip).clicked() {
+        if mode_tab_button(ui, "Orchestrator", orch_active, orch_tip).clicked() {
             set_studio_mode(ui.ctx(), StudioMode::Orchestrator);
             let _ = app.run("window.panel.activate", serde_json::json!({"panel": "pubgen"}));
         }
@@ -130,7 +130,7 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
         let wb_active = mode == StudioMode::Workbook;
         let wb_tip = crate::i18n::tr(&app.ui.language, "Content Workbook (Native Tables, Charts & WYSIWYG Docs)");
 
-        if mode_tab_button(ui, "Workbook", wb_active, &wb_tip).clicked() {
+        if mode_tab_button(ui, "Workbook", wb_active, wb_tip).clicked() {
             set_studio_mode(ui.ctx(), StudioMode::Workbook);
         }
 
@@ -189,7 +189,7 @@ fn workbook_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     crate::menus::menu_button(ui, crate::rtl::widget(ui, crate::i18n::tr(&lang, "Workbook")), |ui| {
         popup(ui, rtl, 260.0, |ui| {
             let wb_active = is_workbook_mode(ui.ctx());
-            if checked_item(ui, &crate::i18n::tr(&lang, "Open Content Workbook"), wb_active) {
+            if checked_item(ui, crate::i18n::tr(&lang, "Open Content Workbook"), wb_active) {
                 set_studio_mode(ui.ctx(), StudioMode::Workbook);
                 ui.close();
             }
@@ -303,15 +303,15 @@ fn view_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     crate::menus::menu_button(ui, crate::rtl::widget(ui, crate::i18n::tr(&lang, "View")), |ui| {
         popup(ui, rtl, 240.0, |ui| {
             let mode = studio_mode(ui.ctx());
-            if checked_item(ui, &crate::i18n::tr(&lang, "Publication Orchestrator"), mode == StudioMode::Orchestrator) {
+            if checked_item(ui, crate::i18n::tr(&lang, "Publication Orchestrator"), mode == StudioMode::Orchestrator) {
                 set_studio_mode(ui.ctx(), StudioMode::Orchestrator);
                 ui.close();
             }
-            if checked_item(ui, &crate::i18n::tr(&lang, "Content Workbook"), mode == StudioMode::Workbook) {
+            if checked_item(ui, crate::i18n::tr(&lang, "Content Workbook"), mode == StudioMode::Workbook) {
                 set_studio_mode(ui.ctx(), StudioMode::Workbook);
                 ui.close();
             }
-            if checked_item(ui, &crate::i18n::tr(&lang, "DesignCraft Layout Studio"), mode == StudioMode::DesignCraft) {
+            if checked_item(ui, crate::i18n::tr(&lang, "DesignCraft Layout Studio"), mode == StudioMode::DesignCraft) {
                 set_studio_mode(ui.ctx(), StudioMode::DesignCraft);
                 ui.close();
             }
@@ -324,11 +324,11 @@ fn view_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
             submenu(ui, &lang, rtl, "Language / Bahasa", 180.0, |ui| {
                 let is_id = app.ui.language == "id";
                 let is_en = app.ui.language.is_empty() || app.ui.language == "en";
-                if checked_item(ui, &crate::i18n::tr(&lang, "Bahasa Indonesia"), is_id) {
+                if checked_item(ui, crate::i18n::tr(&lang, "Bahasa Indonesia"), is_id) {
                     let _ = app.run("app.language", serde_json::json!({"lang": "id"}));
                     ui.close();
                 }
-                if checked_item(ui, &crate::i18n::tr(&lang, "English"), is_en) {
+                if checked_item(ui, crate::i18n::tr(&lang, "English"), is_en) {
                     let _ = app.run("app.language", serde_json::json!({"lang": ""}));
                     ui.close();
                 }

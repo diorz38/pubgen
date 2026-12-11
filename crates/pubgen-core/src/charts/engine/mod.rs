@@ -88,8 +88,7 @@ mod tests {
     #[test]
     fn test_render_cartesian_dual_axis_and_spline() {
         let measure = ApproxMeasure;
-        let mut data = ChartData::default();
-        data.categories = vec!["2021".into(), "2022".into(), "2023".into(), "2024".into()];
+        let mut data = ChartData { categories: vec!["2021".into(), "2022".into(), "2023".into(), "2024".into()], ..Default::default() };
 
         // Series 1: Column on primary axis
         data.series.push(SeriesData {

@@ -30,29 +30,29 @@ pub fn render_cartesian(config: &ChartConfig, data: &ChartData, style: &ChartSty
     let mut cur_h = bh - 12.0;
 
     // Title
-    if let Some(ref title) = config.title {
-        if !title.trim().is_empty() {
-            prims.push(Prim::Text {
-                x: bx + bw / 2.0,
-                y: cur_y,
-                text: title.trim().to_string(),
-                size: TITLE_SIZE,
-                color: style.text,
-                bold: true,
-                align: HAlign::Center,
-                valign: VAlign::Top,
-                rotation: 0.0,
-            });
-            let th = TITLE_SIZE * 1.5;
-            cur_y += th;
-            cur_h = (cur_h - th).max(0.0);
-        }
+    if let Some(ref title) = config.title
+        && !title.trim().is_empty()
+    {
+        prims.push(Prim::Text {
+            x: bx + bw / 2.0,
+            y: cur_y,
+            text: title.trim().to_string(),
+            size: TITLE_SIZE,
+            color: style.text,
+            bold: true,
+            align: HAlign::Center,
+            valign: VAlign::Top,
+            rotation: 0.0,
+        });
+        let th = TITLE_SIZE * 1.5;
+        cur_y += th;
+        cur_h = (cur_h - th).max(0.0);
     }
 
     // Legend reservation
     let legend_h = if config.legend != LegendPos::None && !data.series.is_empty() { 24.0 } else { 0.0 };
     if config.legend == LegendPos::Top && legend_h > 0.0 {
-        render_legend(&mut prims, config, data, style, bx, cur_y, bw, legend_h);
+        render_legend(&mut prims, data, style, bx, cur_y, bw);
         cur_y += legend_h;
         cur_h = (cur_h - legend_h).max(0.0);
     } else if config.legend == LegendPos::Bottom && legend_h > 0.0 {
@@ -173,7 +173,7 @@ pub fn render_cartesian(config: &ChartConfig, data: &ChartData, style: &ChartSty
     }
 
     // Render Data Elements: Columns, Bars, Lines, Areas
-    render_series_elements(&mut prims, data, config, &scale_p, scale_s.as_ref(), plot_box, num_cats, slot_w);
+    render_series_elements(&mut prims, data, &scale_p, scale_s.as_ref(), plot_box, num_cats, slot_w);
 
     // Draw Axis Titles if present
     if let Some(ref yt) = config.y_title {
@@ -221,7 +221,7 @@ pub fn render_cartesian(config: &ChartConfig, data: &ChartData, style: &ChartSty
     // Bottom Legend
     if config.legend == LegendPos::Bottom && legend_h > 0.0 {
         let leg_y = by + bh - legend_h - 4.0;
-        render_legend(&mut prims, config, data, style, bx, leg_y, bw, legend_h);
+        render_legend(&mut prims, data, style, bx, leg_y, bw);
     }
 
     prims
@@ -246,16 +246,7 @@ fn calculate_range(series: &[&SeriesData], _kind: ChartKind) -> (f64, f64) {
     (lo, hi)
 }
 
-fn render_series_elements(
-    prims: &mut Vec<Prim>,
-    data: &ChartData,
-    _config: &ChartConfig,
-    scale_p: &Scale,
-    scale_s: Option<&Scale>,
-    plot: Bx,
-    num_cats: usize,
-    slot_w: f32,
-) {
+fn render_series_elements(prims: &mut Vec<Prim>, data: &ChartData, scale_p: &Scale, scale_s: Option<&Scale>, plot: Bx, num_cats: usize, slot_w: f32) {
     let bar_series: Vec<&SeriesData> = data.series.iter().filter(|s| is_bar_kind(s.kind)).collect();
     let num_bar_series = bar_series.len().max(1);
 
@@ -380,7 +371,7 @@ fn is_bar_kind(k: ChartKind) -> bool {
     matches!(k, ChartKind::ColumnClustered | ChartKind::ColumnStacked | ChartKind::BarClustered | ChartKind::BarStacked)
 }
 
-fn render_legend(prims: &mut Vec<Prim>, _config: &ChartConfig, data: &ChartData, style: &ChartStyle, x: f32, y: f32, w: f32, _h: f32) {
+fn render_legend(prims: &mut Vec<Prim>, data: &ChartData, style: &ChartStyle, x: f32, y: f32, w: f32) {
     let mut cx = x + 12.0;
     for s in &data.series {
         // Swatch

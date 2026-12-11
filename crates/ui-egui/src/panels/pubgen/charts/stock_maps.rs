@@ -71,21 +71,21 @@ pub fn list_stock_map_charts() -> Vec<StockMapEntry> {
                 .collect();
 
             // Augment with any additional custom maps found in assets/pubgen/maps on disk
-            if let Some(dir) = find_maps_dir() {
-                if let Ok(entries) = std::fs::read_dir(dir) {
-                    for entry in entries.flatten() {
-                        let path = entry.path();
-                        if !path.is_file() {
-                            continue;
-                        }
+            if let Some(dir) = find_maps_dir()
+                && let Ok(entries) = std::fs::read_dir(dir)
+            {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if !path.is_file() {
+                        continue;
+                    }
 
-                        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+                    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
 
-                        if let Some(prefix) = fname.strip_suffix("_DESA.geojson").or_else(|| fname.strip_suffix("_desa.geojson")) {
-                            let id = prefix.to_uppercase();
-                            if !out.iter().any(|e| e.id == id) {
-                                out.push(StockMapEntry { id, display_name: format!("{} (Desa)", to_title_case(prefix)), path });
-                            }
+                    if let Some(prefix) = fname.strip_suffix("_DESA.geojson").or_else(|| fname.strip_suffix("_desa.geojson")) {
+                        let id = prefix.to_uppercase();
+                        if !out.iter().any(|e| e.id == id) {
+                            out.push(StockMapEntry { id, display_name: format!("{} (Desa)", to_title_case(prefix)), path });
                         }
                     }
                 }
@@ -108,23 +108,23 @@ pub fn list_stock_cover_maps() -> Vec<StockMapEntry> {
                 .collect();
 
             // Augment with any additional custom maps found in assets/pubgen/maps on disk
-            if let Some(dir) = find_maps_dir() {
-                if let Ok(entries) = std::fs::read_dir(dir) {
-                    for entry in entries.flatten() {
-                        let path = entry.path();
-                        if !path.is_file() {
-                            continue;
-                        }
+            if let Some(dir) = find_maps_dir()
+                && let Ok(entries) = std::fs::read_dir(dir)
+            {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if !path.is_file() {
+                        continue;
+                    }
 
-                        let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+                    let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
 
-                        if (fname.ends_with(".geojson") || fname.ends_with(".GEOJSON")) && !fname.to_lowercase().ends_with("_desa.geojson") {
-                            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(&fname).to_string();
+                    if (fname.ends_with(".geojson") || fname.ends_with(".GEOJSON")) && !fname.to_lowercase().ends_with("_desa.geojson") {
+                        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(&fname).to_string();
 
-                            let id = stem.to_uppercase();
-                            if !out.iter().any(|e| e.id == id) {
-                                out.push(StockMapEntry { id, display_name: format!("{} (Kecamatan)", to_title_case(&stem)), path });
-                            }
+                        let id = stem.to_uppercase();
+                        if !out.iter().any(|e| e.id == id) {
+                            out.push(StockMapEntry { id, display_name: format!("{} (Kecamatan)", to_title_case(&stem)), path });
                         }
                     }
                 }
@@ -153,7 +153,7 @@ pub fn load_chart_geo_map(path_or_id: &str) -> Result<GeoMap, String> {
 
     let upper = trimmed.to_uppercase();
     let upper_no_suffix = upper.trim_end_matches("_DESA");
-    let upper_norm = upper_no_suffix.replace(' ', "_").replace('-', "_");
+    let upper_norm = upper_no_suffix.replace([' ', '-'], "_");
 
     // 2. Disk assets first: the real maps on disk must not be shadowed by a
     //    stale embedded copy baked into an older binary.
@@ -203,7 +203,7 @@ pub fn load_cover_geo_map(path_or_id: &str) -> Result<GeoMap, String> {
 
     let upper = trimmed.to_uppercase();
     let upper_clean = upper.trim_end_matches("_DESA");
-    let upper_norm = upper_clean.replace(' ', "_").replace('-', "_");
+    let upper_norm = upper_clean.replace([' ', '-'], "_");
 
     // 2. Disk assets first: the real maps on disk must not be shadowed by a
     //    stale embedded copy baked into an older binary.

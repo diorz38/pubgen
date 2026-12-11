@@ -106,3 +106,24 @@ All actionable audit issues have been fixed and verified:
 
 ### Long-Term Follow-Ups (Tracked Separately)
 - Refactoring the ~60k-line `crates/ui-egui/src/panels/pubgen/` modules into `pubgen-core` and removing the crate-wide `#![allow(...)]` block in `crates/ui-egui/src/lib.rs` (multi-PR architectural effort).
+
+---
+
+## Architectural Follow-Up (2026-12-11)
+
+1. **Eliminated all 12 crate-wide `#![allow(...)]` rules in `crates/ui-egui/src/lib.rs`**:
+   - Fixed 120+ clippy warnings across 25 files (`collapsible_if`, `wildcard_imports`, `needless_borrow`, `collapsible_str_replace`, `derivable_impls`, `approx_constant`, `bool_assert_comparison`, `field_reassign_with_default`), plus 3 `wildcard_imports` errors in `crates/simentor/src/stubs.rs` under default features.
+   - `crates/ui-egui/src/lib.rs` now has **0** crate-wide `#![allow(...)]` attributes. Only `too_many_arguments` and `cognitive_complexity` (plus test-only `field_reassign_with_default`) remain scoped locally inside `crates/ui-egui/src/panels/pubgen/mod.rs`.
+2. **Extracted pure-domain modules from `designcraft-ui-egui` into `pubgen-core`** (~1,700 lines, 9 files):
+   - `crates/ui-egui/src/panels/pubgen/themes.rs` → `crates/pubgen-core/src/themes.rs`
+   - `crates/ui-egui/src/panels/pubgen/charts/palette.rs` → `crates/pubgen-core/src/charts/palette.rs`
+   - `crates/ui-egui/src/panels/pubgen/charts/geojson.rs` → `crates/pubgen-core/src/charts/geojson.rs`
+   - `crates/ui-egui/src/panels/pubgen/charts/engine/*` (6 files) → `crates/pubgen-core/src/charts/engine/*` (also cleaned up 2 `too_many_arguments` unused parameters in `cartesian.rs`)
+   - Re-exported cleanly in `designcraft-ui-egui` for zero caller breakage; `pubgen-core` unit tests grew from 76 to **90 passed, 0 failed** (0.76s).
+
+### Post-Refactor Verification
+- `cargo fmt --all -- --check`: **PASS**
+- `cargo xtask layers`: **PASS** (27 crates, 0 violations)
+- `cargo xtask diff-dock`: **PASS**
+- `cargo test -p pubgen-core`: **PASS** (`90 passed; 0 failed`)
+- `cargo clippy -p pubgen-core -p designcraft-simentor -p pgs -p designcraft-ui-egui --features designcraft-ui-egui/pubgen --all-targets -- -D warnings`: **PASS** (0 errors, 0 warnings)

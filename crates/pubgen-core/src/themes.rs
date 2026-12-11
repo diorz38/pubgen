@@ -1,10 +1,10 @@
 //! Table color themes and the DIV-swatch resolver.
 
-use super::*;
+use serde::{Deserialize, Serialize};
 /// Table color theme specifying background colors for table header/footer and row number row.
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct TableColorTheme {
+pub struct TableColorTheme {
     pub header_footer: String,
     pub row_number: String,
     #[serde(default)]
@@ -55,7 +55,7 @@ pub const TABLE_COLOR_THEMES: &[(&str, &str, &str)] = &[
 ];
 
 /// Parse a table color theme from string (preset index "0", "1", "2", hex names, or custom pair).
-pub(crate) fn parse_table_color_theme(val: &str) -> Option<TableColorTheme> {
+pub fn parse_table_color_theme(val: &str) -> Option<TableColorTheme> {
     let s = val.trim();
     if s.is_empty() {
         return None;
@@ -98,7 +98,7 @@ pub(crate) fn parse_table_color_theme(val: &str) -> Option<TableColorTheme> {
 }
 
 /// Ensure a hex color swatch exists in the document swatches and return its canonical swatch name.
-pub(crate) fn ensure_swatch(doc: &mut designcraft_doc::Document, hex: &str) -> String {
+pub fn ensure_swatch(doc: &mut designcraft_doc::Document, hex: &str) -> String {
     let clean = hex.trim();
     if clean.is_empty() || clean.eq_ignore_ascii_case("none") {
         return String::new();

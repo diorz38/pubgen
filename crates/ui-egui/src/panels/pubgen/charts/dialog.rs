@@ -102,20 +102,15 @@ pub struct AvailableTable {
 }
 
 /// Where a new chart page should be placed in the document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartPlacement {
     /// Insert a new page after the currently selected / active page (or right before back cover if on last page / back cover)
     SelectedPage,
     /// Insert a new page right after the source table's page
+    #[default]
     AfterTable,
     /// Place onto the current selected page without creating a new page
     CurrentPage,
-}
-
-impl Default for ChartPlacement {
-    fn default() -> Self {
-        Self::AfterTable
-    }
 }
 
 /// Form state for the Chart Options popup window.
@@ -1136,10 +1131,10 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
     let mut close = false;
     let mut apply = false;
 
-    if let Some(active) = app.session.active() {
-        if let Some(p) = active.selection.page {
-            dialog.selected_page = p;
-        }
+    if let Some(active) = app.session.active()
+        && let Some(p) = active.selection.page
+    {
+        dialog.selected_page = p;
     }
 
     let lang = app.ui.language.clone();

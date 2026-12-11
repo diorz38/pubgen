@@ -958,10 +958,10 @@ pub fn emit_chart(
     }
 
     // 8c. Bottom Title
-    if let Some((b_rect, b_title)) = &layout.bottom_title {
-        if let Ok(tfid) = emit_text_with_font(app, spread_idx, *b_rect, b_title, 9.5, true, "center", Some("#D97706"), Some(font)) {
-            frame_ids.push(tfid);
-        }
+    if let Some((b_rect, b_title)) = &layout.bottom_title
+        && let Ok(tfid) = emit_text_with_font(app, spread_idx, *b_rect, b_title, 9.5, true, "center", Some("#D97706"), Some(font))
+    {
+        frame_ids.push(tfid);
     }
 
     // 9. One profile font for every chart text element
@@ -1261,10 +1261,10 @@ mod tests {
         for it in &active.doc.spreads[0].items {
             if let designcraft_doc::Content::Group { items } = &it.content {
                 for kid in items {
-                    if let designcraft_doc::Content::Text(tf) = &kid.content {
-                        if tf.options.vertical_justification == designcraft_doc::VerticalJustification::Center {
-                            found_center_vj = true;
-                        }
+                    if let designcraft_doc::Content::Text(tf) = &kid.content
+                        && tf.options.vertical_justification == designcraft_doc::VerticalJustification::Center
+                    {
+                        found_center_vj = true;
                     }
                 }
             }

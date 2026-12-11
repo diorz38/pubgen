@@ -1340,14 +1340,14 @@ pub fn parse_chart_sheet_with_template(sheet: &ExcelSheetData) -> Option<(String
     let (title_val, file_val) = if let Some(spec) = super::charts::spec::parse_chart_spec(sheet) {
         let t =
             if !spec.title_id.is_empty() { spec.title_id } else { sheet.grid.first().map(|r| extract_field_lenient(r, "title")).unwrap_or_default() };
-        let t_clean = t.replace("\r\n", " ").replace('\n', " ").replace('\r', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+        let t_clean = t.replace("\r\n", " ").replace(['\n', '\r'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
         let f = sheet.grid.iter().find_map(|r| extract_field_for_keys(r, &["file", "file_path", "image", "gambar"])).unwrap_or_default();
         (t_clean, f)
     } else {
         let row1 = sheet.grid.first()?;
         let row2 = sheet.grid.get(1);
         let title = extract_field_lenient(row1, "title");
-        let title_clean = title.replace("\r\n", " ").replace('\n', " ").replace('\r', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+        let title_clean = title.replace("\r\n", " ").replace(['\n', '\r'], " ").split_whitespace().collect::<Vec<_>>().join(" ");
         let file = sheet
             .grid
             .iter()
@@ -2015,14 +2015,14 @@ pub fn convert_excel_to_csv_data_with_profile(
                 }
                 for c in &candidates {
                     if c.is_file() {
-                        if let Ok(content) = std::fs::read_to_string(c) {
-                            if let Ok(parsed) = super::charts::spec::parse_map_data_csv(&content) {
-                                if title_val.is_empty() && !parsed.title.is_empty() {
-                                    title_val = parsed.title;
-                                }
-                                if title_en_val.is_none() && !parsed.title_en.is_empty() {
-                                    title_en_val = Some(parsed.title_en);
-                                }
+                        if let Ok(content) = std::fs::read_to_string(c)
+                            && let Ok(parsed) = super::charts::spec::parse_map_data_csv(&content)
+                        {
+                            if title_val.is_empty() && !parsed.title.is_empty() {
+                                title_val = parsed.title;
+                            }
+                            if title_en_val.is_none() && !parsed.title_en.is_empty() {
+                                title_en_val = Some(parsed.title_en);
                             }
                         }
                         break;

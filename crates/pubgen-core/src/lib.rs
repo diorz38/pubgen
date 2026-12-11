@@ -4,6 +4,7 @@
 //! diagnostics, and compile orchestration directly on top of DesignCraft engine crates.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod charts;
 pub mod compiler;
 pub mod container;
 pub mod excel;
@@ -15,6 +16,7 @@ pub mod plan;
 pub mod profile;
 pub mod report;
 pub mod rtf_migration;
+pub mod themes;
 pub mod translation;
 pub mod translation_units;
 pub mod workbook;

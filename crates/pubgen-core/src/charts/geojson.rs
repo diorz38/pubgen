@@ -107,10 +107,10 @@ impl GeoMap {
                     // coordinates: [[[lon, lat], ...], [hole...]]
                     if let Some(rings) = coords.as_array() {
                         for ring in rings {
-                            if let Some(pts) = parse_ring(ring, &mut min_lon, &mut min_lat, &mut max_lon, &mut max_lat) {
-                                if pts.len() >= 3 {
-                                    polygons.push(pts);
-                                }
+                            if let Some(pts) = parse_ring(ring, &mut min_lon, &mut min_lat, &mut max_lon, &mut max_lat)
+                                && pts.len() >= 3
+                            {
+                                polygons.push(pts);
                             }
                         }
                     }
@@ -121,10 +121,10 @@ impl GeoMap {
                         for poly in poly_list {
                             if let Some(rings) = poly.as_array() {
                                 for ring in rings {
-                                    if let Some(pts) = parse_ring(ring, &mut min_lon, &mut min_lat, &mut max_lon, &mut max_lat) {
-                                        if pts.len() >= 3 {
-                                            polygons.push(pts);
-                                        }
+                                    if let Some(pts) = parse_ring(ring, &mut min_lon, &mut min_lat, &mut max_lon, &mut max_lat)
+                                        && pts.len() >= 3
+                                    {
+                                        polygons.push(pts);
                                     }
                                 }
                             }

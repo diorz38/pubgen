@@ -638,20 +638,20 @@ mod tests {
         fn credentials(repo: &std::path::Path) -> (String, String) {
             let mut acct = std::env::var("CLOUDFLARE_ACCOUNT_ID").unwrap_or_default().trim().to_string();
             let mut tok = std::env::var("CLOUDFLARE_API_TOKEN").unwrap_or_default().trim().to_string();
-            if acct.is_empty() || tok.is_empty() {
-                if let Ok(content) = std::fs::read_to_string(repo.join(".env")) {
-                    for line in content.lines() {
-                        let line = line.trim();
-                        if line.starts_with('#') || line.is_empty() {
-                            continue;
-                        }
-                        if let Some((k, v)) = line.split_once('=') {
-                            let v = v.trim().trim_matches('"').trim_matches('\'').trim().to_string();
-                            if acct.is_empty() && k.trim().eq_ignore_ascii_case("CLOUDFLARE_ACCOUNT_ID") {
-                                acct = v;
-                            } else if tok.is_empty() && k.trim().eq_ignore_ascii_case("CLOUDFLARE_API_TOKEN") {
-                                tok = v;
-                            }
+            if (acct.is_empty() || tok.is_empty())
+                && let Ok(content) = std::fs::read_to_string(repo.join(".env"))
+            {
+                for line in content.lines() {
+                    let line = line.trim();
+                    if line.starts_with('#') || line.is_empty() {
+                        continue;
+                    }
+                    if let Some((k, v)) = line.split_once('=') {
+                        let v = v.trim().trim_matches('"').trim_matches('\'').trim().to_string();
+                        if acct.is_empty() && k.trim().eq_ignore_ascii_case("CLOUDFLARE_ACCOUNT_ID") {
+                            acct = v;
+                        } else if tok.is_empty() && k.trim().eq_ignore_ascii_case("CLOUDFLARE_API_TOKEN") {
+                            tok = v;
                         }
                     }
                 }

@@ -1,6 +1,9 @@
 //! Page utility commands: renumbering, continue numbering, page from RTF, page from image.
 
-use super::*;
+use super::{
+    Color32, DesignApp, PubgenState, RichText, Tokens, Ui, Value, divider, full_width, json, outline_button, rebuild_all_tocs, section,
+    target_page_index,
+};
 
 /// Returns the custom document margins:
 /// 1. From existing document pages with local or custom (non-36pt, non-0) margins
@@ -346,15 +349,15 @@ pub fn execute_add_blank_page(app: &mut DesignApp, cur_page: usize) -> Result<St
     // 3. Apply standard document margins to the new page and ensure repaginate() cleans up spreads
     let _ = app.session.edit(|doc, _| {
         let margins = detect_document_margins(doc);
-        if let Some((si, pi)) = doc.page_loc(next_page) {
-            if let Some(sp) = doc.spreads.get_mut(si) {
-                let sp = std::sync::Arc::make_mut(sp);
-                if let Some(pg) = sp.pages.get_mut(pi) {
-                    pg.margins = margins;
-                    pg.local_margins = true;
-                }
-                sp.relayout();
+        if let Some((si, pi)) = doc.page_loc(next_page)
+            && let Some(sp) = doc.spreads.get_mut(si)
+        {
+            let sp = std::sync::Arc::make_mut(sp);
+            if let Some(pg) = sp.pages.get_mut(pi) {
+                pg.margins = margins;
+                pg.local_margins = true;
             }
+            sp.relayout();
         }
         doc.repaginate();
         Ok(serde_json::Value::Null)
@@ -491,7 +494,10 @@ fn card3_quick_actions_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::testutil::*;
+    #[allow(clippy::wildcard_imports)]
+    use super::super::testutil::*;
+    #[allow(clippy::wildcard_imports)]
+    use super::super::*;
     use super::*;
 
     #[test]

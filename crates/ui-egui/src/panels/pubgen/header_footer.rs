@@ -1,6 +1,11 @@
 //! The header/footer card: template picking, preview and the apply/remove/save/delete engines.
 
-use super::*;
+#[cfg(test)]
+use super::excel;
+use super::{
+    Color32, DesignApp, PubgenState, RichText, Sense, Tokens, Ui, Value, detect_document_margins, full_width, json, outline_button, pos2, section,
+    vec2,
+};
 
 /// Resolves title and release number lines for BRS publication running headers.
 pub fn resolve_brs_header_texts(st: &PubgenState) -> (String, String) {
@@ -65,12 +70,11 @@ fn extract_year_from_text(s: &str) -> Option<String> {
     }
     for i in 0..=bytes.len() - 4 {
         let chunk = &s[i..i + 4];
-        if chunk.chars().all(|c| c.is_ascii_digit()) {
-            if let Ok(y) = chunk.parse::<u32>() {
-                if (1900..=2100).contains(&y) {
-                    return Some(chunk.to_string());
-                }
-            }
+        if chunk.chars().all(|c| c.is_ascii_digit())
+            && let Ok(y) = chunk.parse::<u32>()
+            && (1900..=2100).contains(&y)
+        {
+            return Some(chunk.to_string());
         }
     }
     None
@@ -845,10 +849,10 @@ pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Res
                             start = 2;
                         }
                         let mut last = total as u64;
-                        if let Some(b) = back {
-                            if b > 0 {
-                                last = b as u64;
-                            }
+                        if let Some(b) = back
+                            && b > 0
+                        {
+                            last = b as u64;
                         }
                         if start <= last { json!({ "range": [start, last] }) } else { json!("all") }
                     } else {
@@ -1060,21 +1064,22 @@ pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Res
                 }
             }
             // Back cover -> [none]
-            if let Some(b) = super::covers::find_back_cover_page(doc) {
-                if let Some((si, pi)) = doc.page_loc(b) {
-                    let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
-                    sp.pages[pi].parent = None;
-                }
+            if let Some(b) = super::covers::find_back_cover_page(doc)
+                && let Some((si, pi)) = doc.page_loc(b)
+            {
+                let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
+                sp.pages[pi].parent = None;
             }
             // Inserted blank pages (0 margins and no items) -> [none]
             for p in 0..total {
-                if let Some(pg) = doc.page(p) {
-                    if pg.margins.top == 0.0 && pg.margins.bottom == 0.0 && !doc.page_has_items(p) {
-                        if let Some((si, pi)) = doc.page_loc(p) {
-                            let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
-                            sp.pages[pi].parent = None;
-                        }
-                    }
+                if let Some(pg) = doc.page(p)
+                    && pg.margins.top == 0.0
+                    && pg.margins.bottom == 0.0
+                    && !doc.page_has_items(p)
+                    && let Some((si, pi)) = doc.page_loc(p)
+                {
+                    let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
+                    sp.pages[pi].parent = None;
                 }
             }
             Ok(serde_json::Value::Null)
@@ -1143,6 +1148,8 @@ pub fn execute_delete_hf_template(app: &mut DesignApp, st: &mut PubgenState, nam
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[allow(clippy::wildcard_imports)]
+    use super::super::*;
     use super::*;
 
     #[test]

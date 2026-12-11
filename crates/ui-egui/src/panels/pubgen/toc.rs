@@ -1,6 +1,9 @@
 //! The table-of-contents engines: entry, table-list, chart-list and paragraph TOCs.
 
-use super::*;
+use super::{
+    DesignApp, Locale, PubgenState, Value, ensure_para_style, estimate_text_advance, excel, find_type_and_number_on_page, is_type_and_number_only,
+    json, locale, target_page_index,
+};
 
 /// The Quick Actions "TOC style" choices: what the table of contents lists.
 pub const TOC_KINDS: [&str; 4] = ["TOC Entry", "TOC Table", "TOC Chart", "TOC Paragraph"];
@@ -250,10 +253,10 @@ pub fn normalize_toc_number(num_str: &str) -> String {
 pub(crate) fn strip_section_keywords(s: &str) -> &str {
     let t = s.trim();
     for kw in &["tabel", "table", "bab", "chapter", "bagian", "section", "subbab", "sub-bab", "subtitle", "subjudul"] {
-        if let Some(rest) = t.strip_prefix(kw) {
-            if rest.is_empty() || rest.starts_with(char::is_whitespace) || rest.starts_with(':') || rest.starts_with('.') {
-                return rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':' || c == '.');
-            }
+        if let Some(rest) = t.strip_prefix(kw)
+            && (rest.is_empty() || rest.starts_with(char::is_whitespace) || rest.starts_with(':') || rest.starts_with('.'))
+        {
+            return rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':' || c == '.');
         }
         if t.len() >= kw.len() && t[..kw.len()].eq_ignore_ascii_case(kw) {
             let rest = &t[kw.len()..];
@@ -779,30 +782,28 @@ pub(crate) fn enrich_toc_story(
                     let entry = if !clean_num.is_empty() { format!("{clean_num}\t{clean_title}") } else { clean_title };
                     new_lines.push(entry);
                 } else {
-                    if plan.kind() == 1 || is_table_page {
-                        if let Some(row) = matched_row {
-                            let ch_opt = chapter_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                            let ch_en_opt = chapter_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                            if let Some(ch_str) = ch_opt {
-                                if let Some(ch_header) = format_toc_section_header(ch_str, ch_en_opt) {
-                                    if last_emitted_chapter.as_deref() != Some(&ch_header) {
-                                        new_lines.push(ch_header.clone());
-                                        last_emitted_chapter = Some(ch_header);
-                                        last_emitted_section = None;
-                                    }
-                                }
-                            }
+                    if (plan.kind() == 1 || is_table_page)
+                        && let Some(row) = matched_row
+                    {
+                        let ch_opt = chapter_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+                        let ch_en_opt = chapter_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+                        if let Some(ch_str) = ch_opt
+                            && let Some(ch_header) = format_toc_section_header(ch_str, ch_en_opt)
+                            && last_emitted_chapter.as_deref() != Some(&ch_header)
+                        {
+                            new_lines.push(ch_header.clone());
+                            last_emitted_chapter = Some(ch_header);
+                            last_emitted_section = None;
+                        }
 
-                            let sec_opt = section_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                            let sec_en_opt = section_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                            if let Some(sec_str) = sec_opt {
-                                if let Some(sec_header) = format_toc_section_header(sec_str, sec_en_opt) {
-                                    if last_emitted_section.as_deref() != Some(&sec_header) {
-                                        new_lines.push(sec_header.clone());
-                                        last_emitted_section = Some(sec_header);
-                                    }
-                                }
-                            }
+                        let sec_opt = section_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+                        let sec_en_opt = section_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+                        if let Some(sec_str) = sec_opt
+                            && let Some(sec_header) = format_toc_section_header(sec_str, sec_en_opt)
+                            && last_emitted_section.as_deref() != Some(&sec_header)
+                        {
+                            new_lines.push(sec_header.clone());
+                            last_emitted_section = Some(sec_header);
                         }
                     }
 
@@ -847,31 +848,31 @@ pub(crate) fn enrich_toc_story(
                 changed = true;
             } else {
                 // Standard mode
-                if plan.kind() == 1 {
-                    if let Some(row) = matched_row {
-                        let ch_opt = chapter_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                        let ch_en_opt = chapter_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                        if let Some(ch_str) = ch_opt {
-                            if let Some(ch_header) = format_toc_section_header(ch_str, ch_en_opt) {
-                                let std_header = ch_header.replace('\t', " ");
-                                if last_emitted_chapter.as_deref() != Some(&std_header) {
-                                    new_lines.push(std_header.clone());
-                                    last_emitted_chapter = Some(std_header);
-                                    last_emitted_section = None;
-                                }
-                            }
+                if plan.kind() == 1
+                    && let Some(row) = matched_row
+                {
+                    let ch_opt = chapter_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+                    let ch_en_opt = chapter_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+                    if let Some(ch_str) = ch_opt
+                        && let Some(ch_header) = format_toc_section_header(ch_str, ch_en_opt)
+                    {
+                        let std_header = ch_header.replace('\t', " ");
+                        if last_emitted_chapter.as_deref() != Some(&std_header) {
+                            new_lines.push(std_header.clone());
+                            last_emitted_chapter = Some(std_header);
+                            last_emitted_section = None;
                         }
+                    }
 
-                        let sec_opt = section_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                        let sec_en_opt = section_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                        if let Some(sec_str) = sec_opt {
-                            if let Some(sec_header) = format_toc_section_header(sec_str, sec_en_opt) {
-                                let std_header = sec_header.replace('\t', " ");
-                                if last_emitted_section.as_deref() != Some(&std_header) {
-                                    new_lines.push(std_header.clone());
-                                    last_emitted_section = Some(std_header);
-                                }
-                            }
+                    let sec_opt = section_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+                    let sec_en_opt = section_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+                    if let Some(sec_str) = sec_opt
+                        && let Some(sec_header) = format_toc_section_header(sec_str, sec_en_opt)
+                    {
+                        let std_header = sec_header.replace('\t', " ");
+                        if last_emitted_section.as_deref() != Some(&std_header) {
+                            new_lines.push(std_header.clone());
+                            last_emitted_section = Some(std_header);
                         }
                     }
                 }
@@ -1856,7 +1857,10 @@ pub(crate) fn rebuild_all_tocs(app: &mut DesignApp, st: &PubgenState) -> Result<
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::testutil::*;
+    #[allow(clippy::wildcard_imports)]
+    use super::super::testutil::*;
+    #[allow(clippy::wildcard_imports)]
+    use super::super::*;
     use super::*;
 
     #[test]

@@ -1,6 +1,11 @@
 //! PubGen panel chrome: header band, buttons, badges, logo and the About dialog.
 
-use super::*;
+use super::{
+    BUSINESS_STYLE, Color32, DesignApp, PRISM_STYLE, PubgenState, QUARTER_STYLE, Response, RichText, Sense, Stroke, TABLE_COLOR_THEMES, TOC_KINDS,
+    TRICOLOR_STYLE, Tokens, URBAN_STYLE, Ui, ai, audit, card_header_footer_body_ui, covers, delimiter_name, detect_condition_rows,
+    detect_footnote_row, divider, execute_add_toc, execute_generate_pages, execute_insert_table, execute_rebuild_toc, execute_set_page_margins,
+    full_width, load_card2_csv, outline_button, pos2, rule, section, show_style_thumbnail_tooltip, target_page_index, toc_kind_title, vec2,
+};
 
 /// Toggle button for Language Mode: Dual Lang (active: blue accent fill) / Single Lang (inactive: outline).
 fn toggle_lang_button(ui: &mut Ui, t: &Tokens, bilingual: bool) -> Option<bool> {
@@ -260,11 +265,10 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         }
 
         // Auto-detect badge if detected
-        if let Some(ref det) = st.profile_detected_id {
-            if !st.profile_user_locked && det == &st.active_profile_id {
+        if let Some(ref det) = st.profile_detected_id
+            && !st.profile_user_locked && det == &st.active_profile_id {
                 ui.label(RichText::new("⚡ Auto-detect").size(10.0).color(Color32::from_rgb(0, 150, 136)));
             }
-        }
 
         // Quick customize button
         if outline_button(ui, "⚙ Sesuaikan…", 80.0).clicked() {

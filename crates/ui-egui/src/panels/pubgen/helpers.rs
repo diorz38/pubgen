@@ -1,6 +1,6 @@
 //! Cross-domain document/frame/story helpers shared by the Pubgen engines.
 
-use super::*;
+use super::{DesignApp, PubgenState, Value, json, resolve_image_file};
 
 pub(crate) fn target_page_index(app: &DesignApp) -> usize {
     if let Some(cur) = crate::canvas::current_page(app) {

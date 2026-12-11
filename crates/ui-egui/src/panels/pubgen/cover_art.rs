@@ -1,7 +1,7 @@
 //! Procedural cover art: the hand-drawn fallback styles, drawn command-by-command when no
 //! `.designcraft` cover template matches the chosen preset.
 
-use super::*;
+use super::{DesignApp, Value, add_cover_text_frame, adjust_hex, item_bounds, json};
 
 /// Best-effort command for the procedural cover art: a failure cannot abort the style, but
 /// in debug builds it prints, so a typo'd command id cannot stay silently broken forever.
