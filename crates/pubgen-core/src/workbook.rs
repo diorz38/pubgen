@@ -1,0 +1,687 @@
+//! Native Content Workbook model replacing external `.xlsx` workbooks and `.rtf` files.
+//!
+//! A [`Workbook`] holds project-level sheets (`CoverMeta`, `Table`, `Chart`, `RichDoc`) decoupled
+//! from [`PublicationCard`] layout cards. Authors work in a familiar XLSX-like sheet workflow
+//! (with true WYSIWYG `designcraft_doc::Story` editing for `RichDoc` sheets) and sync sheets
+//! into publication cards when ready.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::container::ProjectContent;
+use crate::native_docs::{ChartData, ChartSeries, ColumnNode, FragmentDoc, TableData, TableNoteItem};
+use crate::rtf_migration::{fragment_to_rtf, import_rtf_to_fragment};
+use crate::workspace::{CardKind, CardScope, CardSource, PublicationCard, PublicationMetadata};
+
+/// Kind of worksheet inside a native [`Workbook`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheetKind {
+    /// Publication cover & global metadata key-value sheet (replaces `Cover` worksheet).
+    CoverMeta,
+    /// Structured multi-level statistical table (replaces `XX_YY` table worksheets).
+    Table,
+    /// Vector chart or map data sheet (replaces `CXX_YY` chart worksheets).
+    Chart,
+    /// True WYSIWYG rich-text document backed by `designcraft_doc::Story` (replaces `.rtf` files).
+    RichDoc,
+}
+
+impl SheetKind {
+    pub const ALL: [SheetKind; 4] = [SheetKind::CoverMeta, SheetKind::Table, SheetKind::Chart, SheetKind::RichDoc];
+
+    pub fn default_prefix(self) -> &'static str {
+        match self {
+            SheetKind::CoverMeta => "Cover",
+            SheetKind::Table => "01_",
+            SheetKind::Chart => "C01_",
+            SheetKind::RichDoc => "R",
+        }
+    }
+}
+
+/// One sheet inside a [`Workbook`], independent of card layout order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorkbookSheet {
+    /// Unique sheet identifier (e.g. `"Cover"`, `"A02"`, `"01_01"`, `"C01_01"`, `"R01"`).
+    pub id: String,
+    pub kind: SheetKind,
+    #[serde(default)]
+    pub title_id: String,
+    #[serde(default)]
+    pub title_en: Option<String>,
+    #[serde(default)]
+    pub chapter_id: String,
+    #[serde(default)]
+    pub theme_override: Option<String>,
+    #[serde(default)]
+    pub table: Option<TableData>,
+    #[serde(default)]
+    pub chart: Option<ChartData>,
+    /// Primary (Indonesian / default) WYSIWYG rich document (`designcraft_doc::Story` + assets).
+    #[serde(default)]
+    pub doc_id: Option<FragmentDoc>,
+    /// Optional English WYSIWYG rich document for bilingual publications.
+    #[serde(default)]
+    pub doc_en: Option<FragmentDoc>,
+    /// Key-value metadata pairs (used by `CoverMeta` or extra sheet settings).
+    #[serde(default)]
+    pub meta_kv: BTreeMap<String, String>,
+}
+
+impl WorkbookSheet {
+    /// Creates a starter `CoverMeta` sheet with standard publication metadata keys.
+    pub fn new_cover_meta() -> Self {
+        let mut meta_kv = BTreeMap::new();
+        meta_kv.insert("title".into(), "Publikasi Baru".into());
+        meta_kv.insert("title_en".into(), "New Publication".into());
+        meta_kv.insert("subtitle".into(), String::new());
+        meta_kv.insert("release_no".into(), String::new());
+        meta_kv.insert("release_date".into(), String::new());
+        meta_kv.insert("agency".into(), "Badan Pusat Statistik".into());
+        Self {
+            id: "Cover".into(),
+            kind: SheetKind::CoverMeta,
+            title_id: "Sampul & Metadata".into(),
+            title_en: Some("Cover & Metadata".into()),
+            chapter_id: "A01".into(),
+            theme_override: None,
+            table: None,
+            chart: None,
+            doc_id: None,
+            doc_en: None,
+            meta_kv,
+        }
+    }
+
+    /// Creates a starter `Table` sheet with 3 sample columns and 2 rows.
+    pub fn new_table(id: String, title_id: String) -> Self {
+        let table = TableData {
+            title_id: title_id.clone(),
+            title_en: None,
+            header_tree: vec![
+                ColumnNode { label_id: "Kategori".into(), label_en: Some("Category".into()), children: vec![] },
+                ColumnNode { label_id: "Nilai 1".into(), label_en: Some("Value 1".into()), children: vec![] },
+                ColumnNode { label_id: "Nilai 2".into(), label_en: Some("Value 2".into()), children: vec![] },
+            ],
+            rows: vec![
+                vec!["Item A".into(), "100".into(), "120".into()],
+                vec!["Item B".into(), "85".into(), "95".into()],
+            ],
+            footer_row_count: 0,
+            notes: vec![TableNoteItem { kind: "Sumber".into(), text_id: "BPS".into(), text_en: Some("BPS-Statistics Indonesia".into()) }],
+            theme_override: None,
+        };
+        Self {
+            chapter_id: id.clone(),
+            id,
+            kind: SheetKind::Table,
+            title_id,
+            title_en: None,
+            theme_override: None,
+            table: Some(table),
+            chart: None,
+            doc_id: None,
+            doc_en: None,
+            meta_kv: BTreeMap::new(),
+        }
+    }
+
+    /// Creates a starter `Chart` sheet with sample categories and 2 series.
+    pub fn new_chart(id: String, title_id: String) -> Self {
+        let chart = ChartData {
+            archetype: "bar".into(),
+            title_id: title_id.clone(),
+            title_en: None,
+            subtitle_id: None,
+            subtitle_en: None,
+            categories: vec!["2022".into(), "2023".into(), "2024".into()],
+            series: vec![
+                ChartSeries { name: "Seri 1".into(), values: vec![42.0, 58.0, 71.0] },
+                ChartSeries { name: "Seri 2".into(), values: vec![35.0, 49.0, 64.0] },
+            ],
+            map_geojson_id: None,
+        };
+        Self {
+            chapter_id: id.clone(),
+            id,
+            kind: SheetKind::Chart,
+            title_id,
+            title_en: None,
+            theme_override: None,
+            table: None,
+            chart: Some(chart),
+            doc_id: None,
+            doc_en: None,
+            meta_kv: BTreeMap::new(),
+        }
+    }
+
+    /// Creates a starter WYSIWYG `RichDoc` sheet backed by a `designcraft_doc::Story`.
+    pub fn new_rich_doc(id: String, title_id: String) -> Self {
+        let story = starter_story(&title_id, "Tulis isi dokumen di sini...");
+        Self {
+            chapter_id: id.clone(),
+            id,
+            kind: SheetKind::RichDoc,
+            title_id,
+            title_en: None,
+            theme_override: None,
+            table: None,
+            chart: None,
+            doc_id: Some(FragmentDoc { story, assets: Vec::new() }),
+            doc_en: None,
+            meta_kv: BTreeMap::new(),
+        }
+    }
+
+    /// Canonical virtual source path used when syncing this sheet into `ProjectContent` / cards.
+    pub fn virtual_source_path(&self) -> String {
+        let stem = sanitize_sheet_id(&self.id);
+        match self.kind {
+            SheetKind::CoverMeta => "workbook/Cover".into(),
+            SheetKind::Table => format!("csv/{stem}.csv"),
+            SheetKind::Chart => format!("csv/{stem}.csv"),
+            SheetKind::RichDoc => format!("rtf/{stem}.rtf"),
+        }
+    }
+
+    /// Target [`CardKind`] when synced into publication cards.
+    pub fn card_kind(&self) -> CardKind {
+        match self.kind {
+            SheetKind::CoverMeta => CardKind::Cover,
+            SheetKind::Table => CardKind::Table,
+            SheetKind::Chart => CardKind::Chart,
+            SheetKind::RichDoc => CardKind::Narrative,
+        }
+    }
+
+    /// Compiles `ChartData` to UTF-8 CSV bytes so legacy chart pipelines and card previews can read it.
+    pub fn chart_to_csv_bytes(&self) -> Result<Vec<u8>, String> {
+        let Some(chart) = &self.chart else {
+            return Ok(Vec::new());
+        };
+        let mut wtr = csv::Writer::from_writer(Vec::new());
+        let mut header = vec!["Kategori".to_string()];
+        for s in &chart.series {
+            header.push(s.name.clone());
+        }
+        wtr.write_record(&header).map_err(|e| e.to_string())?;
+        for (idx, cat) in chart.categories.iter().enumerate() {
+            let mut row = vec![cat.clone()];
+            for s in &chart.series {
+                let val = s.values.get(idx).copied().unwrap_or(0.0);
+                row.push(format_chart_number(val));
+            }
+            wtr.write_record(&row).map_err(|e| e.to_string())?;
+        }
+        wtr.into_inner().map_err(|e| e.to_string())
+    }
+}
+
+/// Summary returned by [`Workbook::sync_cards`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkbookSyncReport {
+    pub created: usize,
+    pub updated: usize,
+    pub total_sheets: usize,
+}
+
+/// Project-level workbook containing all native data sheets and WYSIWYG rich documents.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Workbook {
+    #[serde(default)]
+    pub sheets: Vec<WorkbookSheet>,
+}
+
+impl Workbook {
+    /// Seeds a sensible starter workbook for a publication profile with zero external `.xlsx`/`.rtf` files.
+    pub fn seed_for_profile(profile_id: &str) -> Self {
+        let mut sheets = Vec::new();
+        let mut cover = WorkbookSheet::new_cover_meta();
+        match profile_id {
+            "bps_brs" => {
+                cover.meta_kv.insert("title".into(), "Berita Resmi Statistik".into());
+                cover.meta_kv.insert("title_en".into(), "Official Statistics News".into());
+                sheets.push(cover);
+                sheets.push(WorkbookSheet::new_rich_doc("R01".into(), "Ringkasan Eksekutif".into()));
+                sheets.push(WorkbookSheet::new_table("01_01".into(), "Tabel 1. Indikator Utama".into()));
+                sheets.push(WorkbookSheet::new_chart("C01_01".into(), "Grafik 1. Perkembangan Indikator".into()));
+            }
+            "bps_dda" => {
+                cover.meta_kv.insert("title".into(), "Daerah Dalam Angka".into());
+                cover.meta_kv.insert("title_en".into(), "Region in Figures".into());
+                sheets.push(cover);
+                sheets.push(WorkbookSheet::new_rich_doc("A02".into(), "Kata Pengantar".into()));
+                sheets.push(WorkbookSheet::new_rich_doc("R01".into(), "Ulasan Bab 1".into()));
+                sheets.push(WorkbookSheet::new_table("01_01".into(), "Tabel 1.1 Luas Wilayah".into()));
+                sheets.push(WorkbookSheet::new_chart("C01_01".into(), "Grafik 1.1 Distribusi Wilayah".into()));
+            }
+            _ => {
+                sheets.push(cover);
+                sheets.push(WorkbookSheet::new_rich_doc("A02".into(), "Kata Pengantar".into()));
+                sheets.push(WorkbookSheet::new_table("01_01".into(), "Tabel 1. Data Utama".into()));
+                sheets.push(WorkbookSheet::new_chart("C01_01".into(), "Grafik 1. Ringkasan".into()));
+            }
+        }
+        Self { sheets }
+    }
+
+    /// Generates a unique sheet ID starting with `prefix` (e.g. `"01_01"`, `"01_02"`, `"R01"`, `"R02"`).
+    pub fn next_unique_id(&self, prefix: &str) -> String {
+        if prefix == "Cover" && !self.sheets.iter().any(|s| s.id.eq_ignore_ascii_case("Cover")) {
+            return "Cover".into();
+        }
+        for idx in 1..=999 {
+            let candidate = format!("{prefix}{idx:02}");
+            if !self.sheets.iter().any(|s| s.id.eq_ignore_ascii_case(&candidate)) {
+                return candidate;
+            }
+        }
+        format!("{prefix}{}", self.sheets.len() + 1)
+    }
+
+    /// Finds a sheet by ID (case-insensitive) or by matching virtual source path.
+    pub fn find_by_id_or_source(&self, key: &str) -> Option<usize> {
+        let trimmed = key.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let stem = trimmed
+            .rsplit('/')
+            .next()
+            .unwrap_or(trimmed)
+            .trim_end_matches(".csv")
+            .trim_end_matches(".rtf")
+            .trim_end_matches(".json");
+        self.sheets.iter().position(|s| {
+            s.id.eq_ignore_ascii_case(trimmed)
+                || s.id.eq_ignore_ascii_case(stem)
+                || s.virtual_source_path().eq_ignore_ascii_case(trimmed)
+        })
+    }
+
+    /// Hydrates a [`Workbook`] from an opened `.pubgen` project's metadata & content.
+    pub fn from_project_content(metadata: &PublicationMetadata, content: &ProjectContent) -> Self {
+        if let Some(wb) = &content.workbook
+            && !wb.sheets.is_empty()
+        {
+            return wb.clone();
+        }
+
+        let mut sheets = Vec::new();
+        let mut cover = WorkbookSheet::new_cover_meta();
+        if !metadata.title.trim().is_empty() {
+            cover.meta_kv.insert("title".into(), metadata.title.clone());
+        }
+        if let Some(en) = &metadata.title_en {
+            cover.meta_kv.insert("title_en".into(), en.clone());
+        }
+        for (k, v) in &metadata.extra {
+            cover.meta_kv.insert(k.clone(), v.clone());
+        }
+        sheets.push(cover);
+
+        let mut seen_ids = std::collections::HashSet::new();
+        seen_ids.insert("cover".to_string());
+
+        // 1. Native v3 tables
+        for (name, bytes) in &content.tables {
+            let id = name.trim_end_matches(".json").to_string();
+            if let Ok(tbl) = serde_json::from_slice::<TableData>(bytes)
+                && seen_ids.insert(id.to_ascii_lowercase())
+            {
+                sheets.push(WorkbookSheet {
+                    title_id: if tbl.title_id.is_empty() { id.clone() } else { tbl.title_id.clone() },
+                    title_en: tbl.title_en.clone(),
+                    chapter_id: id.clone(),
+                    theme_override: tbl.theme_override.clone(),
+                    id,
+                    kind: SheetKind::Table,
+                    table: Some(tbl),
+                    chart: None,
+                    doc_id: None,
+                    doc_en: None,
+                    meta_kv: BTreeMap::new(),
+                });
+            }
+        }
+
+        // 2. Native v3 charts
+        for (name, bytes) in &content.charts {
+            let id = name.trim_end_matches(".json").to_string();
+            if let Ok(chart) = serde_json::from_slice::<ChartData>(bytes)
+                && seen_ids.insert(id.to_ascii_lowercase())
+            {
+                sheets.push(WorkbookSheet {
+                    title_id: if chart.title_id.is_empty() { id.clone() } else { chart.title_id.clone() },
+                    title_en: chart.title_en.clone(),
+                    chapter_id: id.clone(),
+                    theme_override: None,
+                    id,
+                    kind: SheetKind::Chart,
+                    table: None,
+                    chart: Some(chart),
+                    doc_id: None,
+                    doc_en: None,
+                    meta_kv: BTreeMap::new(),
+                });
+            }
+        }
+
+        // 3. Native v3 fragments (WYSIWYG Story docs)
+        for (name, bytes) in &content.fragments {
+            let id = name.trim_end_matches(".json").to_string();
+            if let Ok(frag) = serde_json::from_slice::<FragmentDoc>(bytes)
+                && seen_ids.insert(id.to_ascii_lowercase())
+            {
+                sheets.push(WorkbookSheet {
+                    title_id: id.clone(),
+                    title_en: None,
+                    chapter_id: id.clone(),
+                    theme_override: None,
+                    id,
+                    kind: SheetKind::RichDoc,
+                    table: None,
+                    chart: None,
+                    doc_id: Some(frag),
+                    doc_en: None,
+                    meta_kv: BTreeMap::new(),
+                });
+            }
+        }
+
+        // 4. Legacy CSV entries not already represented
+        for (name, bytes) in &content.csv {
+            let id = name.trim_end_matches(".csv").to_string();
+            if seen_ids.contains(&id.to_ascii_lowercase()) {
+                continue;
+            }
+            if id.to_ascii_uppercase().starts_with('C')
+                && let Ok(mut chart) = ChartData::from_csv_bytes(bytes)
+                && seen_ids.insert(id.to_ascii_lowercase())
+            {
+                if chart.title_id.is_empty() {
+                    chart.title_id = id.clone();
+                }
+                sheets.push(WorkbookSheet {
+                    title_id: id.clone(),
+                    title_en: None,
+                    chapter_id: id.clone(),
+                    theme_override: None,
+                    id,
+                    kind: SheetKind::Chart,
+                    table: None,
+                    chart: Some(chart),
+                    doc_id: None,
+                    doc_en: None,
+                    meta_kv: BTreeMap::new(),
+                });
+            } else if let Ok(tbl) = TableData::from_csv_bytes(bytes)
+                && seen_ids.insert(id.to_ascii_lowercase())
+            {
+                sheets.push(WorkbookSheet {
+                    title_id: id.clone(),
+                    title_en: None,
+                    chapter_id: id.clone(),
+                    theme_override: None,
+                    id,
+                    kind: SheetKind::Table,
+                    table: Some(tbl),
+                    chart: None,
+                    doc_id: None,
+                    doc_en: None,
+                    meta_kv: BTreeMap::new(),
+                });
+            }
+        }
+
+        // 5. Legacy RTF/text entries not already represented
+        for (name, bytes) in &content.text {
+            let id = name.trim_end_matches(".rtf").trim_end_matches(".md").to_string();
+            if seen_ids.contains(&id.to_ascii_lowercase()) {
+                continue;
+            }
+            if let Ok(frag) = import_rtf_to_fragment(name, bytes)
+                && seen_ids.insert(id.to_ascii_lowercase())
+            {
+                sheets.push(WorkbookSheet {
+                    title_id: id.clone(),
+                    title_en: None,
+                    chapter_id: id.clone(),
+                    theme_override: None,
+                    id,
+                    kind: SheetKind::RichDoc,
+                    table: None,
+                    chart: None,
+                    doc_id: Some(frag),
+                    doc_en: None,
+                    meta_kv: BTreeMap::new(),
+                });
+            }
+        }
+
+        Self { sheets }
+    }
+
+    /// Writes all workbook sheets into `content` (`tables/`, `charts/`, `fragments/`, `csv/`, `text/`, and `workbook`)
+    /// so both v3 native pipelines and legacy CSV/RTF compilers stay completely in sync.
+    pub fn apply_to_project_content(&self, content: &mut ProjectContent) {
+        content.workbook = Some(self.clone());
+        for sheet in &self.sheets {
+            let stem = sanitize_sheet_id(&sheet.id);
+            match sheet.kind {
+                SheetKind::CoverMeta => {}
+                SheetKind::Table => {
+                    if let Some(table) = &sheet.table {
+                        let _ = content.put_table(&stem, table);
+                        if let Ok(csv_bytes) = table.to_csv_bytes() {
+                            upsert_raw(&mut content.csv, &format!("{stem}.csv"), csv_bytes);
+                        }
+                    }
+                }
+                SheetKind::Chart => {
+                    if let Some(chart) = &sheet.chart {
+                        let _ = content.put_chart(&stem, chart);
+                        if let Ok(csv_bytes) = sheet.chart_to_csv_bytes() {
+                            upsert_raw(&mut content.csv, &format!("{stem}.csv"), csv_bytes);
+                        }
+                    }
+                }
+                SheetKind::RichDoc => {
+                    if let Some(frag) = &sheet.doc_id {
+                        let _ = content.put_fragment(&stem, frag);
+                        let rtf_bytes = fragment_to_rtf(frag);
+                        upsert_raw(&mut content.text, &format!("{stem}.rtf"), rtf_bytes);
+                    }
+                    if let Some(frag_en) = &sheet.doc_en {
+                        let _ = content.put_fragment(&format!("{stem}_en"), frag_en);
+                        let rtf_bytes = fragment_to_rtf(frag_en);
+                        upsert_raw(&mut content.text, &format!("{stem}_en.rtf"), rtf_bytes);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Syncs workbook sheets into `PublicationMetadata.cards`, updating matching cards in-place
+    /// and appending new cards for sheets that don't yet have a card.
+    pub fn sync_cards(&self, cards: &mut Vec<PublicationCard>) -> WorkbookSyncReport {
+        let mut report = WorkbookSyncReport { total_sheets: self.sheets.len(), ..Default::default() };
+        for sheet in &self.sheets {
+            let source_path = sheet.virtual_source_path();
+            let card_kind = sheet.card_kind();
+            let stem = sanitize_sheet_id(&sheet.id);
+            let card_source = match sheet.kind {
+                SheetKind::CoverMeta => None,
+                SheetKind::Table => Some(CardSource::EmbeddedTable(stem.clone())),
+                SheetKind::Chart => Some(CardSource::EmbeddedChart(stem.clone())),
+                SheetKind::RichDoc => Some(CardSource::EmbeddedFragment(stem.clone())),
+            };
+
+            let existing = cards.iter_mut().find(|c| {
+                c.id.eq_ignore_ascii_case(&sheet.id)
+                    || c.source.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(&source_path))
+                    || (sheet.kind == SheetKind::CoverMeta && c.kind == CardKind::Cover)
+            });
+
+            if let Some(card) = existing {
+                if !sheet.title_id.trim().is_empty() {
+                    card.title = sheet.title_id.clone();
+                }
+                if let Some(en) = &sheet.title_en {
+                    card.settings.insert("title_en".into(), serde_json::Value::String(en.clone()));
+                }
+                card.kind = card_kind;
+                if sheet.kind != SheetKind::CoverMeta {
+                    card.source = Some(source_path);
+                    card.card_source = card_source;
+                }
+                if let Some(theme) = &sheet.theme_override {
+                    card.settings.insert("theme".into(), serde_json::Value::String(theme.clone()));
+                }
+                report.updated += 1;
+            } else {
+                let mut settings: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+                if let Some(en) = &sheet.title_en {
+                    settings.insert("title_en".into(), serde_json::Value::String(en.clone()));
+                }
+                if let Some(theme) = &sheet.theme_override {
+                    settings.insert("theme".into(), serde_json::Value::String(theme.clone()));
+                }
+                if sheet.kind == SheetKind::Chart
+                    && let Some(chart) = &sheet.chart
+                {
+                    settings.insert("chart_type".into(), serde_json::Value::String(chart.archetype.clone()));
+                }
+                cards.push(PublicationCard {
+                    id: sheet.id.clone(),
+                    kind: card_kind,
+                    title: if sheet.title_id.trim().is_empty() { sheet.id.clone() } else { sheet.title_id.clone() },
+                    source: if sheet.kind == SheetKind::CoverMeta { None } else { Some(source_path) },
+                    card_source,
+                    scope: CardScope::NewPage,
+                    settings,
+                });
+                report.created += 1;
+            }
+        }
+        report
+    }
+}
+
+/// Builds a starter `designcraft_doc::Story` with a `Heading 1` title paragraph and a `Body` paragraph.
+pub fn starter_story(heading: &str, body: &str) -> designcraft_doc::Story {
+    let h = heading.trim();
+    let b = body.trim();
+    let text = if h.is_empty() { b.to_string() } else { format!("{h}\n{b}") };
+    let mut story = designcraft_doc::Story::with_text(
+        designcraft_doc::StoryId(1),
+        &text,
+        designcraft_doc::ParaFormat { style: "Body".into(), ..Default::default() },
+    );
+    if !h.is_empty() && !story.paras.is_empty() {
+        story.paras[0].style = "Heading 1".into();
+        if story.paras.len() > 1 {
+            story.paras[1].style = "Body".into();
+        }
+    } else if !story.paras.is_empty() {
+        story.paras[0].style = "Body".into();
+    }
+    story
+}
+
+pub fn sanitize_sheet_id(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+        .collect();
+    if cleaned.is_empty() { "sheet".into() } else { cleaned }
+}
+
+fn upsert_raw(entries: &mut Vec<(String, Vec<u8>)>, key: &str, bytes: Vec<u8>) {
+    if let Some(existing) = entries.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case(key)) {
+        existing.1 = bytes;
+    } else {
+        entries.push((key.to_string(), bytes));
+    }
+}
+
+fn format_chart_number(v: f64) -> String {
+    if (v.fract()).abs() < 1e-9 { format!("{:.0}", v) } else { format!("{v:.2}") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::{Language, PageLayout};
+
+    #[test]
+    fn seed_for_profile_produces_unique_sheets_and_applies_to_content() {
+        let wb = Workbook::seed_for_profile("bps_dda");
+        assert!(wb.sheets.len() >= 4);
+        assert!(wb.sheets.iter().any(|s| s.kind == SheetKind::CoverMeta));
+        assert!(wb.sheets.iter().any(|s| s.kind == SheetKind::Table));
+        assert!(wb.sheets.iter().any(|s| s.kind == SheetKind::Chart));
+        assert!(wb.sheets.iter().any(|s| s.kind == SheetKind::RichDoc));
+
+        let mut content = ProjectContent::default();
+        wb.apply_to_project_content(&mut content);
+        assert!(content.workbook.is_some());
+        assert!(!content.tables.is_empty());
+        assert!(!content.charts.is_empty());
+        assert!(!content.fragments.is_empty());
+        assert!(!content.csv.is_empty());
+        assert!(!content.text.is_empty());
+    }
+
+    #[test]
+    fn sync_cards_creates_and_updates_without_losing_custom_settings() {
+        let mut wb = Workbook::seed_for_profile("bps_brs");
+        let mut cards = Vec::new();
+        let first = wb.sync_cards(&mut cards);
+        assert_eq!(first.created, wb.sheets.len());
+        assert_eq!(first.updated, 0);
+
+        // Customize a card setting, update the sheet title, and re-sync.
+        cards[2].settings.insert("custom_flag".into(), serde_json::Value::String("keep_me".into()));
+        wb.sheets[2].title_id = "Tabel Diperbarui".into();
+        let second = wb.sync_cards(&mut cards);
+        assert_eq!(second.created, 0);
+        assert_eq!(second.updated, wb.sheets.len());
+        assert_eq!(cards[2].title, "Tabel Diperbarui");
+        assert_eq!(cards[2].settings.get("custom_flag").and_then(|v| v.as_str()), Some("keep_me"));
+    }
+
+    #[test]
+    fn from_project_content_hydrates_legacy_and_native_content() {
+        let wb = Workbook::seed_for_profile("bps_dda");
+        let mut content = ProjectContent::default();
+        wb.apply_to_project_content(&mut content);
+        content.workbook = None; // Force hydration from tables/charts/fragments
+        let meta = PublicationMetadata {
+            profile_id: "bps_dda".into(),
+            layout: PageLayout::Double,
+            language: Language::IdEn,
+            title: "Kota Contoh Dalam Angka".into(),
+            title_en: Some("Sample City in Figures".into()),
+            cards: Vec::new(),
+            extra: BTreeMap::new(),
+        };
+        let hydrated = Workbook::from_project_content(&meta, &content);
+        assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::Table));
+        assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::Chart));
+        assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::RichDoc));
+    }
+
+    #[test]
+    fn starter_story_sets_heading_1_and_body_styles() {
+        let story = starter_story("Kata Pengantar", "Paragraf pembuka.");
+        assert_eq!(story.paras.len(), 2);
+        assert_eq!(story.paras[0].style, "Heading 1");
+        assert_eq!(story.paras[1].style, "Body");
+    }
+}

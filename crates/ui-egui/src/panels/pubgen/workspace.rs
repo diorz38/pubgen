@@ -459,6 +459,12 @@ pub struct OrchestratorWorkspaceState {
     pub meta_agency: String,
     // Publication cards
     pub cards: Vec<PublicationCard>,
+    /// Native Content Workbook (separate from cards: Table, Chart, CoverMeta, and WYSIWYG RichDoc sheets).
+    #[serde(default)]
+    pub workbook: pubgen_core::Workbook,
+    /// Currently selected sheet index in `workbook`.
+    #[serde(default)]
+    pub active_workbook_sheet: usize,
     /// Current page in the center-panel card browser (zero-based).
     #[serde(default)]
     pub card_page: usize,
@@ -674,6 +680,8 @@ impl Default for OrchestratorWorkspaceState {
             meta_release_month: "Januari 2026".into(),
             meta_agency: "BADAN PUSAT STATISTIK PROVINSI JAWA BARAT".into(),
             cards,
+            workbook: pubgen_core::Workbook::seed_for_profile("bps_brs"),
+            active_workbook_sheet: 0,
             card_page: 0,
             slots: Vec::new(),
             last_qa_clean: true,
@@ -1628,6 +1636,29 @@ pub fn apply_ingest_report_to_state(
             })
             .collect();
     }
+
+    let ingested_content = pubgen_core::ProjectContent {
+        csv: report.csv.clone(),
+        text: text_entries.clone(),
+        assets: report.assets.clone(),
+        ..Default::default()
+    };
+    let mut wb = pubgen_core::Workbook::from_project_content(&report.metadata, &ingested_content);
+    for sheet in &mut wb.sheets {
+        if let Some(card) = state.cards.iter().find(|c| {
+            (!c.chapter_id.is_empty() && c.chapter_id.eq_ignore_ascii_case(&sheet.id))
+                || (!c.source.is_empty() && c.source.eq_ignore_ascii_case(&sheet.virtual_source_path()))
+        }) {
+            if !card.title.trim().is_empty() {
+                sheet.title_id = card.title.clone();
+            }
+            if !card.title_en.trim().is_empty() {
+                sheet.title_en = Some(card.title_en.clone());
+            }
+        }
+    }
+    state.workbook = wb;
+    state.active_workbook_sheet = 0;
 
     let now = format_now();
     state.execution_log.push(format!("[{now}] Berhasil memuat berkas Excel: {source_name}"));
@@ -5207,7 +5238,8 @@ fn build_chart_sheet_csv(card: &PublicationCard) -> String {
 
 /// Syncs a card's native `NarrativeDoc` or `FragmentDoc` into `cached_content` / `content_files`
 /// as an in-memory RTF payload so compilation works with zero `.rtf` files on disk.
-fn sync_native_narrative_to_cache(
+#[cfg(test)]
+pub(crate) fn sync_native_narrative_to_cache(
     card: &mut PublicationCard,
     cached_content: &mut std::sync::Arc<std::collections::BTreeMap<String, Vec<u8>>>,
     content_files: &mut Vec<ContentItem>,
@@ -5236,157 +5268,10 @@ fn sync_native_narrative_to_cache(
     }
 }
 
-fn render_narrative_editor_section(
-    ui: &mut Ui,
-    card: &mut PublicationCard,
-    cached_content: &std::collections::BTreeMap<String, Vec<u8>>,
-    is_bilingual: bool,
-    t: &Tokens,
-    lang: &str,
-) -> bool {
-    let mut changed = false;
-    egui::Frame::NONE
-        .fill(t.panel)
-        .stroke(Stroke::new(1.0, t.field_border))
-        .corner_radius(CornerRadius::same(t.radius))
-        .inner_margin(Margin::same(8))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(crate::i18n::tr(lang, "Native Narrative & Fragment Editor")).font(semibold(11.0)).color(t.text_strong));
-                if card.narrative_doc.is_none() && ui.button(crate::i18n::tr(lang, "Create Native Narrative")).clicked() {
-                    card.narrative_doc = Some(pubgen_core::NarrativeDoc {
-                        title_id: card.title.clone(),
-                        title_en: if card.title_en.is_empty() { None } else { Some(card.title_en.clone()) },
-                        blocks_id: vec![pubgen_core::NarrativeBlock::Paragraph {
-                            align: pubgen_core::TextAlign::Justify,
-                            spans: vec![pubgen_core::TextSpan::plain("")],
-                        }],
-                        blocks_en: Vec::new(),
-                    });
-                    changed = true;
-                }
-                if let Some(rtf_bytes) = cached_content.get(&card.source).filter(|b| !b.is_empty()) {
-                    if card.narrative_doc.is_none() && ui.button(crate::i18n::tr(lang, "Convert RTF to Native")).clicked()
-                        && let Ok(doc) = pubgen_core::import_rtf_to_narrative(&card.source, rtf_bytes)
-                    {
-                        card.narrative_doc = Some(doc);
-                        changed = true;
-                    }
-                    if card.fragment_doc.is_none() && ui.button(crate::i18n::tr(lang, "Import RTF as Lossless Fragment")).clicked()
-                        && let Ok(frag) = pubgen_core::import_rtf_to_fragment(&card.source, rtf_bytes)
-                    {
-                        card.fragment_doc = Some(frag);
-                        changed = true;
-                    }
-                }
-            });
-
-            if let Some(frag) = &card.fragment_doc {
-                ui.label(
-                    RichText::new(format!("Lossless DesignCraft fragment active ({} chars, {} assets)", frag.story.text.len(), frag.assets.len()))
-                        .font(FontId::proportional(11.0))
-                        .color(t.success),
-                );
-            }
-
-            if let Some(doc) = card.narrative_doc.as_mut() {
-                ui.separator();
-                changed |= render_narrative_blocks_editor(ui, &mut doc.blocks_id, "id", t);
-                if is_bilingual {
-                    ui.separator();
-                    ui.label(RichText::new("English (EN)").font(semibold(10.5)).color(t.text_dim));
-                    changed |= render_narrative_blocks_editor(ui, &mut doc.blocks_en, "en", t);
-                }
-            }
-        });
-    changed
-}
-
-fn render_narrative_blocks_editor(ui: &mut Ui, blocks: &mut Vec<pubgen_core::NarrativeBlock>, salt: &str, t: &Tokens) -> bool {
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        if ui.button("+ Heading").clicked() {
-            blocks.push(pubgen_core::NarrativeBlock::Heading { level: 1, spans: vec![pubgen_core::TextSpan::plain("")] });
-            changed = true;
-        }
-        if ui.button("+ Paragraph").clicked() {
-            blocks.push(pubgen_core::NarrativeBlock::Paragraph {
-                align: pubgen_core::TextAlign::Justify,
-                spans: vec![pubgen_core::TextSpan::plain("")],
-            });
-            changed = true;
-        }
-        if ui.button("+ Page Break").clicked() {
-            blocks.push(pubgen_core::NarrativeBlock::PageBreak);
-            changed = true;
-        }
-    });
-
-    let mut remove_idx: Option<usize> = None;
-    for (i, block) in blocks.iter_mut().enumerate() {
-        ui.push_id((salt, i), |ui| {
-            ui.horizontal(|ui| {
-                match block {
-                    pubgen_core::NarrativeBlock::Heading { spans, .. } => {
-                        if spans.is_empty() {
-                            spans.push(pubgen_core::TextSpan::plain(""));
-                        }
-                        ui.label(RichText::new("H1").font(semibold(10.0)).color(t.accent));
-                        if ui.add_sized([ui.available_width() - 32.0, 22.0], egui::TextEdit::singleline(&mut spans[0].text)).changed() {
-                            changed = true;
-                        }
-                    }
-                    pubgen_core::NarrativeBlock::Paragraph { align, spans } => {
-                        if spans.is_empty() {
-                            spans.push(pubgen_core::TextSpan::plain(""));
-                        }
-                        let align_lbl = match align {
-                            pubgen_core::TextAlign::Left => "L",
-                            pubgen_core::TextAlign::Center => "C",
-                            pubgen_core::TextAlign::Right => "R",
-                            pubgen_core::TextAlign::Justify => "J",
-                        };
-                        if ui.button(align_lbl).on_hover_text("Cycle alignment (Left / Center / Right / Justify)").clicked() {
-                            *align = match align {
-                                pubgen_core::TextAlign::Left => pubgen_core::TextAlign::Center,
-                                pubgen_core::TextAlign::Center => pubgen_core::TextAlign::Right,
-                                pubgen_core::TextAlign::Right => pubgen_core::TextAlign::Justify,
-                                pubgen_core::TextAlign::Justify => pubgen_core::TextAlign::Left,
-                            };
-                            changed = true;
-                        }
-                        let bold = &mut spans[0].bold;
-                        if ui.selectable_label(*bold, RichText::new("B").font(semibold(10.0))).clicked() {
-                            *bold = !*bold;
-                            changed = true;
-                        }
-                        if ui.add(egui::TextEdit::multiline(&mut spans[0].text).desired_rows(2).desired_width(ui.available_width() - 32.0)).changed() {
-                            changed = true;
-                        }
-                    }
-                    pubgen_core::NarrativeBlock::BulletList { items } => {
-                        ui.label(RichText::new(format!("Bullet list ({} items)", items.len())).font(FontId::proportional(10.5)).color(t.text_dim));
-                    }
-                    pubgen_core::NarrativeBlock::PageBreak => {
-                        ui.label(RichText::new("--- Page Break ---").font(FontId::proportional(10.5)).color(t.text_dim));
-                    }
-                }
-                if ui.button("×").on_hover_text("Remove block").clicked() {
-                    remove_idx = Some(i);
-                }
-            });
-        });
-    }
-    if let Some(idx) = remove_idx {
-        blocks.remove(idx);
-        changed = true;
-    }
-    changed
-}
-
 /// Syncs a card's native `TableData` into `cached_content` / `content_files` as CSV bytes
 /// so compilation and AI translation work with zero `.xlsx` files on disk.
-fn sync_native_table_to_cache(
+#[cfg(test)]
+pub(crate) fn sync_native_table_to_cache(
     card: &mut PublicationCard,
     cached_content: &mut std::sync::Arc<std::collections::BTreeMap<String, Vec<u8>>>,
     content_files: &mut Vec<ContentItem>,
@@ -5412,150 +5297,6 @@ fn sync_native_table_to_cache(
     } else {
         content_files.push(ContentItem { path: target, size_bytes: size });
     }
-}
-
-fn render_table_grid_editor_section(
-    ui: &mut Ui,
-    card: &mut PublicationCard,
-    cached_content: &std::collections::BTreeMap<String, Vec<u8>>,
-    t: &Tokens,
-    lang: &str,
-) -> bool {
-    let mut changed = false;
-    egui::Frame::NONE
-        .fill(t.panel)
-        .stroke(Stroke::new(1.0, t.field_border))
-        .corner_radius(CornerRadius::same(t.radius))
-        .inner_margin(Margin::same(8))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(crate::i18n::tr(lang, "Native Table Grid Editor")).font(semibold(11.0)).color(t.text_strong));
-                if card.table_data.is_none() && ui.button(crate::i18n::tr(lang, "Create Native Table")).clicked() {
-                    card.table_data = Some(pubgen_core::TableData {
-                        title_id: card.title.clone(),
-                        title_en: if card.title_en.is_empty() { None } else { Some(card.title_en.clone()) },
-                        header_tree: vec![
-                            pubgen_core::ColumnNode { label_id: "Kategori".into(), label_en: Some("Category".into()), children: vec![] },
-                            pubgen_core::ColumnNode { label_id: "Nilai 1".into(), label_en: Some("Value 1".into()), children: vec![] },
-                            pubgen_core::ColumnNode { label_id: "Nilai 2".into(), label_en: Some("Value 2".into()), children: vec![] },
-                        ],
-                        rows: vec![
-                            vec!["Item A".into(), "0".into(), "0".into()],
-                            vec!["Item B".into(), "0".into(), "0".into()],
-                        ],
-                        footer_row_count: 0,
-                        notes: vec![pubgen_core::TableNoteItem { kind: "Sumber".into(), text_id: "BPS".into(), text_en: None }],
-                        theme_override: None,
-                    });
-                    changed = true;
-                }
-                if card.table_data.is_none()
-                    && let Some(csv_bytes) = cached_content.get(&card.source).filter(|b| !b.is_empty())
-                    && ui.button(crate::i18n::tr(lang, "Import CSV into Grid")).clicked()
-                    && let Ok(tbl) = pubgen_core::TableData::from_csv_bytes(csv_bytes)
-                {
-                    card.table_data = Some(tbl);
-                    changed = true;
-                }
-            });
-
-            if let Some(table) = card.table_data.as_mut() {
-                ui.separator();
-                changed |= render_table_tsv_paste_bar(ui, table);
-                ui.separator();
-                changed |= render_table_headers_and_rows(ui, table, t);
-            }
-        });
-    changed
-}
-
-fn render_table_tsv_paste_bar(ui: &mut Ui, table: &mut pubgen_core::TableData) -> bool {
-    let paste_id = egui::Id::unique("pubgen_table_tsv_paste_buf");
-    let mut paste_buf = ui.ctx().data(|d| d.get_temp::<String>(paste_id)).unwrap_or_default();
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Paste TSV (Excel/Sheets):").font(FontId::proportional(10.5)));
-        ui.add(egui::TextEdit::singleline(&mut paste_buf).desired_width(220.0).hint_text("Ctrl+V tab-separated rows..."));
-        if ui.button("Apply Paste").clicked() && !paste_buf.trim().is_empty() {
-            table.from_tsv_paste(&paste_buf);
-            paste_buf.clear();
-            changed = true;
-        }
-    });
-    ui.ctx().data_mut(|d| d.insert_temp(paste_id, paste_buf));
-    changed
-}
-
-fn render_table_headers_and_rows(ui: &mut Ui, table: &mut pubgen_core::TableData, t: &Tokens) -> bool {
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        if ui.button("+ Row").clicked() {
-            let cols = table.column_count().max(1);
-            table.rows.push(vec![String::new(); cols]);
-            changed = true;
-        }
-        if ui.button("+ Column").clicked() {
-            let next_n = table.column_count() + 1;
-            table.header_tree.push(pubgen_core::ColumnNode {
-                label_id: format!("Kolom {next_n}"),
-                label_en: None,
-                children: Vec::new(),
-            });
-            let cols = table.column_count();
-            for row in &mut table.rows {
-                row.resize(cols, String::new());
-            }
-            changed = true;
-        }
-        if table.header_tree.len() >= 2 && ui.button("Group Last 2 Headers").clicked() {
-            let len = table.header_tree.len();
-            if table.group_columns(len - 2, len - 1, "Grup".into(), Some("Group".into())).is_ok() {
-                changed = true;
-            }
-        }
-        if let Some(grouped_idx) = table.header_tree.iter().position(|n| !n.children.is_empty())
-            && ui.button("Ungroup").clicked()
-            && table.ungroup_column(grouped_idx).is_ok()
-        {
-            changed = true;
-        }
-    });
-
-    // Top-level header editors
-    ui.horizontal_wrapped(|ui| {
-        for (c_idx, node) in table.header_tree.iter_mut().enumerate() {
-            ui.push_id(("tbl_hdr", c_idx), |ui| {
-                if ui.add(egui::TextEdit::singleline(&mut node.label_id).desired_width(90.0)).changed() {
-                    changed = true;
-                }
-            });
-        }
-    });
-
-    // Data rows (cap inline display at 25 rows to keep modal responsive)
-    let mut remove_row: Option<usize> = None;
-    for (r_idx, row) in table.rows.iter_mut().enumerate().take(25) {
-        ui.push_id(("tbl_row", r_idx), |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{}.", r_idx + 1)).font(FontId::proportional(10.0)).color(t.text_dim));
-                for (c_idx, cell) in row.iter_mut().enumerate() {
-                    ui.push_id(("cell", r_idx, c_idx), |ui| {
-                        if ui.add(egui::TextEdit::singleline(cell).desired_width(80.0)).changed() {
-                            changed = true;
-                        }
-                    });
-                }
-                if ui.button("×").clicked() {
-                    remove_row = Some(r_idx);
-                }
-            });
-        });
-    }
-    if let Some(r_idx) = remove_row {
-        table.rows.remove(r_idx);
-        changed = true;
-    }
-    changed
 }
 
 fn render_chart_options_form(
@@ -5839,6 +5580,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
     let mut insert_before = false;
     let mut insert_after = false;
     let mut apply_all_tables = false;
+    let mut open_in_workbook_sheet: Option<(String, pubgen_core::SheetKind, String, String)> = None;
 
     let page_num = state.cards[idx].page;
     let is_newly_opened = state.last_editing_card_idx != Some(idx);
@@ -6325,10 +6067,16 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                             apply_all_tables = true;
                                         }
                                     });
-                                    if render_table_grid_editor_section(ui, card, &cached_content, t, lang) {
-                                        sync_native_table_to_cache(card, &mut state.cached_content, &mut state.content_files);
-                                        state.is_dirty = true;
-                                    }
+                                    ui.horizontal(|ui| {
+                                        if ui.button(crate::i18n::tr(lang, "Open Table in Workbook →")).clicked() {
+                                            open_in_workbook_sheet = Some((
+                                                if card.chapter_id.is_empty() { format!("01_{:02}", card.page) } else { card.chapter_id.clone() },
+                                                pubgen_core::SheetKind::Table,
+                                                card.title.clone(),
+                                                card.source.clone(),
+                                            ));
+                                        }
+                                    });
                                 }
                                 CardKind::Chart => {
                                     egui::Frame::NONE
@@ -6629,10 +6377,28 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                     });
                                 }
                                 CardKind::Narrative => {
-                                    if render_narrative_editor_section(ui, card, &cached_content, is_bilingual, t, lang) {
-                                        sync_native_narrative_to_cache(card, &mut state.cached_content, &mut state.content_files);
-                                        state.is_dirty = true;
-                                    }
+                                    egui::Frame::NONE
+                                        .fill(t.panel)
+                                        .stroke(Stroke::new(1.0, t.field_border))
+                                        .corner_radius(CornerRadius::same(t.radius))
+                                        .inner_margin(Margin::same(8))
+                                        .show(ui, |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.label(
+                                                    RichText::new(crate::i18n::tr(lang, "Rich document content is authored in the WYSIWYG Workbook."))
+                                                        .font(FontId::proportional(11.0))
+                                                        .color(t.text_dim),
+                                                );
+                                                if ui.button(crate::i18n::tr(lang, "Open WYSIWYG Editor in Workbook →")).clicked() {
+                                                    open_in_workbook_sheet = Some((
+                                                        if card.chapter_id.is_empty() { format!("R{:02}", card.page) } else { card.chapter_id.clone() },
+                                                        pubgen_core::SheetKind::RichDoc,
+                                                        card.title.clone(),
+                                                        card.source.clone(),
+                                                    ));
+                                                }
+                                            });
+                                        });
                                 }
                                 CardKind::Divider => {
                                     egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.field_border)).corner_radius(CornerRadius::same(t.radius)).inner_margin(Margin::same(8)).show(ui, |ui| {
@@ -6809,6 +6575,14 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
     if switch_to_chart_tab {
         state.card_edit_tab = CardEditTab::OpsiGrafik;
+    }
+
+    if let Some((sheet_id, kind, title, source)) = open_in_workbook_sheet {
+        state.editing_card_idx = None;
+        state.last_editing_card_idx = None;
+        crate::dock::pubgen::workbook::open_or_create_sheet_in_state(state, &sheet_id, kind, &title, &source);
+        crate::menus::pubgen_bar::set_studio_mode(ctx, crate::menus::pubgen_bar::StudioMode::Workbook);
+        return;
     }
 
     if apply_all_tables {

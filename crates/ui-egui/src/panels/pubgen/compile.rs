@@ -1895,6 +1895,10 @@ pub(crate) fn open_project(app: &mut DesignApp, p: &Value) -> Result<Value, Stri
                 &opened.content.assets,
             );
             crate::dock::pubgen::workspace::set_workspace_glossary(&ctx, &opened.glossary.entries);
+            let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
+            orch.workbook = pubgen_core::Workbook::from_project_content(&opened.metadata, &opened.content);
+            orch.active_workbook_sheet = 0;
+            crate::dock::pubgen::workspace::set_state(&ctx, orch);
             ctx.request_repaint();
         }
         return Ok(serde_json::json!({"package": path, "cards": opened.metadata.cards.len()}));
@@ -1945,6 +1949,10 @@ fn ask_for_manifest(app: &mut DesignApp) {
                         &opened.content.assets,
                     );
                     crate::dock::pubgen::workspace::set_workspace_glossary(ctx, &opened.glossary.entries);
+                    let mut orch = crate::dock::pubgen::workspace::get_state(ctx);
+                    orch.workbook = pubgen_core::Workbook::from_project_content(&opened.metadata, &opened.content);
+                    orch.active_workbook_sheet = 0;
+                    crate::dock::pubgen::workspace::set_state(ctx, orch);
                     ctx.request_repaint();
                 }
                 return Ok(Value::Null);
@@ -2069,6 +2077,8 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
             }
         }
     }
+
+    orch.workbook.apply_to_project_content(&mut content);
 
     pubgen_core::container::save_pubgen(save_path, &manifest, &metadata, &glossary, &orch.tm, &content)
         .map_err(|e| format!("failed to save .pubgen package: {e}"))?;

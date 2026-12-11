@@ -3,6 +3,7 @@
 
 use crate::native_docs::{ChartData, FragmentDoc, NarrativeDoc, TableData};
 use crate::translation::TranslationMemory;
+use crate::workbook::Workbook;
 use crate::workspace::{Glossary, ProjectManifest, PublicationMetadata};
 use std::collections::HashSet;
 use std::io::{Read, Write};
@@ -39,6 +40,8 @@ pub struct ProjectContent {
     pub charts: Vec<(String, Vec<u8>)>,
     /// Native v3 DesignCraft story fragments (`fragments/<card_id>.json`).
     pub fragments: Vec<(String, Vec<u8>)>,
+    /// Native v3 project-level Content Workbook (`workbook.json`).
+    pub workbook: Option<Workbook>,
     pub template: Option<Vec<u8>>,
 }
 
@@ -144,6 +147,10 @@ pub fn save_pubgen(
             writer.write_all(bytes)?;
         }
     }
+    if let Some(wb) = &content.workbook {
+        reserve_name(&mut names, "workbook.json")?;
+        write_json(&mut writer, "workbook.json", wb, options)?;
+    }
     if let Some(bytes) = &content.template {
         reserve_name(&mut names, "template.designcraft")?;
         if bytes.len() as u64 > MAX_ENTRY_BYTES {
@@ -172,7 +179,10 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
     tm.truncate_to_cap();
     manifest.validate().map_err(ContainerError::Invalid)?;
     metadata.validate().map_err(ContainerError::Invalid)?;
-    let mut content = ProjectContent::default();
+    let mut content = ProjectContent {
+        workbook: read_json_opt(&mut archive, "workbook.json")?,
+        ..Default::default()
+    };
     let mut names = HashSet::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
@@ -182,6 +192,7 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
             || name == "metadata.json"
             || name == "glossary.json"
             || name == "translation_memory.json"
+            || name == "workbook.json"
             || name == "template.designcraft"
         {
             continue;

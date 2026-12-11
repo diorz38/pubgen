@@ -288,30 +288,37 @@ impl DesignApp {
         if dbg {
             eprintln!("root start {:?}", ui.available_rect_before_wrap());
         }
-        let is_orchestrator = {
+        let (is_orchestrator, is_workbook) = {
             #[cfg(feature = "pubgen")]
             {
-                crate::menus::pubgen_bar::is_orchestrator_mode(ui.ctx())
+                (
+                    crate::menus::pubgen_bar::is_orchestrator_mode(ui.ctx()),
+                    crate::menus::pubgen_bar::is_workbook_mode(ui.ctx()),
+                )
             }
             #[cfg(not(feature = "pubgen"))]
             {
-                false
+                (false, false)
             }
         };
+        #[cfg(feature = "pubgen")]
+        if !is_workbook {
+            crate::dock::pubgen::workbook::detach_scratch_doc_if_needed(self, ui.ctx());
+        }
 
         if !presenting {
             chrome::app_bar(self, ui);
             if dbg {
                 eprintln!("after app bar {:?}", ui.available_rect_before_wrap());
             }
-            if !is_orchestrator && self.ui.control_bar && self.session.active().is_some() && self.ui.hidden_panels == 0 {
+            if !is_orchestrator && !is_workbook && self.ui.control_bar && self.session.active().is_some() && self.ui.hidden_panels == 0 {
                 chrome::control_bar(self, ui);
             }
             chrome::status_bar(self, ui);
             if dbg {
                 eprintln!("after status {:?}", ui.available_rect_before_wrap());
             }
-            if !is_orchestrator && self.ui.hidden_panels != 1 {
+            if !is_orchestrator && !is_workbook && self.ui.hidden_panels != 1 {
                 toolbar::show(self, ui);
             }
         }
@@ -319,6 +326,11 @@ impl DesignApp {
             #[cfg(feature = "pubgen")]
             if is_orchestrator {
                 crate::dock::pubgen::workspace::show(self, ui);
+                return;
+            }
+            #[cfg(feature = "pubgen")]
+            if is_workbook {
+                crate::dock::pubgen::workbook::show(self, ui);
                 return;
             }
             // The panel layout holds the canvas as its protected `canvas` panel.

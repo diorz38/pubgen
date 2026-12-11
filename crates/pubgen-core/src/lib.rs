@@ -17,6 +17,7 @@ pub mod report;
 pub mod rtf_migration;
 pub mod translation;
 pub mod translation_units;
+pub mod workbook;
 pub mod workspace;
 pub mod workspace_compile;
 pub mod workspace_validation;
@@ -32,6 +33,7 @@ pub use report::{ChapterReport, CompileReport, DiagnosticItem, DiagnosticSeverit
 pub use rtf_migration::{convert_project_external_to_v3, fragment_to_rtf, import_rtf_to_fragment, import_rtf_to_narrative, narrative_to_rtf, opened_project_from_ingest_v3};
 pub use translation::{TmEntry, TmOrigin, TranslationMemory, now_stamp};
 pub use translation_units::{TransUnit, UnitRole, collect_units, is_skippable, protected_names, split_header_stacks};
+pub use workbook::{SheetKind, Workbook, WorkbookSheet, WorkbookSyncReport, starter_story};
 pub use workspace::{
     CardKind, CardScope, CardSource, Glossary, GlossaryEntry, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard,
     PublicationMetadata, Slot,

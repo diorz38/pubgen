@@ -13,28 +13,58 @@
 
 use crate::DesignApp;
 
-/// The egui memory key holding the active Studio mode ("designcraft" or "orchestrator").
+/// Active Studio mode: DesignCraft Layout Studio, Publication Orchestrator, or Content Workbook.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StudioMode {
+    DesignCraft,
+    Orchestrator,
+    Workbook,
+}
+
+/// The egui memory key holding the active Studio mode.
 const STUDIO_MODE: &str = "pubgen_studio_active_mode";
 
 /// The egui memory key holding whether the PubGen menu bar is shown (temporary: resets to on).
 const ON: &str = "pubgen_menus_on";
 
+/// Returns the active [`StudioMode`] (defaults to `DesignCraft`).
+pub fn studio_mode(ctx: &egui::Context) -> StudioMode {
+    ctx.data(|d| d.get_temp::<StudioMode>(egui::Id::unique(STUDIO_MODE))).unwrap_or(StudioMode::DesignCraft)
+}
+
+/// Switches the active [`StudioMode`] and keeps the PubGen menu bar in sync.
+pub fn set_studio_mode(ctx: &egui::Context, mode: StudioMode) {
+    let pubgen_bar = matches!(mode, StudioMode::Orchestrator | StudioMode::Workbook);
+    ctx.data_mut(|d| {
+        d.insert_temp(egui::Id::unique(STUDIO_MODE), mode);
+        d.insert_temp(egui::Id::unique(ON), pubgen_bar);
+    });
+}
+
 /// Whether Orchestrator mode is currently active (default is false: DesignCraft mode).
 pub fn is_orchestrator_mode(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(STUDIO_MODE))).unwrap_or(false)
+    studio_mode(ctx) == StudioMode::Orchestrator
+}
+
+/// Whether Content Workbook mode is currently active.
+pub fn is_workbook_mode(ctx: &egui::Context) -> bool {
+    studio_mode(ctx) == StudioMode::Workbook
 }
 
 /// Set active studio mode: Orchestrator (`true`) or DesignCraft (`false`).
 pub fn set_orchestrator_mode(ctx: &egui::Context, orchestrator: bool) {
-    ctx.data_mut(|d| {
-        d.insert_temp(egui::Id::unique(STUDIO_MODE), orchestrator);
-        d.insert_temp(egui::Id::unique(ON), orchestrator);
-    });
+    set_studio_mode(ctx, if orchestrator { StudioMode::Orchestrator } else { StudioMode::DesignCraft });
+}
+
+/// Set active studio mode to Content Workbook (`true`) or DesignCraft (`false`).
+pub fn set_workbook_mode(ctx: &egui::Context, workbook: bool) {
+    set_studio_mode(ctx, if workbook { StudioMode::Workbook } else { StudioMode::DesignCraft });
 }
 
 /// Whether the PubGen menu bar replaces DesignCraft's.
 pub fn pubgen_menus_on(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(ON))).unwrap_or_else(|| is_orchestrator_mode(ctx))
+    ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(ON)))
+        .unwrap_or_else(|| matches!(studio_mode(ctx), StudioMode::Orchestrator | StudioMode::Workbook))
 }
 
 /// Show the PubGen menu bar (`true`) or DesignCraft's full one (`false`).
@@ -71,29 +101,37 @@ fn mode_tab_button(ui: &mut egui::Ui, label: &str, active: bool, tip: &str) -> e
     resp.on_hover_text(tip)
 }
 
-/// Renders the mode switcher ("DesignCraft" | "Orchestrator"); the active pill uses the theme's
-/// selection colours so both modes share one chrome treatment in every brightness.
+/// Renders the mode switcher ("DesignCraft" | "Orchestrator" | "Workbook"); the active pill uses the theme's
+/// selection colours so all modes share one chrome treatment in every brightness.
 pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
-    let orchestrator = is_orchestrator_mode(ui.ctx());
+    let mode = studio_mode(ui.ctx());
 
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
 
         // --- DesignCraft Button ---
-        let dc_active = !orchestrator;
+        let dc_active = mode == StudioMode::DesignCraft;
         let dc_tip = crate::i18n::tr(&app.ui.language, "DesignCraft Layout Studio");
 
         if mode_tab_button(ui, "DesignCraft", dc_active, &dc_tip).clicked() {
-            set_orchestrator_mode(ui.ctx(), false);
+            set_studio_mode(ui.ctx(), StudioMode::DesignCraft);
         }
 
         // --- Orchestrator Button ---
-        let orch_active = orchestrator;
+        let orch_active = mode == StudioMode::Orchestrator;
         let orch_tip = crate::i18n::tr(&app.ui.language, "Publication Orchestrator");
 
         if mode_tab_button(ui, "Orchestrator", orch_active, &orch_tip).clicked() {
-            set_orchestrator_mode(ui.ctx(), true);
+            set_studio_mode(ui.ctx(), StudioMode::Orchestrator);
             let _ = app.run("window.panel.activate", serde_json::json!({"panel": "pubgen"}));
+        }
+
+        // --- Workbook Button (Native XLSX + WYSIWYG RTF replacement, separate from Cards) ---
+        let wb_active = mode == StudioMode::Workbook;
+        let wb_tip = crate::i18n::tr(&app.ui.language, "Content Workbook (Native Tables, Charts & WYSIWYG Docs)");
+
+        if mode_tab_button(ui, "Workbook", wb_active, &wb_tip).clicked() {
+            set_studio_mode(ui.ctx(), StudioMode::Workbook);
         }
 
         ui.add_space(4.0);
@@ -112,6 +150,7 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
 enum Top {
     File,
     Publication,
+    Workbook,
     PublicationTools,
     AutomationContent,
     View,
@@ -126,12 +165,13 @@ pub fn menu_bar(app: &mut DesignApp, ui: &mut egui::Ui) -> bool {
         return false;
     }
     let rtl = crate::i18n::is_rtl(&app.ui.language);
-    let top = [Top::File, Top::Publication, Top::PublicationTools, Top::AutomationContent, Top::View, Top::Shortcut, Top::Help];
+    let top = [Top::File, Top::Publication, Top::Workbook, Top::PublicationTools, Top::AutomationContent, Top::View, Top::Shortcut, Top::Help];
 
     for entry in if rtl { top.into_iter().rev().collect::<Vec<_>>() } else { top.to_vec() } {
         match entry {
             Top::File => file_menu(app, ui),
             Top::Publication => publication_menu(app, ui),
+            Top::Workbook => workbook_menu(app, ui),
             Top::PublicationTools => content_menu(app, ui),
             Top::AutomationContent => automation_content_menu(app, ui),
             Top::View => view_menu(app, ui),
@@ -140,6 +180,43 @@ pub fn menu_bar(app: &mut DesignApp, ui: &mut egui::Ui) -> bool {
         }
     }
     true
+}
+
+/// Dedicated Workbook Menu: native XLSX & WYSIWYG RTF authoring, separate from cards.
+fn workbook_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
+    let lang = app.ui.language.clone();
+    let rtl = crate::i18n::is_rtl(&lang);
+    crate::menus::menu_button(ui, crate::rtl::widget(ui, crate::i18n::tr(&lang, "Workbook")), |ui| {
+        popup(ui, rtl, 260.0, |ui| {
+            let wb_active = is_workbook_mode(ui.ctx());
+            if checked_item(ui, &crate::i18n::tr(&lang, "Open Content Workbook"), wb_active) {
+                set_studio_mode(ui.ctx(), StudioMode::Workbook);
+                ui.close();
+            }
+            ui.separator();
+            if ui.button(crate::i18n::tr(&lang, "New Table Sheet")).clicked() {
+                crate::dock::pubgen::workbook::create_sheet_and_open(ui.ctx(), pubgen_core::SheetKind::Table);
+                ui.close();
+            }
+            if ui.button(crate::i18n::tr(&lang, "New Chart Sheet")).clicked() {
+                crate::dock::pubgen::workbook::create_sheet_and_open(ui.ctx(), pubgen_core::SheetKind::Chart);
+                ui.close();
+            }
+            if ui.button(crate::i18n::tr(&lang, "New Rich Document (WYSIWYG)")).clicked() {
+                crate::dock::pubgen::workbook::create_sheet_and_open(ui.ctx(), pubgen_core::SheetKind::RichDoc);
+                ui.close();
+            }
+            if ui.button(crate::i18n::tr(&lang, "Cover & Metadata Sheet")).clicked() {
+                crate::dock::pubgen::workbook::create_sheet_and_open(ui.ctx(), pubgen_core::SheetKind::CoverMeta);
+                ui.close();
+            }
+            ui.separator();
+            if ui.button(crate::i18n::tr(&lang, "Sync Workbook to Cards")).clicked() {
+                crate::dock::pubgen::workbook::sync_workbook_to_workspace_cards(ui.ctx());
+                ui.close();
+            }
+        });
+    });
 }
 
 /// 1. File Menu: project creation, open, save, template loading, and output export.
@@ -225,13 +302,17 @@ fn view_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     let rtl = crate::i18n::is_rtl(&lang);
     crate::menus::menu_button(ui, crate::rtl::widget(ui, crate::i18n::tr(&lang, "View")), |ui| {
         popup(ui, rtl, 240.0, |ui| {
-            let orch = is_orchestrator_mode(ui.ctx());
-            if checked_item(ui, &crate::i18n::tr(&lang, "Publication Orchestrator"), orch) {
-                set_orchestrator_mode(ui.ctx(), true);
+            let mode = studio_mode(ui.ctx());
+            if checked_item(ui, &crate::i18n::tr(&lang, "Publication Orchestrator"), mode == StudioMode::Orchestrator) {
+                set_studio_mode(ui.ctx(), StudioMode::Orchestrator);
                 ui.close();
             }
-            if checked_item(ui, &crate::i18n::tr(&lang, "DesignCraft Layout Studio"), !orch) {
-                set_orchestrator_mode(ui.ctx(), false);
+            if checked_item(ui, &crate::i18n::tr(&lang, "Content Workbook"), mode == StudioMode::Workbook) {
+                set_studio_mode(ui.ctx(), StudioMode::Workbook);
+                ui.close();
+            }
+            if checked_item(ui, &crate::i18n::tr(&lang, "DesignCraft Layout Studio"), mode == StudioMode::DesignCraft) {
+                set_studio_mode(ui.ctx(), StudioMode::DesignCraft);
                 ui.close();
             }
             ui.separator();
@@ -504,7 +585,7 @@ pub fn framework_menu_bar(app: &mut DesignApp, ui: &mut egui::Ui) -> bool {
 }
 
 mod framework {
-    use super::{is_orchestrator_mode, pubgen_menus_on, set_orchestrator_mode, set_pubgen_menus_on};
+    use super::{StudioMode, is_workbook_mode, pubgen_menus_on, set_pubgen_menus_on, set_studio_mode, studio_mode};
     use crate::DesignApp;
     use crate::menus::{self, Item};
     use craft_ui_widgets::contract::{Props as _, Show as _};
@@ -514,8 +595,10 @@ mod framework {
 
     enum Ask {
         Cmd(String, serde_json::Value),
-        SetOrchestrator(bool),
+        SetMode(StudioMode),
         SetPubgenMenus(bool),
+        NewWorkbookSheet(pubgen_core::SheetKind),
+        SyncWorkbookToCards,
         ApplyProfile(crate::dock::pubgen::PubgenProfile),
         CustomizeProfile,
         ApplyProfileMargins,
@@ -728,13 +811,39 @@ mod framework {
                 Divider::horizontal().show(ui);
                 cmd_ids(app_ref, ui, &["pubgen.generateFromExcel"], "pg/auto/batch", &asks);
             }),
-            MenuTitle::new(tr("View"), |ui| {
-                let orch = is_orchestrator_mode(ui.ctx());
-                if action_item(ui, &lang, "pg_view_orch", "Publication Orchestrator", true, Some(orch)) {
-                    asks.borrow_mut().push(Ask::SetOrchestrator(true));
+            MenuTitle::new(tr("Workbook"), |ui| {
+                let wb_active = is_workbook_mode(ui.ctx());
+                if action_item(ui, &lang, "pg_wb_open", "Open Content Workbook", true, Some(wb_active)) {
+                    asks.borrow_mut().push(Ask::SetMode(StudioMode::Workbook));
                 }
-                if action_item(ui, &lang, "pg_view_dc", "DesignCraft Layout Studio", true, Some(!orch)) {
-                    asks.borrow_mut().push(Ask::SetOrchestrator(false));
+                Divider::horizontal().show(ui);
+                if action_item(ui, &lang, "pg_wb_table", "New Table Sheet", true, None) {
+                    asks.borrow_mut().push(Ask::NewWorkbookSheet(pubgen_core::SheetKind::Table));
+                }
+                if action_item(ui, &lang, "pg_wb_chart", "New Chart Sheet", true, None) {
+                    asks.borrow_mut().push(Ask::NewWorkbookSheet(pubgen_core::SheetKind::Chart));
+                }
+                if action_item(ui, &lang, "pg_wb_rich", "New Rich Document (WYSIWYG)", true, None) {
+                    asks.borrow_mut().push(Ask::NewWorkbookSheet(pubgen_core::SheetKind::RichDoc));
+                }
+                if action_item(ui, &lang, "pg_wb_cover", "Cover & Metadata Sheet", true, None) {
+                    asks.borrow_mut().push(Ask::NewWorkbookSheet(pubgen_core::SheetKind::CoverMeta));
+                }
+                Divider::horizontal().show(ui);
+                if action_item(ui, &lang, "pg_wb_sync", "Sync Workbook to Cards", true, None) {
+                    asks.borrow_mut().push(Ask::SyncWorkbookToCards);
+                }
+            }),
+            MenuTitle::new(tr("View"), |ui| {
+                let mode = studio_mode(ui.ctx());
+                if action_item(ui, &lang, "pg_view_orch", "Publication Orchestrator", true, Some(mode == StudioMode::Orchestrator)) {
+                    asks.borrow_mut().push(Ask::SetMode(StudioMode::Orchestrator));
+                }
+                if action_item(ui, &lang, "pg_view_wb", "Content Workbook", true, Some(mode == StudioMode::Workbook)) {
+                    asks.borrow_mut().push(Ask::SetMode(StudioMode::Workbook));
+                }
+                if action_item(ui, &lang, "pg_view_dc", "DesignCraft Layout Studio", true, Some(mode == StudioMode::DesignCraft)) {
+                    asks.borrow_mut().push(Ask::SetMode(StudioMode::DesignCraft));
                 }
                 Divider::horizontal().show(ui);
                 cmd_ids(app_ref, ui, &["window.pubgenPanel"], "pg/view/panels", &asks);
@@ -788,8 +897,12 @@ mod framework {
         for ask in asks.into_inner() {
             match ask {
                 Ask::Cmd(id, params) => menus::activate(app, &id, &params),
-                Ask::SetOrchestrator(on) => set_orchestrator_mode(ui.ctx(), on),
+                Ask::SetMode(mode) => set_studio_mode(ui.ctx(), mode),
                 Ask::SetPubgenMenus(on) => set_pubgen_menus_on(ui.ctx(), on),
+                Ask::NewWorkbookSheet(kind) => crate::dock::pubgen::workbook::create_sheet_and_open(ui.ctx(), kind),
+                Ask::SyncWorkbookToCards => {
+                    let _ = crate::dock::pubgen::workbook::sync_workbook_to_workspace_cards(ui.ctx());
+                }
                 Ask::ApplyProfile(p) => crate::dock::pubgen::with_state(ui.ctx(), |st| st.apply_profile(p, true)),
                 Ask::CustomizeProfile => crate::dock::pubgen::with_state(ui.ctx(), |st| st.dialog_profile_customize_open = true),
                 Ask::ApplyProfileMargins => {
