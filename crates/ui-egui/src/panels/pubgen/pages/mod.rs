@@ -383,7 +383,76 @@ struct RowSlots {
     rtfs_resolved: usize,
 }
 
-#[allow(clippy::too_many_arguments)]
+fn populate_divider_text_slots(
+    text: &mut serde_json::Map<String, Value>,
+    num_val: &str,
+    title_val: &str,
+    title_en_val: &str,
+    is_preface: bool,
+    st: &PubgenState,
+) {
+    let (first_word, digit_num, rest_text) = excel::split_divider_title(title_val);
+    let prefix = if first_word.is_empty() || first_word.chars().all(|c| c.is_ascii_digit()) {
+        "BAB".to_string()
+    } else if !rest_text.is_empty() {
+        first_word.clone()
+    } else {
+        "BAB".to_string()
+    };
+    text.insert("first_word".into(), json!(prefix));
+    text.insert("prefix".into(), json!(prefix));
+    text.insert("chapter_prefix".into(), json!(prefix));
+    text.insert("title_prefix".into(), json!(prefix));
+
+    let final_digit = if !digit_num.is_empty() { digit_num } else { num_val.to_string() };
+    text.insert("chapter_num".into(), json!(final_digit));
+    text.insert("number".into(), json!(final_digit));
+    text.insert("digit".into(), json!(final_digit));
+    text.insert("num".into(), json!(final_digit));
+
+    let mut final_title = if !rest_text.is_empty() {
+        rest_text
+    } else if !first_word.eq_ignore_ascii_case("bab") && !first_word.chars().all(|c| c.is_ascii_digit()) {
+        first_word
+    } else {
+        title_val.to_string()
+    };
+
+    let title_en = if st.bilingual_output {
+        if !title_en_val.is_empty() {
+            title_en_val.to_string()
+        } else if let Some(en) =
+            st.translations.get(final_title.trim()).or_else(|| st.translations.get(title_val.trim())).map(String::as_str).filter(|s| !s.is_empty())
+        {
+            en.to_string()
+        } else if let Some((id_t, en_t)) = locale::split_pair(&final_title) {
+            let (id_s, en_s) = (id_t.to_string(), en_t.to_string());
+            final_title = id_s;
+            en_s
+        } else {
+            String::new()
+        }
+    } else {
+        if let Some((id_t, en_t)) = locale::split_pair(&final_title) {
+            let (id_s, en_s) = (id_t.to_string(), en_t.to_string());
+            final_title = match st.locale {
+                locale::Locale::Id => id_s,
+                locale::Locale::En => en_s,
+            };
+        }
+        String::new()
+    };
+
+    text.insert("chapter_title".into(), json!(final_title));
+    text.insert("title".into(), json!(final_title));
+    text.insert("rest".into(), json!(final_title));
+    text.insert("title_rest".into(), json!(final_title));
+    if !is_preface {
+        text.insert("title_en".into(), json!(title_en));
+        text.insert("chapter_title_en".into(), json!(title_en));
+    }
+}
+
 fn row_template_slots(
     type_val: &str,
     num_val: &str,
@@ -402,73 +471,7 @@ fn row_template_slots(
     let file_opt = Some(file_val).filter(|s| !s.is_empty());
 
     if is_divider_type(type_val) {
-        let (first_word, digit_num, rest_text) = excel::split_divider_title(title_val);
-        let prefix = if first_word.is_empty() || first_word.chars().all(|c| c.is_ascii_digit()) {
-            "BAB".to_string()
-        } else if !rest_text.is_empty() {
-            first_word.clone()
-        } else {
-            "BAB".to_string()
-        };
-        text.insert("first_word".into(), json!(prefix));
-        text.insert("prefix".into(), json!(prefix));
-        text.insert("chapter_prefix".into(), json!(prefix));
-        text.insert("title_prefix".into(), json!(prefix));
-
-        // 2. digit number (replacing text "01")
-        let final_digit = if !digit_num.is_empty() { digit_num } else { num_val.to_string() };
-        text.insert("chapter_num".into(), json!(final_digit));
-        text.insert("number".into(), json!(final_digit));
-        text.insert("digit".into(), json!(final_digit));
-        text.insert("num".into(), json!(final_digit));
-
-        // 3. rest of text (replacing text "Geografi")
-        let mut final_title = if !rest_text.is_empty() {
-            rest_text
-        } else if !first_word.eq_ignore_ascii_case("bab") && !first_word.chars().all(|c| c.is_ascii_digit()) {
-            first_word
-        } else {
-            title_val.to_string()
-        };
-
-        let title_en = if st.bilingual_output {
-            if !title_en_val.is_empty() {
-                title_en_val.to_string()
-            } else if let Some(en) = st
-                .translations
-                .get(final_title.trim())
-                .or_else(|| st.translations.get(title_val.trim()))
-                .map(String::as_str)
-                .filter(|s| !s.is_empty())
-            {
-                // AI translation (plan §4): explicit title_en always wins, then the map.
-                en.to_string()
-            } else if let Some((id_t, en_t)) = locale::split_pair(&final_title) {
-                let (id_s, en_s) = (id_t.to_string(), en_t.to_string());
-                final_title = id_s;
-                en_s
-            } else {
-                String::new()
-            }
-        } else {
-            if let Some((id_t, en_t)) = locale::split_pair(&final_title) {
-                let (id_s, en_s) = (id_t.to_string(), en_t.to_string());
-                final_title = match st.locale {
-                    locale::Locale::Id => id_s,
-                    locale::Locale::En => en_s,
-                };
-            }
-            String::new()
-        };
-
-        text.insert("chapter_title".into(), json!(final_title));
-        text.insert("title".into(), json!(final_title));
-        text.insert("rest".into(), json!(final_title));
-        text.insert("title_rest".into(), json!(final_title));
-        if !is_preface {
-            text.insert("title_en".into(), json!(title_en));
-            text.insert("chapter_title_en".into(), json!(title_en));
-        }
+        populate_divider_text_slots(&mut text, num_val, title_val, title_en_val, is_preface, st);
 
         // Shape with color #e5007e is placeholder for image in col image
         if let Some(file_str) = file_opt

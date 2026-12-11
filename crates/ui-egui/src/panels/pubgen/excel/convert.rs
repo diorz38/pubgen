@@ -181,6 +181,7 @@ pub fn convert_excel_to_csv_data_with_dir(sheets: &[ExcelSheetData], base_stem: 
 }
 
 /// Convert multiple Excel sheets into 1 catalog CSV and individual table CSVs, parameterizing sheet routing with the given profile.
+#[allow(clippy::cognitive_complexity)]
 pub fn convert_excel_to_csv_data_with_profile(
     sheets: &[ExcelSheetData],
     base_stem: &str,

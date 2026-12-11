@@ -4,8 +4,7 @@
 //! 1. "Page from CSV": Ingests CSV (columns `type`, `number`, `title`) and synthesizes
 //!    multi-page layouts using geometric templates.
 //! 2. "Table from CSV": Ingests tabular CSV matrix data and constructs native styled tables.
-#![allow(clippy::cognitive_complexity)]
-#![cfg_attr(test, allow(clippy::field_reassign_with_default))]
+#![cfg_attr(test, allow(clippy::field_reassign_with_default, clippy::cognitive_complexity))]
 
 use egui::{Color32, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
 use serde_json::{Value, json};

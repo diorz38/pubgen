@@ -796,6 +796,67 @@ impl Default for OrchestratorWorkspaceState {
     }
 }
 
+fn put_nonempty(settings: &mut std::collections::BTreeMap<String, serde_json::Value>, k: &str, v: &str) {
+    if !v.is_empty() {
+        settings.insert(k.into(), serde_json::Value::String(v.to_string()));
+    }
+}
+
+fn insert_chart_card_settings(card: &PublicationCard, settings: &mut std::collections::BTreeMap<String, serde_json::Value>) {
+    put_nonempty(settings, "chart_type", &card.chart_type);
+    put_nonempty(settings, "chart_image", &card.chart_image);
+    put_nonempty(settings, "chart_category_col", &card.chart_category_col);
+    if card.chart_data_start_row > 0 {
+        settings.insert("chart_data_start_row".into(), serde_json::Value::Number(card.chart_data_start_row.into()));
+    }
+    if card.chart_data_end_row > 0 {
+        settings.insert("chart_data_end_row".into(), serde_json::Value::Number(card.chart_data_end_row.into()));
+    }
+    put_nonempty(settings, "chart_series_1_col", &card.chart_series_1_col);
+    put_nonempty(settings, "chart_series_1_label_id", &card.chart_series_1_label_id);
+    put_nonempty(settings, "chart_series_1_label_en", &card.chart_series_1_label_en);
+    settings.insert("chart_series_2_enabled".into(), serde_json::Value::Bool(card.chart_series_2_enabled));
+    put_nonempty(settings, "chart_series_2_col", &card.chart_series_2_col);
+    put_nonempty(settings, "chart_series_2_label_id", &card.chart_series_2_label_id);
+    put_nonempty(settings, "chart_series_2_label_en", &card.chart_series_2_label_en);
+    settings.insert("chart_series_3_enabled".into(), serde_json::Value::Bool(card.chart_series_3_enabled));
+    put_nonempty(settings, "chart_series_3_col", &card.chart_series_3_col);
+    put_nonempty(settings, "chart_series_3_label_id", &card.chart_series_3_label_id);
+    put_nonempty(settings, "chart_series_3_label_en", &card.chart_series_3_label_en);
+    put_nonempty(settings, "chart_value_format", &card.chart_value_format);
+    put_nonempty(settings, "chart_max_value_override", &card.chart_max_value_override);
+    settings.insert("chart_show_value_labels".into(), serde_json::Value::Bool(card.chart_show_value_labels));
+    settings.insert("chart_show_legend".into(), serde_json::Value::Bool(card.chart_show_legend));
+    settings.insert("chart_show_grid".into(), serde_json::Value::Bool(card.chart_show_grid));
+    put_nonempty(settings, "chart_raw_data", &card.chart_raw_data);
+    put_nonempty(settings, "title_en", &card.title_en);
+}
+
+fn insert_cover_card_settings(card: &PublicationCard, settings: &mut std::collections::BTreeMap<String, serde_json::Value>) {
+    if !card.title.is_empty() {
+        let t = card.title.strip_prefix("Sampul Rilis: ").unwrap_or(&card.title);
+        settings.insert("title".into(), serde_json::Value::String(t.to_string()));
+    }
+    let mut put = |k: &str, v: &str| {
+        if !v.is_empty() {
+            settings.insert(k.into(), serde_json::Value::String(v.to_string()));
+        }
+    };
+    put("title_en", &card.title_en);
+    put("title2", &card.cover_title2);
+    put("year", &card.cover_year);
+    put("volume", &card.cover_volume);
+    put("catalogue", &card.cover_catalogue);
+    put("code", &card.cover_code_num);
+    put("release_no", &card.cover_release_no);
+    put("release_date", &card.cover_release_date);
+    put("release_month", &card.cover_release_month);
+    if !card.cover_pub_office.is_empty() {
+        settings.insert("pub_office".into(), serde_json::Value::String(card.cover_pub_office.clone()));
+        settings.insert("agency".into(), serde_json::Value::String(card.cover_pub_office.clone()));
+    }
+}
+
 impl OrchestratorWorkspaceState {
     pub fn has_active_workspace(&self) -> bool {
         self.view == OrchestratorView::Studio || !self.cards.is_empty() || self.is_dirty
@@ -852,102 +913,10 @@ impl OrchestratorWorkspaceState {
                     }
                 }
                 if card.kind == CardKind::Chart {
-                    if !card.chart_type.is_empty() {
-                        settings.insert("chart_type".into(), serde_json::Value::String(card.chart_type.clone()));
-                    }
-                    if !card.chart_image.is_empty() {
-                        settings.insert("chart_image".into(), serde_json::Value::String(card.chart_image.clone()));
-                    }
-                    if !card.chart_category_col.is_empty() {
-                        settings.insert("chart_category_col".into(), serde_json::Value::String(card.chart_category_col.clone()));
-                    }
-                    if card.chart_data_start_row > 0 {
-                        settings.insert("chart_data_start_row".into(), serde_json::Value::Number(card.chart_data_start_row.into()));
-                    }
-                    if card.chart_data_end_row > 0 {
-                        settings.insert("chart_data_end_row".into(), serde_json::Value::Number(card.chart_data_end_row.into()));
-                    }
-                    if !card.chart_series_1_col.is_empty() {
-                        settings.insert("chart_series_1_col".into(), serde_json::Value::String(card.chart_series_1_col.clone()));
-                    }
-                    if !card.chart_series_1_label_id.is_empty() {
-                        settings.insert("chart_series_1_label_id".into(), serde_json::Value::String(card.chart_series_1_label_id.clone()));
-                    }
-                    if !card.chart_series_1_label_en.is_empty() {
-                        settings.insert("chart_series_1_label_en".into(), serde_json::Value::String(card.chart_series_1_label_en.clone()));
-                    }
-                    settings.insert("chart_series_2_enabled".into(), serde_json::Value::Bool(card.chart_series_2_enabled));
-                    if !card.chart_series_2_col.is_empty() {
-                        settings.insert("chart_series_2_col".into(), serde_json::Value::String(card.chart_series_2_col.clone()));
-                    }
-                    if !card.chart_series_2_label_id.is_empty() {
-                        settings.insert("chart_series_2_label_id".into(), serde_json::Value::String(card.chart_series_2_label_id.clone()));
-                    }
-                    if !card.chart_series_2_label_en.is_empty() {
-                        settings.insert("chart_series_2_label_en".into(), serde_json::Value::String(card.chart_series_2_label_en.clone()));
-                    }
-                    settings.insert("chart_series_3_enabled".into(), serde_json::Value::Bool(card.chart_series_3_enabled));
-                    if !card.chart_series_3_col.is_empty() {
-                        settings.insert("chart_series_3_col".into(), serde_json::Value::String(card.chart_series_3_col.clone()));
-                    }
-                    if !card.chart_series_3_label_id.is_empty() {
-                        settings.insert("chart_series_3_label_id".into(), serde_json::Value::String(card.chart_series_3_label_id.clone()));
-                    }
-                    if !card.chart_series_3_label_en.is_empty() {
-                        settings.insert("chart_series_3_label_en".into(), serde_json::Value::String(card.chart_series_3_label_en.clone()));
-                    }
-                    if !card.chart_value_format.is_empty() {
-                        settings.insert("chart_value_format".into(), serde_json::Value::String(card.chart_value_format.clone()));
-                    }
-                    if !card.chart_max_value_override.is_empty() {
-                        settings.insert("chart_max_value_override".into(), serde_json::Value::String(card.chart_max_value_override.clone()));
-                    }
-                    settings.insert("chart_show_value_labels".into(), serde_json::Value::Bool(card.chart_show_value_labels));
-                    settings.insert("chart_show_legend".into(), serde_json::Value::Bool(card.chart_show_legend));
-                    settings.insert("chart_show_grid".into(), serde_json::Value::Bool(card.chart_show_grid));
-                    if !card.chart_raw_data.is_empty() {
-                        settings.insert("chart_raw_data".into(), serde_json::Value::String(card.chart_raw_data.clone()));
-                    }
-                    if !card.title_en.is_empty() {
-                        settings.insert("title_en".into(), serde_json::Value::String(card.title_en.clone()));
-                    }
+                    insert_chart_card_settings(card, &mut settings);
                 }
                 if card.kind == CardKind::Cover {
-                    if !card.title.is_empty() {
-                        let t = card.title.strip_prefix("Sampul Rilis: ").unwrap_or(&card.title);
-                        settings.insert("title".into(), serde_json::Value::String(t.to_string()));
-                    }
-                    if !card.title_en.is_empty() {
-                        settings.insert("title_en".into(), serde_json::Value::String(card.title_en.clone()));
-                    }
-                    if !card.cover_title2.is_empty() {
-                        settings.insert("title2".into(), serde_json::Value::String(card.cover_title2.clone()));
-                    }
-                    if !card.cover_year.is_empty() {
-                        settings.insert("year".into(), serde_json::Value::String(card.cover_year.clone()));
-                    }
-                    if !card.cover_volume.is_empty() {
-                        settings.insert("volume".into(), serde_json::Value::String(card.cover_volume.clone()));
-                    }
-                    if !card.cover_catalogue.is_empty() {
-                        settings.insert("catalogue".into(), serde_json::Value::String(card.cover_catalogue.clone()));
-                    }
-                    if !card.cover_code_num.is_empty() {
-                        settings.insert("code".into(), serde_json::Value::String(card.cover_code_num.clone()));
-                    }
-                    if !card.cover_release_no.is_empty() {
-                        settings.insert("release_no".into(), serde_json::Value::String(card.cover_release_no.clone()));
-                    }
-                    if !card.cover_release_date.is_empty() {
-                        settings.insert("release_date".into(), serde_json::Value::String(card.cover_release_date.clone()));
-                    }
-                    if !card.cover_release_month.is_empty() {
-                        settings.insert("release_month".into(), serde_json::Value::String(card.cover_release_month.clone()));
-                    }
-                    if !card.cover_pub_office.is_empty() {
-                        settings.insert("pub_office".into(), serde_json::Value::String(card.cover_pub_office.clone()));
-                        settings.insert("agency".into(), serde_json::Value::String(card.cover_pub_office.clone()));
-                    }
+                    insert_cover_card_settings(card, &mut settings);
                     if !card.cover_office_address.is_empty() {
                         settings.insert("office_address".into(), serde_json::Value::String(card.cover_office_address.clone()));
                     }

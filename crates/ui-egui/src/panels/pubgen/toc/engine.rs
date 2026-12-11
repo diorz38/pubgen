@@ -9,6 +9,7 @@ use super::{
     strip_tablepage_title_prefix, toc_header_line, wrap_tablepage_title, wrap_toc_title,
 };
 
+#[allow(clippy::cognitive_complexity)]
 pub(crate) fn enrich_toc_story(
     app: &mut DesignApp,
     sid: designcraft_doc::StoryId,

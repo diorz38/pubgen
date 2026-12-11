@@ -53,6 +53,7 @@ pub(crate) fn execute_insert_table_matrix(
 }
 
 #[allow(clippy::needless_range_loop)]
+#[allow(clippy::cognitive_complexity)]
 pub(crate) fn execute_insert_table_matrix_info(
     app: &mut DesignApp,
     st: &PubgenState,

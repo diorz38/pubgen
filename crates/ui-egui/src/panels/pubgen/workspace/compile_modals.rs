@@ -192,6 +192,7 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
 /// pipeline (`excel::generate_publication_pages`) on it. This is the same generation
 /// process as XLSX import, with the worksheet as the data source instead of a
 /// workbook file on disk.
+#[allow(clippy::cognitive_complexity)]
 pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceState) -> Result<String, String> {
     let mut st = crate::dock::pubgen::PubgenState::default();
     // Apply the selected publication profile the same way XLSX import does

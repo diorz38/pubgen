@@ -1249,6 +1249,7 @@ fn clean_slot_id(id: &str) -> String {
 
 /// Dynamically detect all translation rule units / slots from the publication cards,
 /// staged content, and metadata based on the active publication profile rules.
+#[allow(clippy::cognitive_complexity)]
 pub fn detect_translation_rule_units(state: &OrchestratorWorkspaceState) -> Vec<SlotItem> {
     let mut out: Vec<SlotItem> = Vec::new();
     let mut seen_texts = std::collections::BTreeSet::new();

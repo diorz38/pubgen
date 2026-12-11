@@ -165,6 +165,126 @@ pub(crate) fn badge(ui: &mut Ui, t: &Tokens, role: &str, col_name: &str) {
     ui.painter().galley(rect.min + vec2(4.0, 2.0), galley, Color32::WHITE);
 }
 
+fn render_profile_switcher_row(ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(24.0);
+        let cur_prof = st.active_profile();
+        ui.label(RichText::new("Profil:").size(11.0).color(t.text_dim));
+
+        let mut changed_profile_id: Option<String> = None;
+        crate::widgets::ComboBox::from_id_salt("pubgen_profile_select").selected_text(RichText::new(&cur_prof.name).size(11.0)).show_ui(ui, |ui| {
+            for p in super::profiles::ProfileManager::builtin_profiles() {
+                let is_sel = st.active_profile_id == p.id;
+                if ui.selectable_label(is_sel, &p.name).clicked() {
+                    changed_profile_id = Some(p.id.clone());
+                }
+            }
+            if let Some(ref cust) = st.profile_custom {
+                let is_sel = st.active_profile_id == "custom";
+                if ui.selectable_label(is_sel, &cust.name).clicked() {
+                    changed_profile_id = Some("custom".to_string());
+                }
+            }
+        });
+
+        if let Some(new_id) = changed_profile_id {
+            if new_id == "custom" {
+                if let Some(ref c) = st.profile_custom.clone() {
+                    st.apply_profile(c.clone(), true);
+                }
+            } else {
+                let p = super::profiles::ProfileManager::get_profile(&new_id);
+                st.apply_profile(p, true);
+            }
+        }
+
+        if let Some(ref det) = st.profile_detected_id
+            && !st.profile_user_locked
+            && det == &st.active_profile_id
+        {
+            ui.label(RichText::new("⚡ Auto-detect").size(10.0).color(Color32::from_rgb(0, 150, 136)));
+        }
+
+        if outline_button(ui, "⚙ Sesuaikan…", 80.0).clicked() {
+            st.dialog_profile_customize_open = true;
+        }
+    });
+}
+
+fn render_translate_page_button(
+    app: &mut DesignApp,
+    ui: &mut Ui,
+    st: &mut PubgenState,
+    backend_ready: bool,
+    table_target: &Option<ai::TablePageTarget>,
+    review_target: &Option<ai::PageTarget>,
+) {
+    let is_review = review_target.is_some();
+    let is_table = table_target.is_some();
+    let can_page_ai = (is_review || is_table) && backend_ready && st.bilingual_output;
+
+    let btn_label = if is_table {
+        "Translate Table on this Page"
+    } else if is_review {
+        "Translate Review on this Page"
+    } else {
+        "Translate this Page"
+    };
+
+    let page_btn = ui
+        .add_enabled(can_page_ai, egui::Button::new(btn_label))
+        .on_hover_text(if is_table {
+            "Translate the selected Table page in place: title (new line Italic), header/footer cells (in same cell new line [italic]), and notes/source box (next row [italic])."
+        } else {
+            "Translate the selected RXX review page in place: the chapter title (textbox 3) and the right-column body are replaced with English while preserving all paragraph styles."
+        })
+        .on_disabled_hover_text(if !backend_ready {
+            "Configure AI Provider first: click 'AI Translator' button above to set up your Groq key and model."
+        } else if !st.bilingual_output {
+            "Switch to Dual Lang mode first (button above)."
+        } else {
+            "Select a generated RXX review page or Table page to translate in place."
+        });
+    if page_btn.clicked()
+        && let Some(target) = table_target.clone()
+    {
+        let mut units = ai::collect_table_page_units(app, &target, &st.glossary);
+        units.retain(|(k, _)| !st.translations.contains_key(k));
+        if let Some(config) = ai::backend_config_from_prefs(app) {
+            if !units.is_empty() {
+                st.ai_table_target = Some(target);
+                let terms = st.glossary.prompt_pairs();
+                st.translate_job = Some(ai::TranslateJob::spawn(&config, units, terms, ui.ctx().clone()));
+                st.header_status = Some(("Translating table page with AI…".into(), true));
+            } else {
+                ai::apply_table_page_result(app, st, &target);
+                st.header_status = Some(("Table page translated from cache.".into(), true));
+            }
+        } else if units.is_empty() {
+            ai::apply_table_page_result(app, st, &target);
+            st.header_status = Some(("Table page translated from cache.".into(), true));
+        } else {
+            st.header_status = Some(("AI translation: no backend configured — click 'AI Translator' to set up.".into(), false));
+        }
+    } else if page_btn.clicked()
+        && let Some(target) = review_target.as_ref()
+    {
+        let mut units = ai::collect_page_units(app, target);
+        units.retain(|(k, _)| !st.translations.contains_key(k));
+        if let Some(config) = ai::backend_config_from_prefs(app) {
+            st.ai_page_target = Some(target.clone());
+            let terms = st.glossary.prompt_pairs();
+            st.translate_job = Some(ai::TranslateJob::spawn(&config, units, terms, ui.ctx().clone()));
+            st.header_status = Some(("Translating page with AI…".into(), true));
+        } else if units.is_empty() {
+            ai::apply_page_result(app, st, target);
+            st.header_status = Some(("Page translated from cache.".into(), true));
+        } else {
+            st.header_status = Some(("AI translation: no backend configured — click 'AI Translator' to set up.".into(), false));
+        }
+    }
+}
+
 pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
     ui.horizontal(|ui| {
         ui.set_min_height(28.0);
@@ -229,52 +349,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         let lang = app.ui.language.clone();
         let backend_ready = ai::backend_config_from_prefs(app).is_some();
 
-    // Profile Switcher & Metadata Preview (Pillar 7)
-    ui.horizontal(|ui| {
-        ui.set_min_height(24.0);
-        let cur_prof = st.active_profile();
-        ui.label(RichText::new("Profil:").size(11.0).color(t.text_dim));
-
-        let mut changed_profile_id: Option<String> = None;
-        crate::widgets::ComboBox::from_id_salt("pubgen_profile_select")
-            .selected_text(RichText::new(&cur_prof.name).size(11.0))
-            .show_ui(ui, |ui| {
-                for p in super::profiles::ProfileManager::builtin_profiles() {
-                    let is_sel = st.active_profile_id == p.id;
-                    if ui.selectable_label(is_sel, &p.name).clicked() {
-                        changed_profile_id = Some(p.id.clone());
-                    }
-                }
-                if let Some(ref cust) = st.profile_custom {
-                    let is_sel = st.active_profile_id == "custom";
-                    if ui.selectable_label(is_sel, &cust.name).clicked() {
-                        changed_profile_id = Some("custom".to_string());
-                    }
-                }
-            });
-
-        if let Some(new_id) = changed_profile_id {
-            if new_id == "custom" {
-                if let Some(ref c) = st.profile_custom.clone() {
-                    st.apply_profile(c.clone(), true);
-                }
-            } else {
-                let p = super::profiles::ProfileManager::get_profile(&new_id);
-                st.apply_profile(p, true);
-            }
-        }
-
-        // Auto-detect badge if detected
-        if let Some(ref det) = st.profile_detected_id
-            && !st.profile_user_locked && det == &st.active_profile_id {
-                ui.label(RichText::new("⚡ Auto-detect").size(10.0).color(Color32::from_rgb(0, 150, 136)));
-            }
-
-        // Quick customize button
-        if outline_button(ui, "⚙ Sesuaikan…", 80.0).clicked() {
-            st.dialog_profile_customize_open = true;
-        }
-    });
+    render_profile_switcher_row(ui, st, t);
 
     // 1-line metadata preview
     {
@@ -298,65 +373,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         let table_target = page_idx.and_then(|p| ai::detect_table_page_target(app, p));
         let is_review = review_target.is_some();
         let is_table = table_target.is_some();
-        let can_page_ai = (is_review || is_table) && backend_ready && st.bilingual_output;
-
-        let btn_label = if is_table {
-            "Translate Table on this Page"
-        } else if is_review {
-            "Translate Review on this Page"
-        } else {
-            "Translate this Page"
-        };
-
-        let page_btn = ui
-            .add_enabled(can_page_ai, egui::Button::new(btn_label))
-            .on_hover_text(if is_table {
-                "Translate the selected Table page in place: title (new line Italic), header/footer cells (in same cell new line [italic]), and notes/source box (next row [italic])."
-            } else {
-                "Translate the selected RXX review page in place: the chapter title (textbox 3) and the right-column body are replaced with English while preserving all paragraph styles."
-            })
-            .on_disabled_hover_text(if !backend_ready {
-                "Configure AI Provider first: click 'AI Translator' button above to set up your Groq key and model."
-            } else if !st.bilingual_output {
-                "Switch to Dual Lang mode first (button above)."
-            } else {
-                "Select a generated RXX review page or Table page to translate in place."
-            });
-        if page_btn.clicked() && let Some(target) = table_target.clone() {
-            let mut units = ai::collect_table_page_units(app, &target, &st.glossary);
-            units.retain(|(k, _)| !st.translations.contains_key(k));
-            if let Some(config) = ai::backend_config_from_prefs(app) {
-                if !units.is_empty() {
-                    st.ai_table_target = Some(target);
-                    let terms = st.glossary.prompt_pairs();
-                    st.translate_job = Some(ai::TranslateJob::spawn(&config, units, terms, ui.ctx().clone()));
-                    st.header_status = Some(("Translating table page with AI…".into(), true));
-                } else {
-                    ai::apply_table_page_result(app, st, &target);
-                    st.header_status = Some(("Table page translated from cache.".into(), true));
-                }
-            } else if units.is_empty() {
-                ai::apply_table_page_result(app, st, &target);
-                st.header_status = Some(("Table page translated from cache.".into(), true));
-            } else {
-                st.header_status = Some(("AI translation: no backend configured — click 'AI Translator' to set up.".into(), false));
-            }
-        } else if page_btn.clicked() && let Some(target) = review_target.as_ref() {
-            let mut units = ai::collect_page_units(app, target);
-            units.retain(|(k, _)| !st.translations.contains_key(k));
-            if let Some(config) = ai::backend_config_from_prefs(app) {
-                st.ai_page_target = Some(target.clone());
-                let terms = st.glossary.prompt_pairs();
-                st.translate_job = Some(ai::TranslateJob::spawn(&config, units, terms, ui.ctx().clone()));
-                st.header_status = Some(("Translating page with AI…".into(), true));
-            } else if units.is_empty() {
-                // Everything cached: re-apply from the map.
-                ai::apply_page_result(app, st, target);
-                st.header_status = Some(("Page translated from cache.".into(), true));
-            } else {
-                st.header_status = Some(("AI translation: no backend configured — click 'AI Translator' to set up.".into(), false));
-            }
-        }
+        render_translate_page_button(app, ui, st, backend_ready, &table_target, &review_target);
 
         // "Fix Terms": enforce the glossary on this page's existing translations — the
         // correction pass for AI text written before (or against) the current glossary.

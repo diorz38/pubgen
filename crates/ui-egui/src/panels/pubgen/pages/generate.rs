@@ -124,6 +124,7 @@ fn apply_row_section_and_styles(app: &mut DesignApp, tracker: &mut SectionTracke
     }
 }
 
+#[allow(clippy::cognitive_complexity)]
 pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> Result<String, String> {
     if st.card1_records.is_empty() {
         return Err("No records to generate".into());

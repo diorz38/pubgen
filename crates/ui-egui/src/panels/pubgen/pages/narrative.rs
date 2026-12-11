@@ -627,6 +627,7 @@ fn thread_overset_narrative(
     Ok(last_fid)
 }
 
+#[allow(clippy::cognitive_complexity)]
 pub(super) fn execute_generate_pages_brs(
     app: &mut DesignApp,
     st: &PubgenState,

@@ -4,6 +4,7 @@ use super::*;
 /// Apply an ingest report to the workspace state. `glossary_pairs` is the document's glossary
 /// (`source`, `target`), supplied by the caller because only the ui-egui boundary can load the
 /// bundled/user `BpsGlossary` asset (T8); it is what `glossary.json` is written from.
+#[allow(clippy::cognitive_complexity)]
 pub fn apply_ingest_report_to_state(
     state: &mut OrchestratorWorkspaceState,
     source_name: &str,
