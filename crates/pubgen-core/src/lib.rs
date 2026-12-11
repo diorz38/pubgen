@@ -14,6 +14,7 @@ pub mod manifest;
 pub mod native_docs;
 pub mod plan;
 pub mod profile;
+pub mod profiles;
 pub mod report;
 pub mod rtf_migration;
 pub mod themes;

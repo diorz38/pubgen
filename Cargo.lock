@@ -6892,6 +6892,7 @@ dependencies = [
  "designcraft-pdf",
  "designcraft-render",
  "designcraft-textimport",
+ "regex",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
