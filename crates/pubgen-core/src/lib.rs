@@ -7,6 +7,7 @@
 pub mod charts;
 pub mod compiler;
 pub mod container;
+pub mod csv_matrix;
 pub mod excel;
 pub mod excel_export;
 pub mod glossary_fix;
