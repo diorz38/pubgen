@@ -327,12 +327,14 @@ impl<'r> Importer<'r> {
                 } else {
                     // Page items pasted into this frame (Paste Into).
                     let outer = self.parent_layer.replace(item.layer);
-                    let kids: Vec<Arc<Item>> = e
-                        .elements()
-                        .filter(|c| matches!(c.local(), "Rectangle" | "Oval" | "Polygon" | "GraphicLine" | "Group" | "TextFrame"))
-                        .filter_map(|c| self.item(c, Affine::IDENTITY))
-                        .map(Arc::new)
-                        .collect();
+                    // A plain loop: this recurses, and iterator adapters cost a debug build
+                    // several frames, each holding an `Item`, per level.
+                    let mut kids = Vec::new();
+                    for c in e.elements().filter(|c| matches!(c.local(), "Rectangle" | "Oval" | "Polygon" | "GraphicLine" | "Group" | "TextFrame")) {
+                        if let Some(k) = self.item(c, Affine::IDENTITY) {
+                            kids.push(Arc::new(k));
+                        }
+                    }
                     self.parent_layer = outer;
                     if !kids.is_empty() {
                         item.content = Content::Group { items: kids };
@@ -366,9 +368,19 @@ impl<'r> Importer<'r> {
         let gxf = Affine::new(model.item_transform());
         let [l, t, r, b] = model.bounds();
         let size = ((r - l).abs(), (b - t).abs());
-        let wrap =
+        let wrap_el =
             if model.applied_object_style().is_some() { self.with_style(g, "TextWrapPreference") } else { g.find("TextWrapPreference").cloned() };
-        let wrap = wrap.map(|w| text_wrap(&w)).unwrap_or_default();
+        let mut wrap = wrap_el.as_ref().map(text_wrap).unwrap_or_default();
+        // The boundary InDesign stored (a contour it traced from the graphic's pixels or clipping
+        // path, which a missing link leaves nothing to trace) is in the graphic's own space, and
+        // stays there: the graphic's transform is applied where the wrap is composed, so whatever
+        // moves or scales the graphic moves the boundary with it.
+        if let Some(pg) = wrap_el.as_ref().and_then(|w| w.prop_el("PathGeometry")) {
+            match wrap_path_of(pg) {
+                Ok(p) => wrap.path = Some(p.transformed(Affine::translate((-l, -t)))),
+                Err(why) => log::warn!("IDML: custom text wrap boundary of {} dropped: {why}", model.self_id().unwrap_or("a graphic")),
+            }
+        }
         let clip = clipping_path(g, Affine::translate((-l, -t)));
         let uri = model.link().and_then(|link| link.uri()).map(uri_to_path);
         let graphic = |asset, size| {
