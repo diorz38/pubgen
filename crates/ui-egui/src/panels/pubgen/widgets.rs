@@ -823,31 +823,37 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
     // 1. Template Style with Hover Thumbnail Preview
     ui.horizontal(|ui| {
         ui.label(RichText::new("Style:").size(11.0).color(t.text));
-        let styles = [
-            "Wave Curves",
-            "Geometric & Medallion",
-            "Folded Origami",
-            "Chevron & Medallion",
-            "Honeycomb Hexagon",
-            "Corporate Headline",
-            "Diagonal Arrow",
-            "Modern Horizon",
-            "Business Report",
-            "Urban Angle",
-            "Tri-Color Bands",
-            "Prism Diamonds",
-            "Quarter Stack",
+        let styles: &[(usize, &str)] = &[
+            (0, "Wave Curves"),
+            (1, "Geometric & Medallion"),
+            (2, "Folded Origami"),
+            (3, "Chevron & Medallion"),
+            (4, "Honeycomb Hexagon"),
+            (5, "Corporate Headline"),
+            (6, "Diagonal Arrow"),
+            (7, "Modern Horizon"),
+            (8, "Business Report"),
+            (9, "Urban Angle"),
+            (10, "Tri-Color Bands"),
+            (11, "Prism Diamonds"),
+            (12, "Quarter Stack"),
+            (14, "Azure Facets"),
+            (15, "Amber Slash"),
+            (16, "Hex Frame"),
+            (17, "Orbital Rings"),
+            (18, "Angled Mosaic"),
+            (19, "Navy Crown"),
         ];
         let cur_style = match super::ai_cover::style_name(st.cover_style) {
             Some(name) => name,
-            None => styles.get(st.cover_style).copied().unwrap_or("Wave Curves").to_string(),
+            None => styles.iter().find(|(i, _)| *i == st.cover_style).map(|(_, s)| *s).unwrap_or("Wave Curves").to_string(),
         };
         // The dock can be as narrow as 220 pt: the dropdown takes what the row has left.
         let combo_w = (ui.available_width() - 80.0).clamp(110.0, 200.0);
         let prev_style = st.cover_style;
         let combo = egui::ComboBox::from_id_salt("pubgen_cover_style").selected_text(cur_style.as_str()).width(combo_w).show_ui(ui, |ui| {
-            for (idx, s) in styles.iter().enumerate() {
-                let resp = ui.selectable_value(&mut st.cover_style, idx, *s);
+            for &(idx, s) in styles {
+                let resp = ui.selectable_value(&mut st.cover_style, idx, s);
                 resp.on_hover_ui(|ui| {
                     show_style_thumbnail_tooltip(ui, idx, s, t);
                 });
@@ -992,20 +998,19 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
             .on_hover_text("The cover headline, as written (multi-line supported)");
     });
 
-    // #2 Title 2: the second headline line, in the cover's own frame and style.
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("Title 2:").size(11.0).color(t.text));
-        let avail = (ui.available_width() - 4.0).max(100.0);
-        ui.add_sized([avail, crate::widgets::FIELD_H], egui::TextEdit::singleline(&mut st.cover_title2))
-            .on_hover_text("The second headline line, set smaller and in another colour");
-    });
-
-    // Title EN: English translation of title (optional, used in bilingual publications)
+    // #2 Title EN: English / secondary headline line (`#slot:text:title#2` / `#slot:text:title_en`).
     ui.horizontal(|ui| {
         ui.label(RichText::new("Title EN:").size(11.0).color(t.text));
         let avail = (ui.available_width() - 4.0).max(100.0);
-        ui.add_sized([avail, crate::widgets::FIELD_H], egui::TextEdit::singleline(&mut st.cover_title_en))
-            .on_hover_text("English title for dual-language cover");
+        if st.cover_title_en.trim().is_empty() && !st.cover_title2.trim().is_empty() && st.cover_title2.trim() != "Title 2" {
+            st.cover_title_en = st.cover_title2.trim().to_string();
+        }
+        let resp = ui
+            .add_sized([avail, crate::widgets::FIELD_H], egui::TextEdit::singleline(&mut st.cover_title_en).hint_text("English title / subtitle"))
+            .on_hover_text("English title / secondary headline line on the cover");
+        if resp.changed() {
+            st.cover_title2.clear();
+        }
     });
 
     // #3 Year & #4 Volume
@@ -1050,7 +1055,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let w = (ui.available_width() - 65.0).max(80.0);
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("outputs/city_skyline.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text("Circular center photo");
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {
@@ -1069,7 +1074,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let w = (ui.available_width() - 65.0).max(80.0);
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_landscape).hint_text("outputs/city_landscape.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_landscape).hint_text("assets/templates/image_theme/image_lanscape.jpg"),
                 )
                 .on_hover_text("Diagonal polygon background landscape photo");
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {
@@ -1085,7 +1090,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let w = (ui.available_width() - 65.0).max(80.0);
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("outputs/city_skyline.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text("Circular cutout foreground photo");
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {
@@ -1104,7 +1109,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let w = (ui.available_width() - 65.0).max(80.0);
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("outputs/city_skyline.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text("Top-right hexagonal photo cutout");
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {
@@ -1123,7 +1128,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let w = (ui.available_width() - 65.0).max(80.0);
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("outputs/city_skyline.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text("Circular center photo nestled inside the horseshoe medallion");
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {
@@ -1142,7 +1147,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let w = (ui.available_width() - 65.0).max(80.0);
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_landscape).hint_text("outputs/city_landscape.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_landscape).hint_text("assets/templates/image_theme/image_lanscape.jpg"),
                 )
                 .on_hover_text("Tri-hexagon honeycomb cluster photo");
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {
@@ -1161,7 +1166,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let w = (ui.available_width() - 65.0).max(80.0);
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("outputs/city_skyline.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text("Vertical architecture or city skyline photo");
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {
@@ -1180,7 +1185,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let w = (ui.available_width() - 65.0).max(80.0);
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("outputs/city_skyline.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text("Full-height cityscape panel behind the diagonal band and arrow");
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {
@@ -1211,7 +1216,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 };
                 ui.add_sized(
                     [w, crate::widgets::FIELD_H],
-                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("outputs/city_skyline.jpg"),
+                    egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text(hover);
                 if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new("Browse…")).clicked() {

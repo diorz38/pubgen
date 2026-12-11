@@ -1,10 +1,10 @@
 ## 10. Publication Compiler (Pengikat Multi-Bab)
 
-Manifest `pubgen_project.json` tetap didukung untuk membangun banyak bab sekaligus — dari **Publication ▸ Compile Publication** (`Ctrl+Shift+B`), kartu **Publication Compiler** di panel PubGen (mode DesignCraft), atau CLI. Proyek 0.9 sendiri disimpan sebagai paket **`.pubgen`**, dan alur utama di Orchestrator adalah tombol **Generate Publication** / **Generate & Publish PDF** di dock **Profile & Execution** (§2).
+Manifest `pubgen_project.json` tetap didukung untuk membangun banyak bab sekaligus — dari **Publikasi ▸ Compile Publication** (`Ctrl+Shift+B`), kartu **Publication Compiler** di panel PubGen (mode DesignCraft), atau CLI. Proyek 0.9 sendiri disimpan sebagai paket **`.pubgen`**, dan alur utama di Orchestrator adalah tombol **Generate Publikasi** / **Generate & Rilis PDF** di dock **Profil & Eksekusi** (§2).
 
-- **Manifest** — ketik jalurnya atau pakai **Open…**. Manifest terakhir yang dibuka diingat dan dipakai saat kolom kosong.
-- **New…** — formulir pembuat proyek: judul publikasi, mode dwibahasa, jalur simpan, gaya dan tema sampul, daftar bab, margin, penomoran halaman, dan ekspor PDF. Hasilnya `pubgen_project.json` yang siap dijalankan.
-- **Compile** — menjalankan alur dengan bilah progres dan tombol **Cancel** yang berfungsi. Tanda titik menandai baris menu Publication selama proses berjalan.
+- **Manifest** — ketik jalurnya atau pakai **Buka…**. Manifest terakhir yang dibuka diingat dan dipakai saat kolom kosong.
+- **New…** — formulir pembuat proyek bertab: judul publikasi, mode dwibahasa, berkas keluaran (dokumen dan PDF), daftar bab, buku kerja bagian awal, sampul (gaya, tema, sampul dalam/belakang), daftar isi (penempatan dan daftar mana saja), penomoran halaman, serta preset header/footer. Margin dan halaman berhadapan tidak diisi di sini — keduanya diambil dari profil. Hasilnya `pubgen_project.json` yang siap dijalankan.
+- **Compile** — menjalankan alur dengan bilah progres dan tombol **Batal** yang berfungsi. Tanda titik menandai baris menu Publication selama proses berjalan.
 - Build yang gagal atau dibatalkan tidak menyentuh dokumen sebelumnya: berkas hasil disimpan pada langkah kedua terakhir. Dokumen yang sudah terbuka di tab tidak pernah ditimpa — build dilewati.
 
 ### Manifest
@@ -65,6 +65,6 @@ Semua jalur relatif — buku kerja bab, sumber sampul, berkas keluaran — disel
 
 Compiler berjalan di aplikasi desktop PGS dan juga lewat CLI: `pgs-export project.pubgen --workbook sources.xlsx` menulis manifest dari paket, lalu `pgs-cli compile pubgen_project.json` menghasilkan dokumen dan PDF. Lewat control channel atau skrip: `{"command":"pubgen.compileProject","params":{"path":"…/pubgen_project.json","pdf":"…/out.pdf"}}`; tambahkan `"sync": false` agar berjalan bertahap di panel.
 
-PDF yang dihasilkan adalah ekspor biasa. Preset **Print (PDF/X-4)** dan **Web** khusus PGS belum tersedia — untuk sekarang ekspor lewat **File ▸ Output ▸ Export PDF…** di mode Orchestrator (atau **File ▸ Export PDF…** di mode DesignCraft). **Generate & Publish PDF** di Studio menulis PDF rilis itu langsung setelah kompilasi.
+PDF yang dihasilkan adalah ekspor biasa. Preset **Print (PDF/X-4)** dan **Web** khusus PGS belum tersedia — untuk sekarang ekspor lewat **Berkas ▸ Ekspor PDF…** di kedua mode. **Generate & Rilis PDF** di Studio menulis PDF rilis itu langsung setelah kompilasi.
 
 

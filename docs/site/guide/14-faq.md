@@ -12,10 +12,13 @@
 #### T: Di mana berkas pengaturan dan riwayat kerja saya tersimpan jika menggunakan versi Portable?
 **J:** Versi *Portable* menyertakan berkas penanda bernama `portable.txt`. Berkas ini memastikan seluruh konfigurasi, riwayat, dan pemulihan sistem tersimpan secara terisolasi di dalam folder lokal `DesignCraftData/` persis di samping berkas program **`pgs.exe`**. `pgs-cli.exe`, `pgs-export.exe`, dan `designcraft-cli.exe` hanyalah alat bantu. Tidak ada data yang ditulis ke Windows Registry, sehingga komputer Anda tetap bersih; pengaturan khusus PubGen Studio (penyedia AI) punya berkas sendiri yang dijelaskan di §13.
 
+#### T: Apa bedanya versi Portable dengan versi Microsoft Store?
+**J:** Versi Microsoft Store dipasang sebagai paket MSIX dari Store, tanpa `portable.txt`: pembaruan versi berikutnya diurus Store secara otomatis, dan pengaturan PubGen Studio disimpan di `%APPDATA%\pubgen-studio\settings.json` alih-alih di folder `DesignCraftData/` samping program. Berkas kerja (`.pubgen`, CSV, XLSX, PDF hasil) tetap di folder yang Anda pilih sendiri, sama seperti versi Portable.
+
 ---
 
 #### T: Halaman grafik muncul sebagai gambar biasa, bukan grafik vektor. Mengapa?
-**J:** Sheet `CXX_XX` digambar sebagai grafik vektor hanya bila memuat baris `chart_type` (§8). Bila baris itu tidak ada atau nilainya bukan salah satu dari sembilan arketipe, PGS mempertahankan perilaku lama dan menempatkan gambar dari sheet. Tambahkan `chart_type`, lalu generate ulang atau pakai **Publication ▸ Vector Chart** untuk membangun grafik dari tabel di halaman tersebut.
+**J:** Sheet `CXX_XX` digambar sebagai grafik vektor hanya bila memuat baris `chart_type` (§8). Bila baris itu tidak ada atau nilainya bukan salah satu dari dua belas arketipe, PGS mempertahankan perilaku lama dan menempatkan gambar dari sheet. Tambahkan `chart_type`, lalu generate ulang atau pakai **Publikasi ▸ Vector Chart** untuk membangun grafik dari tabel di halaman tersebut.
 
 #### T: Bolehkah saya menyembunyikan peringatan audit yang menurut saya aman?
 **J:** Boleh. Klik tombol **FP / IG** pada baris itu untuk menandainya *false positive* atau *ignored*. Baris bertag meredup, tidak dihitung lagi di ringkasan, dan bisa disembunyikan dengan **hide tagged**. Tag dikunci berdasarkan aturan dan pesan, sehingga bertahan setelah audit ulang bahkan regenerasi.
@@ -31,7 +34,7 @@
 **J:** Tidak. PGS dirilis sebagai aplikasi desktop Windows x64; kompilasi membaca dan menulis berkas, jadi memerlukan aplikasi desktop. Di desktop, manifest yang dokumen keluarannya sedang terbuka di tab akan dilewati agar build tidak menimpa pekerjaan Anda.
 
 #### T: Bagaimana cara menghasilkan berkas cetak beresolusi tinggi?
-**J:** Gunakan **File ▸ Output ▸ Export PDF…** di mode Orchestrator (atau **File ▸ Export PDF…** di mode DesignCraft). Anda dapat memilih PDF/X-4, PDF/X-1a:2003, atau PDF/A-2b, mengatur CMYK dan tinta spot, bleed dengan tanda crop dan bleed, kompresi gambar, serta keluaran 300 ppi untuk percetakan offset. Langkah PDF di compiler masih ekspor biasa; preset Print dan Web khusus PGS belum tersedia, jadi gunakan dialog ini untuk berkas PDF/X-4.
+**J:** Gunakan **Berkas ▸ Ekspor PDF…** di mode Orchestrator (atau **Berkas ▸ Ekspor PDF…** di mode DesignCraft). Anda dapat memilih PDF/X-4, PDF/X-1a:2003, atau PDF/A-2b, mengatur CMYK dan tinta spot, bleed dengan tanda crop dan bleed, kompresi gambar, serta keluaran 300 ppi untuk percetakan offset. Langkah PDF di compiler masih ekspor biasa; preset Print dan Web khusus PGS belum tersedia, jadi gunakan dialog ini untuk berkas PDF/X-4.
 
 ---
 

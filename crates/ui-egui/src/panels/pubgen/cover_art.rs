@@ -680,28 +680,26 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.opacity", json!({"opacity": 0.35}));
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
-    // 3. Left Horizontal Chevron Banner (Item 13) in Corporate Sapphire
+    // 3. Left Horizontal Slanted Banner in Corporate Sapphire
     app.run(
         "path.create",
         json!({"spread": 0, "closed": true, "anchors": [
-            {"p": [0.0, 199.74 * sy]},
-            {"p": [176.59 * sx, 199.74 * sy]},
-            {"p": [300.92 * sx, 324.07 * sy]},
-            {"p": [180.99 * sx, 444.00 * sy]},
-            {"p": [0.0, 444.00 * sy]}
+            {"p": [0.0, 200.0 * sy]},
+            {"p": [285.0 * sx, 200.0 * sy]},
+            {"p": [240.0 * sx, 444.0 * sy]},
+            {"p": [0.0, 444.0 * sy]}
         ]}),
     )?;
     fx(app, "object.color", json!({"color": primary, "target": "fill"}));
     fx(app, "object.dropShadow", json!({"on": true, "distance": 6, "size": 14, "opacity": 0.30}));
     fx(app, "object.stroke", json!({"swatch": "[None]"}));
 
-    // Gold bottom accent rule along chevron
+    // Gold bottom accent rule along banner
     app.run(
         "path.create",
         json!({"spread": 0, "closed": false, "anchors": [
-            {"p": [0.0, 444.00 * sy]},
-            {"p": [180.99 * sx, 444.00 * sy]},
-            {"p": [300.92 * sx, 324.07 * sy]}
+            {"p": [0.0, 444.0 * sy]},
+            {"p": [240.0 * sx, 444.0 * sy]}
         ]}),
     )?;
     fx(app, "object.stroke", json!({"weight": 4.0 * s_avg}));
@@ -730,30 +728,30 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.stroke", json!({"weight": 4.0 * s_avg}));
     fx(app, "object.color", json!({"color": accent, "target": "stroke"}));
 
-    // 5. Tri-Hexagon Honeycomb Outer White Matting & Shadow (Item 19)
-    let tri_hex_anchors = json!([
-        {"p": [180.81 * sx, 424.99 * sy]},
-        {"p": [243.85 * sx, 324.44 * sy]},
-        {"p": [346.12 * sx, 325.68 * sy]},
-        {"p": [408.51 * sx, 223.50 * sy]},
-        {"p": [526.58 * sx, 224.97 * sy]},
-        {"p": [579.76 * sx, 332.72 * sy]},
-        {"p": [522.00 * sx, 428.00 * sy]},
-        {"p": [576.26 * sx, 527.77 * sy]},
-        {"p": [512.15 * sx, 626.18 * sy]},
-        {"p": [395.52 * sx, 624.82 * sy]},
-        {"p": [344.69 * sx, 528.28 * sy]},
-        {"p": [232.47 * sx, 526.92 * sy]}
-    ]);
+    // 5. Merged 4-Hexagon Honeycomb Outer White Matting & Shadow
+    let merged_hex_pts: [(f64, f64); 24] = [
+        (566.5, 270.0), (520.5, 190.33), (428.5, 190.33), (382.5, 270.0),
+        (394.49, 290.77), (307.5, 290.77), (230.0, 425.0), (275.49, 503.79),
+        (257.5, 503.79), (216.5, 574.8), (257.5, 645.81), (339.5, 645.81),
+        (380.5, 574.8), (371.51, 559.23), (404.5, 559.23), (399.5, 567.9),
+        (433.5, 626.79), (501.5, 626.79), (535.5, 567.9), (501.5, 509.01),
+        (491.5, 509.01), (540.0, 425.0), (496.51, 349.67), (520.5, 349.67),
+    ];
+    let main_hex_anchors = serde_json::Value::Array(
+        merged_hex_pts
+            .iter()
+            .map(|&(x, y)| json!({"p": [x * sx, y * sy]}))
+            .collect(),
+    );
 
-    app.run("path.create", json!({"spread": 0, "closed": true, "anchors": tri_hex_anchors}))?;
+    app.run("path.create", json!({"spread": 0, "closed": true, "anchors": main_hex_anchors}))?;
     fx(app, "object.color", json!({"color": "#ffffff", "target": "fill"}));
     fx(app, "object.dropShadow", json!({"on": true, "distance": 6, "size": 18, "opacity": 0.35}));
     fx(app, "object.stroke", json!({"weight": 8.0 * s_avg}));
     fx(app, "object.color", json!({"color": "#ffffff", "target": "stroke"}));
 
-    // 6. Tri-Hexagon Photo Frame
-    let hex_res = app.run("path.create", json!({"spread": 0, "closed": true, "anchors": tri_hex_anchors}))?;
+    // 6. Merged Hexagon Photo Frame
+    let hex_res = app.run("path.create", json!({"spread": 0, "closed": true, "anchors": main_hex_anchors}))?;
     let hex_id = hex_res.get("id").and_then(serde_json::Value::as_u64);
     fx(app, "object.content", json!({"type": "graphic"}));
     fx(app, "file.place", json!({"path": landscape, "frame": hex_id}));
@@ -761,8 +759,8 @@ pub(super) fn cover_style_4(app: &mut DesignApp, v: CoverArtVals) -> Result<(), 
     fx(app, "object.fit", json!({"mode": "centerContent", "ids": [hex_id]}));
     fx(app, "object.stroke", json!({"swatch": "[None]", "ids": [hex_id]}));
 
-    // Inner gold piping around Tri-Hexagon
-    app.run("path.create", json!({"spread": 0, "closed": true, "anchors": tri_hex_anchors}))?;
+    // Inner gold piping around Merged Hexagon
+    app.run("path.create", json!({"spread": 0, "closed": true, "anchors": main_hex_anchors}))?;
     fx(app, "object.stroke", json!({"weight": 2.5 * s_avg}));
     fx(app, "object.color", json!({"color": accent, "target": "stroke"}));
 

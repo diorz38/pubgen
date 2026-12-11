@@ -1,10 +1,10 @@
-## 3. Bagian 1: Publication Cover (Pembuat Halaman Sampul Otomatis)
+## 3. Bagian 1: Sampul Publikasi (Pembuat Halaman Sampul Otomatis)
 
-Menu **Publication Cover** memungkinkan Anda membuat halaman sampul depan buku/laporan berstandar eksekutif dengan satu kali klik. Buka dari **Publication ▸ Publication Cover**, **Automation & Content ▸ Automation ▸ Publication Cover**, atau gunakan kolom yang sama di alur Master Excel dan compiler (§7, §10).
+Menu **Sampul Publikasi** memungkinkan Anda membuat halaman sampul depan buku/laporan berstandar eksekutif dengan satu kali klik. Buka dari **Publikasi ▸ Sampul Publikasi**, **Otomasi & Konten ▸ Sampul Publikasi**, atau gunakan kolom yang sama di alur Master Excel dan compiler (§7, §10).
 
 Selain sampul depan, **Add Inside cover and Back Cover** menyisipkan sampul dalam abu-abu di halaman 2 dan sampul belakang di akhir. **Map Overlay** menempatkan peta administrasi dekoratif di belakang teks dan logo sampul, dari peta bawaan maupun berkas `.geojson` Anda sendiri.
 
-Di mode Orchestrator, sampul adalah kartu **Sampul** pertama pada daftar konten di Studio. Nilainya diisi dari sheet `COV`/`COVER` saat buku kerja diimpor lewat **Import Manifest (XLSX)**, lalu **Generate Publication** atau **Generate & Publish PDF** merender sampul itu bersama halaman lain. Dialog di bawah ini tetap dipakai untuk membuat atau mengganti sampul secara manual, baik dari mode DesignCraft maupun lewat menu Publication.
+Di mode Orchestrator, sampul adalah kartu **Sampul** pertama pada daftar konten di Studio. Nilainya diisi dari sheet `COV`/`COVER` saat buku kerja diimpor lewat **Import Manifest (XLSX)**, lalu **Generate Publikasi** atau **Generate & Rilis PDF** merender sampul itu bersama halaman lain. Dialog di bawah ini tetap dipakai untuk membuat atau mengganti sampul secara manual, baik dari mode DesignCraft maupun lewat menu **Publikasi**.
 
 ### Ikhtisar & Posisi Halaman
 - **Selalu Menjadi Halaman Depan**: Saat tombol **Generate Cover Page** diklik, PGS secara otomatis menyisipkan halaman baru persis sebelum Halaman 1 dan mengarahkan tampilan kanvas ke sampul tersebut. Halaman isi yang sudah ada sebelumnya tidak akan rusak atau bergeser keliru.
@@ -12,11 +12,11 @@ Di mode Orchestrator, sampul adalah kartu **Sampul** pertama pada daftar konten 
 
 ---
 
-### 13 Gaya Sampul Eksekutif
+### 19 Gaya Sampul Eksekutif
 
-PGS menyediakan 13 pilihan desain sampul siap pakai:
+PGS menyediakan 19 pilihan desain sampul siap pakai:
 
-#### 1. Wave Curves (`🌊 Wave`)
+#### 1. Wave Curves
 - **Karakter Visual**: Mengalir dinamis, modern, dan luwes.
 - **Elemen Desain**:
   - Dua lengkungan gelombang besar asimetris (gelombang bawah biru tua elegan dan gelombang atas putih bersih).
@@ -25,7 +25,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Penempatan blok judul dan nomor katalog yang tegas dan kontras.
 - **Paling Cocok Untuk**: Laporan statistik sosial, profil daerah, lingkungan hidup, dan publikasi umum.
 
-#### 2. Geometric Medallion (`❖ Medallion`)
+#### 2. Geometric & Medallion
 - **Karakter Visual**: Kokoh, arsitektural, dan terstruktur.
 - **Elemen Desain**:
   - Bidang pembagi diagonal bersudut tegas.
@@ -33,7 +33,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Pita aksen diagonal di bagian atas dan bawah.
 - **Paling Cocok Untuk**: Sensus ekonomi, statistik industri, tata kota, dan laporan tahunan institusi.
 
-#### 3. Folded Origami (`◈ Origami`)
+#### 3. Folded Origami
 - **Karakter Visual**: Futuristik, berdimensi faset lipatan kertas (*low-poly*), dan dinamis.
 - **Elemen Desain**:
   - Poligon geometris bersudut dengan pencahayaan faset lipatan origami.
@@ -42,7 +42,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Blok tipografi judul yang berani dan kontras.
 - **Paling Cocok Untuk**: Publikasi perdagangan, data transportasi, inovasi daerah, dan direktori bisnis.
 
-#### 4. Chevron & Medallion (`◆ Chevron`)
+#### 4. Chevron & Medallion
 - **Karakter Visual**: Berwibawa, klasik, dan mencerminkan kelembagaan resmi.
 - **Elemen Desain**:
   - Latar belakang kanvas putih bersih yang sangat elegan.
@@ -52,7 +52,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Bilah branding instansi di bagian bawah dengan lambang resmi.
 - **Paling Cocok Untuk**: Publikasi resmi pemerintah, buku rujukan statistik utama, dan edisi khusus.
 
-#### 5. Honeycomb Hexagon (`⬡ Hexagon`)
+#### 5. Honeycomb Hexagon
 - **Karakter Visual**: Premium, korporat, berkelas tinggi, dan mutakhir.
 - **Elemen Desain**:
   - Latar belakang biru malam pekat (*Midnight Slate / Navy* `#111827`) yang memberikan kedalaman visual yang mewah.
@@ -62,7 +62,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Angka tahun 60pt tebal (**Arial Black**) di kiri bawah dengan garis tebal emas.
 - **Paling Cocok Untuk**: Publikasi unggulan (*flagship*), rilis tahunan bergengsi, dan ringkasan eksekutif.
 
-#### 6. Corporate Headline (`🏢 Corporate`)
+#### 6. Corporate Headline
 - **Karakter Visual**: Modern korporat, arsitektural, bersih, dan berwibawa.
 - **Elemen Desain**:
   - Kanvas putih bersih dengan garis bilah horizontal atas warna ungu (*purple* `#6c5ce7`).
@@ -75,7 +75,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Blok aksen sudut kanan bawah dan tab sisi kanan.
 - **Paling Cocok Untuk**: Laporan bisnis tahunan, profil wilayah, publikasi statistik ekonomi kota/daerah modern.
 
-#### 7. Diagonal Arrow (`↗ Arrow`)
+#### 7. Diagonal Arrow
 - **Karakter Visual**: Dinamis, berarah maju (*forward motion*), dan korporat modern.
 - **Elemen Desain**:
   - Kanvas putih bersih dengan panel foto gedung perkotaan setinggi penuh di sisi kanan hingga tepi halaman (`[286, 0, 595, 842]`).
@@ -88,7 +88,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - **Position Lock**: logo instansi resmi di kiri bawah bersanding dengan teks nama instansi resmi (**Arial Bold Italic**).
 - **Paling Cocok Untuk**: Laporan tahunan korporat, tinjauan bisnis, profil kota, dan publikasi industri/investasi.
 
-#### 8. Modern Horizon (`🌇 Horizon`)
+#### 8. Modern Horizon
 - **Karakter Visual**: Editorial, institusional, dan khas sampul laporan tahunan modern.
 - **Elemen Desain**:
   - **Foto pemandangan kota penuh (*full-bleed*)** di bagian atas, terpotong oleh lengkung lebar yang membentang dari separuh bawah tepi kiri ke tengah tepi kanan (geometri jiplakan `design-5.designcraft`).
@@ -101,7 +101,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`) mengikuti warna sampul referensi; memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
 - **Paling Cocok Untuk**: Buku tahunan statistik, profil daerah dalam angka, laporan institusional, dan publikasi pemerintah.
 
-#### 9. Business Report (`📊 Report`)
+#### 9. Business Report
 - **Karakter Visual**: Tegas, korporat, dan kontras tinggi bergaya bisnis-ke-bisnis.
 - **Elemen Desain**:
   - Kanvas putih bersih; **foto pencakar langit berbentuk panah** (ditelusuri dari `design-10.designcraft`) dengan bayangan lembut — ditambah **serpihan chevron**-nya, dipisahkan celah putih tipis namun membawa gambar yang sama, sehingga bangunan berlanjut melintasi celah.
@@ -114,7 +114,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
 - **Paling Cocok Untuk**: Laporan bisnis, tinjauan tahunan korporat, publikasi investasi dan industri, serta profil kota.
 
-#### 10. Urban Angle (`🌆 Urban`)
+#### 10. Urban Angle
 - **Karakter Visual**: Bersudut, perkotaan, dan editorial — susunan bidang warna datar yang diagonal.
 - **Elemen Desain**:
   - **Baji jingga** mengisi sudut kiri atas dan memotong secara diagonal ke tepi kiri.
@@ -128,7 +128,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Palet bawaannya (navy petrol + marigold, `#034460` + `#fcb91e`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
 - **Paling Cocok Untuk**: Profil kota dan daerah, laporan pembangunan perkotaan, sampul korporat modern.
 
-#### 11. Tri-Color Bands (`🎨 Tri-Color`)
+#### 11. Tri-Color Bands
 - **Karakter Visual**: Eksekutif, tertata, kelembagaan — sistem warna datar alih-alih ilustrasi.
 - **Elemen Desain**:
   - **Garis masthead tiga warna** di tepi atas: biru (`#0088D2`), hijau (`#74BF45`), dan jingga (`#F38B1E`), diulang sebagai garis di atas pita instansi.
@@ -139,7 +139,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - **Position Lock**: pita instansi biru solid di bagian bawah, berisi logo di atas pelat putih dan teks instansi (**Arial Bold Italic**, putih).
 - **Paling Cocok Untuk**: Publikasi statistik pemerintah, laporan tahunan, profil korporat, dan sampul yang harus memakai palet kelembagaan yang ketat.
 
-#### 12. Prism Diamonds (`💎 Prism`)
+#### 12. Prism Diamonds
 - **Karakter Visual**: Seperti permata, modern, dramatis — sampul malam yang dibangun dari satu bentuk berulang.
 - **Elemen Desain**:
   - **Bidang malam pekat** (`#0A2233`) dengan massa belah ketupat teal gelap di belakang foto.
@@ -152,7 +152,7 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Templat membawa swatch-nya sendiri (`Prism Night`, `Prism Deep`, `Prism Blue`, `Prism Green`, `Prism Orange`, `Prism Mint`, `Prism Ice`, `Prism Sky`), sehingga menu Theme tidak mewarnai ulang sampul ini.
 - **Paling Cocok Untuk**: Buku tahunan statistik unggulan, laporan tahunan, profil korporat, dan sampul yang membutuhkan tampilan kontemporer yang mencolok.
 
-#### 13. Quarter Stack (`▢ Quarter Stack`)
+#### 13. Quarter Stack
 - **Karakter Visual**: Hangat, taktil, editorial — seperti setumpuk kartu di atas meja kertas.
 - **Elemen Desain**:
   - **Bidang kertas hangat** (`#F6F1E7`) alih-alih putih, dengan metadata dan tiga chip kecil bersudut satu di sudut kiri atas.
@@ -164,6 +164,60 @@ PGS menyediakan 13 pilihan desain sampul siap pakai:
   - Templat membawa swatch hangatnya sendiri (`Stack Paper`, `Stack Ink`, `Stack Clay`, `Stack Marigold`, `Stack Sage`, `Stack Blush`, `Stack Teal`), sehingga menu Theme tidak mewarnai ulang sampul ini.
 - **Paling Cocok Untuk**: Buku tahunan, profil kelembagaan, laporan sosial dan budaya, serta sampul yang sebaiknya terasa seperti cetakan alih-alih korporat.
 
+#### 14. Azure Facets
+- **Karakter Visual**: Sejuk, berlapis, dan bersih — kepala putih di atas faset biru.
+- **Elemen Desain**:
+  - **Header putih** berisi judul dan metadata di atas faset melengkung berlapis warna cerulean, teal, dan navy.
+  - **Gelombang panorama kota** melintasi bagian tengah halaman, terbaca sebagai lanjutan faset.
+  - Slot teks, foto, dan logo yang sama seperti gaya templat lain.
+- **Paling Cocok Untuk**: Laporan statistik daerah, profil kota, dan publikasi ekonomi.
+- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
+
+#### 15. Amber Slash
+- **Karakter Visual**: Tegas dan berarah — garis diagonal membelah foto dan tipografi.
+- **Elemen Desain**:
+  - **Panorama kota full-bleed** di bagian atas halaman.
+  - **Garis diagonal navy dan amber** yang membingkai foto dan memisahkannya dari panel di bawah.
+  - **Panel judul putih** dan panel instansi di bagian bawah.
+- **Paling Cocok Untuk**: Laporan tahunan, profil daerah, dan publikasi pemerintah yang butuh tampilan tegas.
+- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
+
+#### 16. Hex Frame
+- **Karakter Visual**: Institusional gelap dengan satu jendela bersudut sebagai fokus.
+- **Elemen Desain**:
+  - **Bidang navy pekat** sebagai latar halaman.
+  - **Banner kobalt** membawa judul publikasi.
+  - **Jendela panorama kota berbentuk heksagon** bergaris emas dan cyan di sisi kanan.
+- **Paling Cocok Untuk**: Buku tahunan, laporan institusi, dan sampul resmi bernuansa malam.
+- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
+
+#### 17. Orbital Rings
+- **Karakter Visual**: Terang, geometris, dan simetris.
+- **Elemen Desain**:
+  - **Bidang putih** dengan **busur samping navy dan amber** yang menyapu tepi halaman.
+  - **Cincin orbital konsentris** sebagai kerangka tata letak.
+  - **Dua medali bulat** berisi panorama kota.
+- **Paling Cocok Untuk**: Laporan statistik, profil daerah, dan publikasi resmi yang ringan.
+- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
+
+#### 18. Angled Mosaic
+- **Karakter Visual**: Dinamis dan berlapis, dibangun dari pita bidang warna.
+- **Elemen Desain**:
+  - **Pita panorama kota diagonal** selebar halaman.
+  - **Pita geometris navy, biru, dan amber** yang membingkai pita foto.
+  - **Inset heksagon** di bagian tengah sebagai penyeimbang.
+- **Paling Cocok Untuk**: Publikasi pembangunan, profil kota, dan laporan korporat modern.
+- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
+
+#### 19. Navy Crown
+- **Karakter Visual**: Formal dan berwibawa, dengan kepala halaman yang berat di atas.
+- **Elemen Desain**:
+  - **Mahkota header navy pekat** yang membawa logo dan metadata publikasi.
+  - **Chevron amber dan putih** yang membingkai jendela panorama kota di sisi kanan.
+  - **Panel judul putih** di bagian bawah halaman.
+- **Paling Cocok Untuk**: Buku tahunan statistik, laporan resmi, dan publikasi kelembagaan unggulan.
+- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
+
 ---
 
 ### Pembuatan Sampul AI Base (Online / Gaya ≥ 100)
@@ -172,7 +226,7 @@ PGS menghadirkan **Sampul AI Base**, yang memadukan latar belakang seni generati
 
 ```
 +-------------------------------------------------------------------+
-| Publication Cover                                                 |
+| Sampul Publikasi                                                   |
 | Style: [ ── AI Base (online) ──                                 ] |
 |        [ Retro Waves           ▼ ]                                |
 | Palette:[ Warm Terracotta ] [ Pastel Dream ] [ Mono Slate ] [ Forest Gold ]|
@@ -185,7 +239,7 @@ PGS menghadirkan **Sampul AI Base**, yang memadukan latar belakang seni generati
 +-------------------------------------------------------------------+
 ```
 
-#### 3 Gaya Kurasi AI
+#### 4 Gaya Kurasi AI
 1. **Retro Waves (`AI Retro Waves`, Gaya 100)**:
    - **Karakter Visual**: Mengalir, organik, bernuansa risograf 1970-an dan lengkungan editorial modern.
    - **Komposisi**: Pita melengkung retro dengan ruang negatif (*negative space*) lapang yang dirancang khusus menjaga kontras teks tetap tajam dan mudah dibaca.
@@ -194,31 +248,36 @@ PGS menghadirkan **Sampul AI Base**, yang memadukan latar belakang seni generati
    - **Karakter Visual**: Bersih, berwibawa, geometri bisnis modern vektor 2D datar.
    - **Komposisi**: Garis tebal melengkung diagonal melintasi bentangan sampul, heksagon mengambang bersudut membulat, bingkai aksen geometris, serta ruang kosong yang lega untuk judul teks resmi.
    - **Paling Cocok Untuk**: Buku statistik daerah (KCDA), laporan dinas/kementerian pemerintah, publikasi tahunan resmi.
-3. **Minimal Sci-Fi (`AI Minimal Sci-Fi`, Gaya 102)**:
-   - **Karakter Visual**: Futuristik berteknologi tinggi, estetika cetak biru (*blueprint*), gradien arsitektural terstruktur.
-   - **Komposisi**: Garis struktural rapi, aksen grid isometrik halus, dan ruang bidang terbuka yang luas.
-   - **Paling Cocok Untuk**: Statistik industri, ekonomi digital, sensus, direktori ilmiah dan inovasi.
+3. **Dynamic Waves Spread (`AI Dynamic Waves Spread`, Gaya 102)**:
+   - **Karakter Visual**: Korporat luas — satu sapuan gelombang besar melintasi bentangan dua halaman.
+   - **Komposisi**: Satu panel lengkung besar mendominasi, ditemani pita aksen tipis dan tanda geometris kecil yang mengambang; ruang kosong lega untuk judul.
+   - **Paling Cocok Untuk**: Publikasi dwihalaman (sampul depan-belakang), laporan institusi, dan buku statistik daerah.
+4. **Vibrant S-Curve Spread (`AI Vibrant S-Curve Spread`, Gaya 103)**:
+   - **Karakter Visual**: Hidup dan berirama — pita kurva S tebal melintasi bentangan dua halaman.
+   - **Komposisi**: Satu pita S raksasa sebagai fokus, dikontraskan dengan pita aksen sempit dan aksen geometris minimalis, plus gradien halus dan ruang negatif lapang.
+   - **Paling Cocok Untuk**: Sampul depan-belakang yang ekspresif, laporan tahunan, dan publikasi promosi daerah.
 
 #### 6 Palet Warna Serasi
 Setiap gaya AI dapat dipadukan dengan 6 palet pilihan:
-- **Warm Terracotta**: Terakota kaya (`#d96b43`), oker hangat (`#e8a838`), dan abu-abu arang (`#2c3539`).
-- **Pastel Dream**: Lavender lembut (`#a29bfe`), koral cerah (`#fab1a0`), dan ungu malam (`#2d3436`).
-- **Mono Slate**: Biru baja (`#4b6584`), abu-abu terang halus (`#a5b1c2`), dan grafit gelap (`#1e272e`).
-- **Forest Gold**: Hijau zamrud (`#20bf6b`), emas anggun (`#f7b731`), dan hijau hutan pinus (`#0b3b24`).
-- **Corporate Blue**: Biru dongker gelap (`#0a1931`), biru royal (`#003399`), dan biru sian elektrik (`#00a8ff`).
-- **Teal Lime**: Hijau teal gelap (`#006d6f`), hijau pinus (`#0a2e28`), dan hijau limau cerah (*chartreuse*) (`#84cc16`).
+- **Warm Terracotta**: Terakota (`#b5543b`), mustard hangat (`#e8a34d`), dan cokelat arang (`#3e2c23`).
+- **Pastel Dream**: Lilac lembut (`#8e7cc3`), merah muda pastel (`#e8a0bf`), dan ungu abu (`#4a4458`).
+- **Mono Slate**: Abu sabak (`#53616c`), abu perak (`#9fb1bc`), dan nyaris hitam (`#1c252c`).
+- **Forest Gold**: Hijau hutan (`#2f5d50`), emas (`#c9a227`), dan hijau lumut gelap (`#1c2b24`).
+- **Corporate Blue**: Biru dongker (`#0a1931`), biru royal (`#003399`), dan biru sian elektrik (`#00a8ff`).
+- **Teal Lime**: Teal gelap (`#006d6f`), hijau limau cerah (*chartreuse*, `#84cc16`), dan hijau pinus (`#0a2e28`).
 
-#### Konfigurasi Cloudflare Workers AI & Kredensial
-Sampul AI Base ditenagai oleh **Cloudflare Workers AI** menggunakan model Stable Diffusion XL (SDXL):
+#### Konfigurasi Kredensial AI Base
+Sampul AI Base ditenagai oleh **Cloudflare Workers AI** menggunakan model **`@cf/black-forest-labs/flux-1-schnell`** (keluaran tetap 1024×1024, langkah dibatasi maksimum 8). Dua sumber kredensial tersedia:
 1. Klik tombol **AI Setup…** di dialog Cover (atau di samping tombol Translate).
-2. Masukkan **Cloudflare Account ID** dan **Cloudflare API Token** Anda.
-3. **Cakupan Token (Scope)**: Buat token di dasbor Cloudflare dengan hak akses khusus `Workers AI: Edit` saja. Jangan gunakan hak akses administrator menyeluruh.
-4. Klik **Verify**: PGS melakukan uji coba kecil (1 langkah) untuk memverifikasi kredensial tanpa memboroskan kuota. Token disimpan secara lokal di preferensi pengguna Anda, tidak pernah disisipkan ke dalam dokumen, dan tidak pernah diunggah ke repositori.
-5. **Catatan Privasi**: Hanya templat deskripsi gaya seni abstrak yang dikirim ke Cloudflare. Judul publikasi, nama instansi, dan data rahasia daerah tetap berada 100% di komputer lokal Anda dan ditata sebagai bingkai teks vektor asli.
+2. Pilih sumbernya:
+   - **Direct Cloudflare (Account ID & API Key)** — masukkan **Cloudflare Account ID** dan **Cloudflare API Token** milik Anda sendiri. **Cakupan Token (Scope)**: buat token di dasbor Cloudflare dengan hak akses khusus `Workers AI - Edit` saja (petunjuk kolomnya di PGS menulis `Workers AI · Edit`); jangan gunakan hak akses administrator menyeluruh. Langkah pendaftaran akun dan pembuatan token ada di §16.
+   - **Simentor Managed (@bps.go.id)** — masuk dengan akun `@bps.go.id`; PGS mendaftarkan perangkat, mengambil konfigurasi 9router dari layanan Simentor, dan menyimpan kredensial hasilnya secara terenkripsi di komputer Anda. Tidak perlu akun Cloudflare sendiri.
+3. Klik **Verify & Use**: PGS melakukan uji coba kecil untuk memverifikasi kredensial tanpa memboroskan kuota. Kredensial disimpan secara lokal di preferensi pengguna Anda, tidak pernah disisipkan ke dalam dokumen, dan tidak pernah diunggah ke repositori.
+4. **Catatan Privasi**: Hanya templat deskripsi gaya seni abstrak yang dikirim ke layanan gambar yang dipilih. Judul publikasi, nama instansi, dan data rahasia daerah tetap berada 100% di komputer lokal Anda dan ditata sebagai bingkai teks vektor asli.
 
 #### Ekonomi Kuota & Pengecekan Awal (*Pre-Flight*)
-- **Konsumsi Neuron**: Setiap sampul SDXL 18 langkah mengonsumsi sekitar **~220 Neuron**. Cloudflare memberikan alokasi gratis sebesar **10.000 Neuron per hari** (diperbarui setiap pukul 00:00 UTC).
-- **Kapasitas Batch Aman**: Kuota harian gratis ini mencukupi pembuatan hingga sekitar **~45 sampul publikasi per hari**.
+- **Konsumsi Neuron**: Setiap sampul flux-1-schnell 1024×1024 dengan 8 langkah mengonsumsi **96 Neuron** (4 petak × 4,80 + 8 langkah × 9,60). Cloudflare memberikan alokasi gratis sebesar **10.000 Neuron per hari** (diperbarui setiap pukul 00:00 UTC).
+- **Kapasitas Batch Aman**: PGS memakai ambang konservatif **45 sampul** per hari untuk peringatan awal sebelum kuota gratis habis.
 - **Peringatan Pre-Flight**: Ketika Anda memulai pembuatan batch lebih dari 45 sampul dari buku kerja Excel, PGS akan menampilkan konfirmasi: *"45 of N fit today's free quota; the rest will fail after ~45 — continue?"*.
 - **Seed Judul Deterministik**: PGS menghasilkan *seed* acak 32-bit yang stabil dari *hash* judul publikasi (`hash(title)`). Publikasi dalam seri yang sama menghasilkan latar belakang seni yang konsisten dan serasi saat dibuat ulang.
 - **Stop-on-429 & Pelaporan**: Jika kuota harian habis di tengah jalan (HTTP 429), PGS berhenti secara rapi tanpa *crash*, mempertahankan semua sampul yang telah selesai dibuat, dan melaporkan daftar publikasi yang belum memiliki sampul.
@@ -226,13 +285,13 @@ Sampul AI Base ditenagai oleh **Cloudflare Workers AI** menggunakan model Stable
 
 #### Integrasi Excel (Lembar `COVER` / `COVERS`)
 Anda dapat menentukan gaya dan palet AI langsung pada lembar Excel:
-- **Kolom Style**: `AI Retro Waves`, `AI Geometric Business`, `AI Minimal Sci-Fi`, `AI Dynamic Waves Spread`, atau `AI Vibrant S-Curve Spread` (alias lama `Dark Fantasy` tetap didukung untuk kompatibilitas ke belakang).
+- **Kolom Style**: `AI Retro Waves`, `AI Geometric Business`, `AI Dynamic Waves Spread`, atau `AI Vibrant S-Curve Spread` (alias lama `Dark Fantasy` tetap dipetakan ke `AI Geometric Business` untuk kompatibilitas ke belakang).
 - **Kolom Palette**: `Teal Lime`, `Corporate Blue`, `Forest Gold`, `Mono Slate`, `Pastel Dream`, atau `Warm Terracotta`.
 
 ---
 
 ### Pratinjau Thumbnail Hover
-- Di bawah menu pilihan gaya, terdapat tombol pil cepat untuk seluruh 13 gaya vektor korporat ditambah 3 gaya AI Base.
+- Di bawah menu pilihan gaya, terdapat tombol pil cepat untuk seluruh 19 gaya vektor korporat ditambah 4 gaya AI Base.
 - Cukup **arahkan kursor tetikus (hover)** ke salah satu pil (atau klik ikon mata `👁` di samping menu). Jendela melayang (*tooltip*) akan langsung menampilkan thumbnail foto sampul yang sesungguhnya beresolusi tinggi, sehingga Anda dapat memilih desain dengan yakin sebelum membuatnya.
 
 ---
@@ -263,7 +322,7 @@ PGS secara otomatis menampilkan kotak pemilih gambar yang relevan dengan gaya ya
 - **Landscape Image**: Untuk sampul bergaya *Folded Origami* dan *Geometric Medallion*.
 - **Honeycomb Image**: Untuk sampul bergaya *Honeycomb Hexagon*. Foto Anda akan otomatis dipotong rapi mengikuti bentuk segi enam bersarang (*tri-hexagon*).
 - **Photo**: Untuk sampul bergaya *Corporate Headline*, *Diagonal Arrow*, *Modern Horizon*, dan *Tri-Color Bands*. Foto arsitektur perkotaan vertikal atau gedung landmark. Pada gaya *Diagonal Arrow* foto mengisi panel setinggi penuh di sisi kanan, di belakang pita diagonal dan panah putih. Pada gaya *Modern Horizon* foto dipotong mengikuti lengkung lebar di bagian atas halaman, jadi pilih pemandangan kota lebar dengan garis horizon yang menarik.
-- **Logo**: Klik tombol **Browse...** untuk memilih berkas logo instansi (format `.png`, `.jpg`, atau `.webp`). Logo akan disematkan secara proporsional tanpa gepeng/terdistorsi.
+- **Logo**: Klik tombol **Browse…** untuk memilih berkas logo instansi (format `.png`, `.jpg`, atau `.webp`). Logo akan disematkan secara proporsional tanpa gepeng/terdistorsi.
 
 ---
 

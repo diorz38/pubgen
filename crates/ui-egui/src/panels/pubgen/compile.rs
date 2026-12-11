@@ -1538,6 +1538,7 @@ impl CompileJob {
                 }
             }
         }
+        super::pages::substitute_a02_placeholders(app, &self.base);
         Ok(())
     }
 
@@ -2376,6 +2377,12 @@ pub(crate) const COVER_STYLES: &[&str] = &[
     "Prism Diamonds",
     "Quarter Stack",
     "BPS Berita Resmi Statistik (BRS)",
+    "Azure Facets",
+    "Amber Slash",
+    "Hex Frame",
+    "Orbital Rings",
+    "Angled Mosaic",
+    "Navy Crown",
 ];
 
 pub(crate) use super::covers::COVER_THEMES;

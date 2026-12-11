@@ -1359,10 +1359,12 @@ pub fn apply_ingest_report_to_state(
                             };
                         }
                     }
-                    if let Some(t2) = pc.settings.get("title2") {
+                    if let Some(t2) = pc.settings.get("title2").filter(|s| !s.trim().is_empty()) {
                         pc.cover_title2 = t2.clone();
+                    } else if pc.settings.get("title_en").is_some() {
+                        pc.cover_title2.clear();
                     }
-                    if let Some(ten) = pc.settings.get("title2").or_else(|| pc.settings.get("title_en")) {
+                    if let Some(ten) = pc.settings.get("title_en").or_else(|| pc.settings.get("title2")) {
                         pc.title_en = ten.clone();
                     }
                     if let Some(yr) = pc.settings.get("year") {
@@ -1876,8 +1878,10 @@ pub(crate) fn sync_card_to_pubgen_state(card: &PublicationCard, state: &Orchestr
 
     if !card.cover_title2.trim().is_empty() {
         pubgen_st.cover_title2 = card.cover_title2.clone();
-    } else if let Some(t2) = card.settings.get("title2") {
+    } else if let Some(t2) = card.settings.get("title2").filter(|s| !s.trim().is_empty()) {
         pubgen_st.cover_title2 = t2.clone();
+    } else if !pubgen_st.cover_title_en.trim().is_empty() {
+        pubgen_st.cover_title2.clear();
     }
 
     if !card.cover_year.trim().is_empty() {
@@ -6988,19 +6992,17 @@ fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceSta
                 card.cover_title2.clone()
             } else if let Some(t2) = card.settings.get("title2").filter(|s| !s.trim().is_empty()) {
                 t2.clone()
-            } else if !card.subtitle.trim().is_empty() && !card.subtitle.starts_with("Cover Release:") && !card.subtitle.starts_with("Sampul") {
-                card.subtitle.clone()
             } else {
-                state.meta_subtitle.clone()
+                String::new()
             },
-            title_en: if let Some(t2) = card.settings.get("title2").filter(|s| !s.trim().is_empty()) {
-                t2.clone()
+            title_en: if !card.title_en.trim().is_empty() && !card.title_en.starts_with("Cover Release:") && !card.title_en.starts_with("Sampul") {
+                card.title_en.clone()
+            } else if let Some(ten) = card.settings.get("title_en").filter(|s| !s.trim().is_empty()) {
+                ten.clone()
             } else if !card.cover_title2.trim().is_empty() {
                 card.cover_title2.clone()
-            } else if !card.title_en.trim().is_empty() && !card.title_en.starts_with("Cover Release:") && !card.title_en.starts_with("Sampul") {
-                card.title_en.clone()
             } else {
-                card.settings.get("title_en").cloned().unwrap_or_default()
+                card.settings.get("title2").cloned().unwrap_or_default()
             },
             // Footer source for the general-report profile: the COVER/COV "Title publication"
             // row (stored by the ingest under `title_publication`). It falls back to the cover

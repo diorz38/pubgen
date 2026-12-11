@@ -58,3 +58,6 @@ test.md
 __pycache__/
 # Keep reference book cover thumbnails/samples local-only and untracked.
 /plan/pubgen/samples/book_cover/
+docs/LAPORAN_INOVASI_DAERAH_PGS.docx
+docs/LAPORAN_INOVASI_DAERAH_PGS.md
+docs/LAPORAN_INOVASI_DAERAH_PGS.pdf

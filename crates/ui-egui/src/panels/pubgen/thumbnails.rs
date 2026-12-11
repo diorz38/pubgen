@@ -33,7 +33,7 @@ pub(crate) fn user_thumbs_dir() -> Option<std::path::PathBuf> {
 /// image wins. Relative sample folders are anchored to the crate too, so the app finds them from
 /// any working directory.
 fn thumb_dirs() -> Vec<std::path::PathBuf> {
-    let legacy = ["plan/pubgen/samples/thumb", "samples/thumb", "outputs"];
+    let legacy = ["assets/pubgen/thumbs", "plan/pubgen/samples/thumb", "samples/thumb", "outputs"];
     let mut dirs = Vec::new();
     if let Some(d) = std::env::var_os("DESIGNCRAFT_PUBGEN_THUMBS") {
         dirs.push(std::path::PathBuf::from(d));
@@ -231,11 +231,82 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
             p.circle_stroke(center, w * 0.25, egui::Stroke::new(2.0, Color32::from_rgb(245, 171, 25)));
         }
         1 => {
-            let band = egui::Rect::from_min_max(rect.min + vec2(0.0, h * 0.28), rect.min + vec2(w, h * 0.72));
-            p.rect_filled(band, 0.0, Color32::from_rgb(0, 114, 188));
-            let c = rect.center() + vec2(w * 0.1, h * 0.08);
-            p.circle_filled(c, w * 0.22, Color32::WHITE);
-            p.circle_stroke(c, w * 0.22, egui::Stroke::new(2.0, Color32::from_rgb(245, 171, 25)));
+            // Style 1 (Geometric Medallion): white base with rounded hexagonal cityscape window
+            // framed by interlocking navy, blue, green, and gold ribbons, headline lower-left,
+            // and year/volume lower-right.
+            p.rect_filled(rect, 4.0, Color32::WHITE);
+            let navy = Color32::from_rgb(21, 59, 96);
+            let blue = Color32::from_rgb(16, 116, 176);
+            let green = Color32::from_rgb(44, 140, 98);
+            let gold = Color32::from_rgb(223, 164, 66);
+
+            // Hexagonal photograph window.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(w * 0.21, h * 0.31),
+                    rect.min + vec2(w * 0.62, h * 0.07),
+                    rect.min + vec2(w, h * 0.20),
+                    rect.min + vec2(w, h * 0.47),
+                    rect.min + vec2(w * 0.65, h * 0.60),
+                    rect.min + vec2(w * 0.21, h * 0.35),
+                ],
+                Color32::from_rgb(150, 172, 196),
+                egui::Stroke::NONE,
+            ));
+            // Top-right navy corner & upper blue ribbon.
+            p.add(egui::Shape::convex_polygon(
+                vec![rect.min + vec2(w * 0.41, 0.0), rect.min + vec2(w, 0.0), rect.min + vec2(w, h * 0.16), rect.min + vec2(w * 0.63, h * 0.04), rect.min + vec2(w * 0.31, h * 0.15)],
+                navy,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![rect.min + vec2(0.0, h * 0.13), rect.min + vec2(w * 0.62, h * 0.04), rect.min + vec2(w, h * 0.19), rect.min + vec2(w, h * 0.15), rect.min + vec2(w * 0.62, h * 0.01), rect.min + vec2(0.0, h * 0.17)],
+                blue,
+                egui::Stroke::NONE,
+            ));
+            // Left green & gold accents.
+            p.add(egui::Shape::convex_polygon(
+                vec![rect.min + vec2(0.0, h * 0.13), rect.min + vec2(w * 0.34, h * 0.19), rect.min + vec2(w * 0.24, h * 0.27), rect.min + vec2(0.0, h * 0.18)],
+                green,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![rect.min + vec2(0.0, h * 0.23), rect.min + vec2(w * 0.23, h * 0.32), rect.min + vec2(w * 0.20, h * 0.41), rect.min + vec2(0.0, h * 0.33)],
+                gold,
+                egui::Stroke::NONE,
+            ));
+            // Lower navy, blue, green, gold ribbons.
+            p.add(egui::Shape::convex_polygon(
+                vec![rect.min + vec2(0.0, h * 0.41), rect.min + vec2(w * 0.32, h * 0.49), rect.min + vec2(0.0, h * 0.61)],
+                navy,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![rect.min + vec2(0.0, h * 0.53), rect.min + vec2(w * 0.30, h * 0.44), rect.min + vec2(w * 0.72, h * 0.58), rect.min + vec2(w * 0.72, h * 0.53), rect.min + vec2(w * 0.30, h * 0.48), rect.min + vec2(0.0, h * 0.58)],
+                blue,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![rect.min + vec2(w * 0.48, h * 0.58), rect.min + vec2(w, h * 0.46), rect.min + vec2(w, h * 0.51), rect.min + vec2(w * 0.65, h * 0.63)],
+                green,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![rect.min + vec2(0.0, h * 0.60), rect.min + vec2(w * 0.35, h * 0.52), rect.min + vec2(0.0, h * 0.65)],
+                gold,
+                egui::Stroke::NONE,
+            ));
+
+            // Lower-left headline & lower-right year/volume on white.
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.70), rect.min + vec2(w * 0.62, h * 0.74)), 2.0, gold);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.77), rect.min + vec2(w * 0.50, h * 0.805)), 2.0, navy);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.74, h * 0.84), rect.min + vec2(w * 0.94, h * 0.885)), 2.0, gold);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.76, h * 0.90), rect.min + vec2(w * 0.94, h * 0.915)), 1.0, navy);
+
+            // Bottom-left logo & agency text.
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.89), rect.min + vec2(w * 0.13, h * 0.94)), 2.0, blue);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.15, h * 0.90), rect.min + vec2(w * 0.42, h * 0.915)), 1.0, navy);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.15, h * 0.922), rect.min + vec2(w * 0.38, h * 0.935)), 1.0, navy);
         }
         2 => {
             let top_right = egui::Rect::from_min_max(rect.min + vec2(w * 0.4, 0.0), rect.min + vec2(w, h * 0.38));
@@ -415,50 +486,104 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.15, h * 0.915), rect.min + vec2(w * 0.42, h * 0.928)), 1.0, navy);
         }
         7 => {
-            // Style 7 (Modern Horizon): full-bleed photo under a sweeping arc + orange swoosh +
-            // navy bottom block with the rounded top-left corner carrying the headline
+            // Style 7 (Modern Horizon): upper cityscape framed by top-left navy/white/orange
+            // rounded-V ribbons and a lower orange/white V-ribbon over a navy institutional base
+            // with a bottom-right orange accent block.
             p.rect_filled(rect, 4.0, Color32::WHITE);
             let navy = Color32::from_rgb(8, 38, 65);
             let orange = Color32::from_rgb(245, 135, 31);
 
-            // Photograph fills the top arc: an approximation of the traced sweep.
-            let arc = vec![rect.min, rect.min + vec2(w, 0.0), rect.min + vec2(w, h * 0.557), rect.min + vec2(0.0, h * 0.204)];
-            p.add(egui::Shape::convex_polygon(arc, Color32::from_rgb(150, 172, 196), egui::Stroke::NONE));
+            // Upper photograph region.
+            p.rect_filled(egui::Rect::from_min_max(rect.min, rect.min + vec2(w, h * 0.68)), 0.0, Color32::from_rgb(150, 172, 196));
 
-            // Navy block: rounded top-left corner, flat lower half.
-            let navy_pts = vec![
-                rect.min + vec2(0.0, h * 0.627),
-                rect.min + vec2(w * 0.326, h * 0.499),
-                rect.min + vec2(w * 0.625, h * 0.549),
-                rect.min + vec2(w, h * 0.549),
-                rect.max,
-                rect.min + vec2(0.0, h),
-            ];
-            p.add(egui::Shape::convex_polygon(navy_pts, navy, egui::Stroke::NONE));
+            // Top-left orange V-ribbon, white separator, and navy corner.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.113),
+                    rect.min + vec2(w * 0.137, h * 0.198),
+                    rect.min + vec2(w * 0.449, 0.0),
+                    rect.min + vec2(w * 0.527, 0.0),
+                    rect.min + vec2(w * 0.137, h * 0.248),
+                    rect.min + vec2(0.0, h * 0.163),
+                ],
+                orange,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min,
+                    rect.min + vec2(w * 0.428, 0.0),
+                    rect.min + vec2(w * 0.137, h * 0.184),
+                    rect.min + vec2(0.0, h * 0.099),
+                ],
+                navy,
+                egui::Stroke::NONE,
+            ));
 
-            // Orange wedge following the arc (left) and the accent block (right).
-            let orange_pts = vec![
-                rect.min + vec2(0.0, h * 0.208),
-                rect.min + vec2(w, h * 0.561),
-                rect.min + vec2(w, h * 0.855),
-                rect.min + vec2(w * 0.625, h * 0.855),
-                rect.min + vec2(w * 0.625, h * 0.544),
-                rect.min + vec2(0.0, h * 0.622),
-            ];
-            p.add(egui::Shape::convex_polygon(orange_pts, orange, egui::Stroke::NONE));
+            // Bottom-right orange accent block.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(w * 0.630, h * 0.639),
+                    rect.min + vec2(w, h * 0.420),
+                    rect.min + vec2(w, h * 0.854),
+                    rect.min + vec2(w * 0.630, h * 0.854),
+                ],
+                orange,
+                egui::Stroke::NONE,
+            ));
+
+            // Bottom navy institutional base.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.352),
+                    rect.min + vec2(w * 0.569, h * 0.684),
+                    rect.min + vec2(w * 0.630, h * 0.648),
+                    rect.min + vec2(w * 0.630, h * 0.854),
+                    rect.min + vec2(w, h * 0.854),
+                    rect.max,
+                    rect.min + vec2(0.0, h),
+                ],
+                navy,
+                egui::Stroke::NONE,
+            ));
+
+            // Lower orange V-ribbon with thin white separator.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.332),
+                    rect.min + vec2(w * 0.569, h * 0.665),
+                    rect.min + vec2(w, h * 0.411),
+                    rect.min + vec2(w, h * 0.430),
+                    rect.min + vec2(w * 0.569, h * 0.684),
+                    rect.min + vec2(0.0, h * 0.352),
+                ],
+                Color32::WHITE,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.239),
+                    rect.min + vec2(w * 0.569, h * 0.603),
+                    rect.min + vec2(w, h * 0.349),
+                    rect.min + vec2(w, h * 0.411),
+                    rect.min + vec2(w * 0.569, h * 0.665),
+                    rect.min + vec2(0.0, h * 0.332),
+                ],
+                orange,
+                egui::Stroke::NONE,
+            ));
 
             // Top-right metadata (position lock)
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.56, h * 0.020), rect.min + vec2(w * 0.94, h * 0.032)), 1.0, navy);
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.60, h * 0.040), rect.min + vec2(w * 0.94, h * 0.052)), 1.0, navy);
 
-            // Headline: level (white) / title (orange) / DALAM ANGKA (white) inside the navy block
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.662), rect.min + vec2(w * 0.50, h * 0.706)), 2.0, Color32::WHITE);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.716), rect.min + vec2(w * 0.72, h * 0.766)), 2.0, orange);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.776), rect.min + vec2(w * 0.50, h * 0.820)), 2.0, Color32::WHITE);
+            // Headline inside the navy block
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.58), rect.min + vec2(w * 0.46, h * 0.67)), 2.0, orange);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.70), rect.min + vec2(w * 0.44, h * 0.74)), 2.0, Color32::WHITE);
 
             // Year & volume centred in the accent block
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.68, h * 0.645), rect.min + vec2(w * 0.92, h * 0.712)), 2.0, Color32::WHITE);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.72, h * 0.734), rect.min + vec2(w * 0.88, h * 0.748)), 1.0, Color32::WHITE);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.68, h * 0.70), rect.min + vec2(w * 0.92, h * 0.75)), 2.0, Color32::WHITE);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.72, h * 0.765), rect.min + vec2(w * 0.88, h * 0.78)), 1.0, Color32::WHITE);
 
             // Bottom-left logo & agency text (position lock)
             p.rect_filled(
@@ -470,42 +595,97 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.16, h * 0.915), rect.min + vec2(w * 0.46, h * 0.928)), 1.0, Color32::WHITE);
         }
         9 => {
-            // Style 9 (Urban Angle): orange top-left wedge, navy diagonal band, cityscape photo on
-            // the right, white negative-X, navy bottom wedge.
-            let accent = Color32::from_rgb(252, 185, 30);
-            let navy = Color32::from_rgb(3, 68, 96);
-            // Photo region on the right.
+            // Style 9 (Urban Angle): faceted geometric prism layout with a top-left navy pentagon,
+            // cyan/teal diagonal ribbons, a central-right polygonal cityscape window, and a dark
+            // navy bottom institutional footer.
+            p.rect_filled(rect, 4.0, Color32::WHITE);
+            let navy = Color32::from_rgb(17, 34, 62);
+            let cyan = Color32::from_rgb(0, 168, 212);
+            let teal = Color32::from_rgb(92, 185, 181);
+            let gold = Color32::from_rgb(252, 185, 30);
+
+            // Central-right polygonal photograph window.
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(w * 0.39, h * 0.43), rect.min + vec2(w, 0.0), rect.min + vec2(w, h * 0.99)],
+                vec![
+                    rect.min + vec2(w * 0.512, h * 0.487),
+                    rect.min + vec2(w, h * 0.304),
+                    rect.min + vec2(w, h * 0.595),
+                    rect.min + vec2(w * 0.878, h * 0.639),
+                    rect.min + vec2(w * 0.419, h * 0.807),
+                    rect.min + vec2(w * 0.230, h * 0.592),
+                ],
                 Color32::from_rgb(120, 150, 170),
                 egui::Stroke::NONE,
             ));
-            // Orange top-left wedge.
+            // Top-left navy pentagon + cyan bevel.
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min, rect.min + vec2(w * 0.86, 0.0), rect.min + vec2(0.0, h * 0.43)],
-                accent,
-                egui::Stroke::NONE,
-            ));
-            // Navy diagonal band.
-            p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(w * 0.50, 0.0), rect.min + vec2(w * 0.90, 0.0), rect.min + vec2(w * 0.44, h * 0.45)],
+                vec![
+                    rect.min,
+                    rect.min + vec2(w * 0.418, 0.0),
+                    rect.min + vec2(w * 0.601, h * 0.253),
+                    rect.min + vec2(w * 0.257, h * 0.380),
+                    rect.min + vec2(0.0, h * 0.274),
+                ],
                 navy,
                 egui::Stroke::NONE,
             ));
-            // Navy bottom wedge.
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(w * 0.39, h * 0.78), rect.min + vec2(w * 0.82, h), rect.min + vec2(w * 0.35, h)],
+                vec![
+                    rect.min + vec2(w * 0.418, 0.0),
+                    rect.min + vec2(w * 0.518, 0.0),
+                    rect.min + vec2(w * 0.680, h * 0.223),
+                    rect.min + vec2(w * 0.601, h * 0.253),
+                ],
+                cyan,
+                egui::Stroke::NONE,
+            ));
+            // Mid-left teal & cyan diagonal facets.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.546),
+                    rect.min + vec2(w * 0.342, h * 0.414),
+                    rect.min + vec2(w * 0.512, h * 0.487),
+                    rect.min + vec2(w * 0.230, h * 0.592),
+                    rect.min + vec2(w * 0.230, h * 0.732),
+                    rect.min + vec2(0.0, h * 0.638),
+                ],
+                teal,
+                egui::Stroke::NONE,
+            ));
+            // Bottom navy institutional base + cyan accent wedge.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.916),
+                    rect.min + vec2(w, h * 0.595),
+                    rect.max,
+                    rect.min + vec2(0.0, h),
+                ],
                 navy,
                 egui::Stroke::NONE,
             ));
-            // Headline stack on the white left panel.
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.68), rect.min + vec2(w * 0.50, h * 0.72)), 2.0, navy);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.75), rect.min + vec2(w * 0.60, h * 0.80)), 2.0, accent);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.83), rect.min + vec2(w * 0.45, h * 0.87)), 2.0, navy);
-            // Top-left company mark.
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.05, h * 0.02), rect.min + vec2(w * 0.12, h * 0.06)), 1.0, navy);
-            // Rotated year in the band.
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.55, h * 0.10), rect.min + vec2(w * 0.78, h * 0.20)), 2.0, Color32::WHITE);
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(w * 0.253, h),
+                    rect.min + vec2(w * 0.580, h * 0.873),
+                    rect.min + vec2(w * 0.680, h),
+                ],
+                cyan,
+                egui::Stroke::NONE,
+            ));
+
+            // Headline stack on the top-left navy pentagon.
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.05, h * 0.06), rect.min + vec2(w * 0.40, h * 0.14)), 2.0, gold);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.05, h * 0.165), rect.min + vec2(w * 0.36, h * 0.20)), 2.0, Color32::WHITE);
+
+            // Top-right year & volume on white.
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.76, h * 0.175), rect.min + vec2(w * 0.85, h * 0.215)), 2.0, navy);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.86, h * 0.175), rect.min + vec2(w * 0.95, h * 0.215)), 2.0, gold);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.76, h * 0.228), rect.min + vec2(w * 0.94, h * 0.242)), 1.0, navy);
+
+            // Bottom-left logo & agency text on navy.
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.05, h * 0.90), rect.min + vec2(w * 0.11, h * 0.945)), 2.0, cyan);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.13, h * 0.905), rect.min + vec2(w * 0.45, h * 0.92)), 1.0, Color32::WHITE);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.13, h * 0.928), rect.min + vec2(w * 0.40, h * 0.94)), 1.0, Color32::WHITE);
         }
         10 => {
             // Style 10 (Tri-Color Bands): tri-colour masthead rule, right-hand photo panel over a
@@ -689,30 +869,6 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.08, h * 0.84), rect.min + vec2(w * 0.60, h * 0.875)), 2.0, navy);
         }
         102 => {
-            // AI Minimal Sci-Fi: a glowing sun disc over a geometric horizon in a night sky.
-            let night = Color32::from_rgb(28, 37, 44);
-            let slate = Color32::from_rgb(83, 97, 108);
-            let silver = Color32::from_rgb(159, 177, 188);
-            let gold = Color32::from_rgb(232, 163, 77);
-            p.rect_filled(rect, 4.0, night);
-            for (x, y) in [(0.12, 0.14), (0.30, 0.09), (0.58, 0.12), (0.80, 0.20), (0.22, 0.28), (0.90, 0.08)] {
-                p.circle_filled(rect.min + vec2(w * x, h * y), 1.2, silver);
-            }
-            p.circle_filled(rect.min + vec2(w * 0.50, h * 0.44), w * 0.27, gold);
-            p.circle_stroke(rect.min + vec2(w * 0.50, h * 0.44), w * 0.33, egui::Stroke::new(1.0, slate));
-            p.rect_filled(
-                egui::Rect::from_min_max(rect.min + vec2(0.0, h * 0.44), rect.max),
-                egui::CornerRadius { nw: 0, ne: 0, sw: 4, se: 4 },
-                night,
-            );
-            for i in 0..5 {
-                let y = h * (0.46 + i as f32 * 0.055);
-                p.line_segment([rect.min + vec2(0.0, y), rect.min + vec2(w, y)], egui::Stroke::new(1.0, slate));
-            }
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.08, h * 0.80), rect.min + vec2(w * 0.52, h * 0.835)), 2.0, silver);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.08, h * 0.855), rect.min + vec2(w * 0.40, h * 0.885)), 1.0, gold);
-        }
-        103 => {
             // AI Dynamic Waves Spread: one broad corporate sweep across a two-page spread.
             let cream = Color32::from_rgb(246, 241, 231);
             let forest = Color32::from_rgb(47, 93, 80);
@@ -726,7 +882,7 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.08, h * 0.12), rect.min + vec2(w * 0.44, h * 0.15)), 2.0, forest);
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.08, h * 0.17), rect.min + vec2(w * 0.56, h * 0.205)), 2.0, gold);
         }
-        104 => {
+        103 => {
             // AI Vibrant S-Curve Spread: a thick S ribbon crossing the spread with accent ribbons.
             let paper = Color32::from_rgb(247, 249, 245);
             let teal = Color32::from_rgb(0, 109, 111);
@@ -742,80 +898,112 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.08, h * 0.155), rect.min + vec2(w * 0.58, h * 0.19)), 2.0, lime);
         }
         _ => {
-            // Style 8 (Business Report, traced from design-10): white base, orange top band and
-            // bottom-right corner, arrow-shaped photograph with its chevron sliver across a thin
-            // white gap, navy plane crossing from the left with a white year circle, headline
-            // top-left, agency block bottom-left.
+            // Style 8 (Business Report): white base with upper orange/navy/mustard chevrons,
+            // top-right orange corner block, right-hand polygonal cityscape window, bottom-right
+            // orange band with mustard triangle, and navy institutional footer.
             p.rect_filled(rect, 4.0, Color32::WHITE);
-            let navy = Color32::from_rgb(30, 58, 95);
-            let orange = Color32::from_rgb(240, 130, 35);
+            let navy = Color32::from_rgb(8, 38, 65);
+            let orange = Color32::from_rgb(245, 135, 31);
+            let mustard = Color32::from_rgb(208, 114, 26);
 
-            // Orange bottom-right corner, then the navy plane crossing from the left.
+            // Right-hand polygonal photograph window.
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(w * 0.712, h * 0.877), rect.max, rect.min + vec2(w * 0.903, h)],
+                vec![
+                    rect.min + vec2(w * 0.341, h * 0.316),
+                    rect.min + vec2(w, h * 0.042),
+                    rect.min + vec2(w, h * 0.758),
+                    rect.min + vec2(w * 0.341, h * 0.492),
+                ],
+                Color32::from_rgb(150, 172, 196),
+                egui::Stroke::NONE,
+            ));
+
+            // Top-right orange corner block.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(w * 0.685, 0.0),
+                    rect.min + vec2(w, 0.0),
+                    rect.min + vec2(w * 0.685, h * 0.128),
+                ],
+                orange,
+                egui::Stroke::NONE,
+            ));
+
+            // Upper orange chevron & navy chevron & mustard lower band.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.122),
+                    rect.min + vec2(w * 0.282, h * 0.237),
+                    rect.min + vec2(w * 0.589, h * 0.112),
+                    rect.min + vec2(w * 0.589, h * 0.162),
+                    rect.min + vec2(w * 0.282, h * 0.286),
+                    rect.min + vec2(0.0, h * 0.172),
+                ],
                 orange,
                 egui::Stroke::NONE,
             ));
             p.add(egui::Shape::convex_polygon(
                 vec![
-                    rect.min + vec2(0.0, h * 0.351),
-                    rect.min + vec2(w * 0.364, h * 0.497),
-                    rect.min + vec2(w * 0.364, h * 0.738),
-                    rect.min + vec2(w, h * 0.993),
-                    rect.min,
+                    rect.min + vec2(0.0, h * 0.172),
+                    rect.min + vec2(w * 0.282, h * 0.286),
+                    rect.min + vec2(w, 0.0),
+                    rect.min + vec2(w, h * 0.058),
+                    rect.min + vec2(w * 0.341, h * 0.326),
+                    rect.min + vec2(w * 0.341, h * 0.434),
+                    rect.min + vec2(0.0, h * 0.295),
+                ],
+                navy,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.295),
+                    rect.min + vec2(w * 0.341, h * 0.433),
+                    rect.min + vec2(w * 0.341, h * 0.492),
+                    rect.min + vec2(0.0, h * 0.354),
+                ],
+                mustard,
+                egui::Stroke::NONE,
+            ));
+
+            // Bottom-right orange band, mustard triangle, and bottom navy base.
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(w * 0.570, h * 0.585),
+                    rect.min + vec2(w, h * 0.749),
+                    rect.min + vec2(w, h * 0.995),
+                    rect.min + vec2(w * 0.570, h * 0.820),
+                ],
+                orange,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(w * 0.382, h * 0.744),
+                    rect.min + vec2(w * 0.570, h * 0.744),
+                    rect.min + vec2(w * 0.570, h * 0.820),
+                ],
+                mustard,
+                egui::Stroke::NONE,
+            ));
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    rect.min + vec2(0.0, h * 0.744),
+                    rect.min + vec2(w * 0.382, h * 0.744),
+                    rect.min + vec2(w, h * 0.995),
+                    rect.max,
+                    rect.min + vec2(0.0, h),
                 ],
                 navy,
                 egui::Stroke::NONE,
             ));
 
-            // Orange band along the top edge.
-            p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(w * 0.416, 0.0), rect.min + vec2(w, 0.0), rect.min + vec2(w, h * 0.096), rect.min + vec2(w * 0.824, h * 0.17)],
-                orange,
-                egui::Stroke::NONE,
-            ));
-
-            // Arrow-shaped photograph, the white gap across it, then the chevron sliver.
-            let arrow = [
-                rect.min + vec2(w * 0.34, h * 0.376),
-                rect.min + vec2(w, h * 0.108),
-                rect.min + vec2(w, h * 0.745),
-                rect.min + vec2(w * 0.34, h * 0.48),
-            ];
-            p.add(egui::Shape::convex_polygon(arrow.to_vec(), Color32::from_rgb(150, 172, 196), egui::Stroke::NONE));
-            p.add(egui::Shape::convex_polygon(
-                vec![
-                    rect.min + vec2(w * 0.34, h * 0.48),
-                    rect.min + vec2(w, h * 0.745),
-                    rect.min + vec2(w * 0.99, h * 0.751),
-                    rect.min + vec2(w * 0.371, h * 0.503),
-                ],
-                Color32::WHITE,
-                egui::Stroke::NONE,
-            ));
-            p.add(egui::Shape::convex_polygon(
-                vec![
-                    rect.min + vec2(w * 0.371, h * 0.503),
-                    rect.min + vec2(w * 0.99, h * 0.751),
-                    rect.min + vec2(w * 0.711, h * 0.866),
-                    rect.min + vec2(w * 0.371, h * 0.73),
-                ],
-                Color32::from_rgb(108, 124, 140),
-                egui::Stroke::NONE,
-            ));
-
-            // White year circle on the navy plane.
-            p.circle_filled(rect.min + vec2(w * 0.252, h * 0.631), w * 0.16, Color32::WHITE);
-
-            // Headline stack: level (navy), title (orange), DALAM ANGKA (navy).
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.114), rect.min + vec2(w * 0.6, h * 0.15)), 2.0, navy);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.152), rect.min + vec2(w * 0.62, h * 0.207)), 2.0, orange);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.209), rect.min + vec2(w * 0.6, h * 0.245)), 2.0, navy);
-
-            // Two-tone year and the volume line inside the circle.
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.135, h * 0.608), rect.min + vec2(w * 0.25, h * 0.663)), 2.0, navy);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.255, h * 0.608), rect.min + vec2(w * 0.365, h * 0.663)), 2.0, orange);
-            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.135, h * 0.687), rect.min + vec2(w * 0.405, h * 0.717)), 2.0, navy);
+            // Headline & two-tone year in the white middle-left area.
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.50), rect.min + vec2(w * 0.44, h * 0.54)), 2.0, orange);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.56), rect.min + vec2(w * 0.42, h * 0.595)), 2.0, navy);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.625), rect.min + vec2(w * 0.17, h * 0.675)), 2.0, navy);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.18, h * 0.625), rect.min + vec2(w * 0.29, h * 0.675)), 2.0, orange);
+            p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.06, h * 0.69), rect.min + vec2(w * 0.32, h * 0.71)), 2.0, navy);
 
             // Agency block bottom-left: logo mark + white agency lines on the navy plane.
             p.rect_filled(egui::Rect::from_min_max(rect.min + vec2(w * 0.077, h * 0.917), rect.min + vec2(w * 0.145, h * 0.965)), 1.0, orange);
@@ -848,18 +1036,24 @@ pub(crate) fn show_style_thumbnail_tooltip(ui: &mut Ui, style_idx: usize, name: 
 
         let desc = match style_idx {
             0 => "Wave curves, concentric cradle ring, and circular medallion photo.",
-            1 => "Modern diagonal polygon landscape background with circular cutout.",
+            1 => "White base with a rounded hexagonal cityscape window framed by interlocking navy, blue, green, and gold ribbons, headline lower-left, and year/volume lower-right.",
             2 => "Geometric origami folded facet ribbons with hexagonal photo header.",
             3 => "Executive downward chevron crest with golden horseshoe medallion cradle.",
             4 => "Architectural tri-hexagon honeycomb cluster with corporate chevron banner and racing stripes.",
             5 => "Modern corporate architecture layout with top framing, headline focal block, and position-locked institutional metadata.",
             6 => "Navy diagonal banner and amber corner wedge over a half-bleed cityscape, with a forward navy wedge carrying the year and volume, and a position-locked agency footer.",
-            7 => "Full-bleed cityscape under a sweeping arc with an accent wedge that follows it, a dark institutional block carrying the headline, and a position-locked agency footer.",
-            8 => "Arrow-shaped skyline photograph with a chevron sliver across a white gap, an orange top band and corner, a navy plane carrying the white year circle, the headline top-left and the agency block bottom-left.",
-            9 => "Orange corner wedge and a navy diagonal band carrying the rotated year over a right-hand cityscape, with a white negative-space headline panel and a navy bottom wedge.",
+            7 => "Upper cityscape framed by top-left navy/white/orange rounded-V ribbons and a lower orange/white V-ribbon over a navy institutional base with a bottom-right orange accent block.",
+            8 => "White base with upper orange, navy, and mustard chevrons, a top-right orange corner block, a right-hand polygonal cityscape window, a bottom-right orange band with mustard triangle, and a navy institutional footer.",
+            9 => "Faceted geometric prism layout with a top-left navy pentagon carrying the headline, cyan and teal diagonal facets, a central-right polygonal cityscape window, top-right year and volume on white, and a navy institutional footer.",
             10 => "Executive white grid: a tri-colour masthead rule, a right-hand cityscape panel over a blue/green/orange bar, a two-tone year and a blue institutional band.",
             11 => "Midnight prism: a cascade of jewelled diamonds around a diamond-cut photograph, an ice-white headline over a two-tone year, and a blue institutional band.",
             12 => "Warm paper stack: four cards fanned with one rounded corner each around a card-cut photograph, a cascading chip cluster, and an ink institutional band.",
+            14 => "Azure Facets: crisp white header over layered cerulean, teal, and navy curved facets framing a sweeping mid-page cityscape wave.",
+            15 => "Amber Slash: full-bleed upper cityscape framed by bold navy and amber diagonal slashes over a clean white lower headline and agency panel.",
+            16 => "Hex Frame: deep navy institutional cover with a cobalt banner and gold/cyan outlined hexagonal cityscape window on the right.",
+            17 => "Orbital Rings: white field with sweeping navy and amber side arcs, concentric orbital rings, and dual circular cityscape medallions.",
+            18 => "Angled Mosaic: full-width diagonal cityscape band framed by navy, blue, and amber geometric ribbons with a central hexagonal inset.",
+            19 => "Navy Crown: deep navy header crown carrying the logo and metadata, angled amber and white chevrons framing a right-hand cityscape window, and a white lower headline panel.",
             s if s >= super::ai_cover::AI_STYLE_BASE => match super::ai_cover::preset(s) {
                 Some(p) => p.description,
                 None => "",
@@ -879,7 +1073,7 @@ mod tests {
         style_thumb_match(name).map(|(style, _)| style)
     }
 
-    /// Every sample PNG that ships in `plan/pubgen/samples/thumb` still finds its style.
+    /// Every sample thumbnail that ships in `assets/pubgen/thumbs` still finds its style.
     #[test]
     fn sample_thumbnails_find_their_style() {
         for (name, style) in [
@@ -904,7 +1098,7 @@ mod tests {
         }
     }
 
-    /// Every AI preset has its own thumbnail names, so the five AI styles never share one picture:
+    /// Every AI preset has its own thumbnail names, so the AI styles never share one picture:
     /// the base sample names only the first preset, and each preset answers to its own name.
     #[test]
     fn each_ai_preset_has_its_own_thumbnail() {
@@ -917,11 +1111,9 @@ mod tests {
             ("ai_geometric_business.png", 1),
             ("geometric_business.png", 1),
             ("101_geometric_business.png", 1),
-            ("ai_minimal_scifi.png", 2),
-            ("minimal_sci_fi.png", 2),
-            ("ai_dynamic_waves_spread.png", 3),
-            ("ai_vibrant_scurve_spread.png", 4),
-            ("style104.png", 4),
+            ("ai_dynamic_waves_spread.png", 2),
+            ("ai_vibrant_scurve_spread.png", 3),
+            ("style103.png", 3),
         ] {
             assert_eq!(style_of(name), Some(base + offset), "{name}");
         }
@@ -996,14 +1188,11 @@ mod tests {
         }
     }
 
-    /// The checked-in samples still resolve through the folder itself (they are local-only, so a
-    /// checkout without `plan/` skips this).
+    /// The checked-in samples resolve through `assets/pubgen/thumbs`.
     #[test]
     fn the_repo_sample_folder_is_found() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plan/pubgen/samples/thumb");
-        if !dir.is_dir() {
-            return;
-        }
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/pubgen/thumbs");
+        assert!(dir.is_dir(), "expected assets/pubgen/thumbs to exist");
         for (style, name) in [(0, "wave_curves.png"), (8, "business_report.png"), (12, "quarter_stack.png")] {
             let found = thumb_path_in(std::slice::from_ref(&dir), style);
             assert!(found.as_deref().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some(name), "{style}");

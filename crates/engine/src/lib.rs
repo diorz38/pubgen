@@ -12,6 +12,8 @@ pub mod asset_io;
 pub mod atomic;
 pub mod autosize;
 pub mod cmd;
+#[cfg(not(target_arch = "wasm32"))]
+mod disk_version;
 pub mod dtd;
 pub mod file_access;
 pub mod guard;
@@ -95,6 +97,10 @@ pub struct DocState {
     pub selection: Selection,
     pub history: History,
     pub path: Option<String>,
+    /// Fingerprint of the exact bytes last read or written. Recovery states with
+    /// no verified baseline must use Save As rather than trusting the current disk contents.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) disk_version: Option<disk_version::DiskVersion>,
     /// Names the document state for caches keyed `(uid, revision)` (see
     /// [`DocState::bump_revision`]).
     pub revision: u64,
@@ -175,6 +181,8 @@ impl DocState {
             selection: Selection::default(),
             history: History { limit: 1000, ..Default::default() },
             path,
+            #[cfg(not(target_arch = "wasm32"))]
+            disk_version: None,
             revision,
             saved_revision: revision,
             active_layer,
@@ -202,6 +210,8 @@ impl DocState {
             selection: self.selection.clone(),
             history: History { limit: self.history.limit, ..Default::default() },
             path: self.path.clone(),
+            #[cfg(not(target_arch = "wasm32"))]
+            disk_version: self.disk_version.clone(),
             revision: self.revision,
             saved_revision: self.saved_revision,
             saved_doc: self.saved_doc.clone(),
@@ -602,6 +612,8 @@ pub struct Session {
     pub prefs: Prefs,
     pub cache: Arc<Cache>,
     pub(crate) tool: Box<dyn designcraft_tools::Tool>,
+    /// UID of the active document when the current tool gesture/state was established.
+    pub(crate) tool_doc: Option<u64>,
     /// The selection tool a Cmd-held press borrows for one gesture while another tool stays
     /// chosen (#919). Dropped on release.
     pub(crate) temp_tool: Option<Box<dyn designcraft_tools::Tool>>,
@@ -688,6 +700,7 @@ impl Session {
             prefs: Prefs::default(),
             cache: Arc::new(Cache::new()),
             tool: designcraft_tools::create("selection"),
+            tool_doc: None,
             temp_tool: None,
             refused_gesture: false,
             last_selection_tool: "selection",
@@ -790,6 +803,7 @@ impl Session {
             self.stop_data_preview();
             self.unload_place_cursor();
             self.active = Some(i);
+            self.sync_tool_doc();
         }
     }
     pub fn add_document(&mut self, mut d: DocState) -> usize {
@@ -808,6 +822,7 @@ impl Session {
         self.unload_place_cursor();
         self.docs.push(d);
         self.active = Some(self.docs.len() - 1);
+        self.sync_tool_doc();
         self.docs.len() - 1
     }
     /// Put the unfilled template back. Preview is session state and must not be saved.
@@ -836,6 +851,7 @@ impl Session {
             let removed = self.docs.remove(i);
             self.guard_save_removed_history(removed.uid, removed.history);
             self.active = if self.docs.is_empty() { None } else { Some(i.min(self.docs.len() - 1)) };
+            self.sync_tool_doc();
             if self.docs.is_empty() {
                 // Retire this document generation's cache. In-flight render jobs may still
                 // own it, but must not repopulate the idle session's cache after closing.
@@ -881,6 +897,17 @@ impl Session {
         // composition would drop. Queries and recovery saves leave it alone.
         if self.tool.composing() && id != "file.recovery.save" && spec.is_some_and(|c| c.journal || c.undoable) {
             self.end_composition()?;
+        }
+        // A command that changes the document or selection settles an active selection-only tool
+        // gesture first so its open interaction neither suppresses undo nor lets a later Drag or
+        // Escape restore the press-time document over the edit.
+        if id != "file.recovery.save"
+            && let Some(c) = spec
+            && (c.journal || c.undoable)
+            && self.has_selection_interaction()
+            && self.check_enabled(c, id, params).is_ok()
+        {
+            self.settle_selection_gesture();
         }
         self.guarded(id, |s| s.execute_unguarded(id, params, spec))
     }
