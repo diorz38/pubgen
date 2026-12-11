@@ -2514,7 +2514,7 @@ fn test_bilingual_legend_labels_have_italic_english() {
     let margin = designcraft_geom::Rect { x0: 36.0, y0: 36.0, x1: 500.0, y1: 700.0 };
 
     let layout = super::charts::layout::compute_layout(&spec, &categories, &values, margin, true).unwrap();
-    super::charts::emitter::emit_chart(&mut app, 0, &spec, &layout, &[], true, "Lato").unwrap();
+    super::charts::emitter::emit_chart(&mut app.session, 0, &spec, &layout, &[], true, "Lato").unwrap();
 
     let active = app.session.active().unwrap();
     let leg_story = active.doc.stories.values().find(|s| s.text.contains("Laki-laki / Male")).expect("Legend story must exist");
@@ -2552,7 +2552,7 @@ fn test_long_x_labels_are_rotated() {
     let layout = super::charts::layout::compute_layout(&spec, &categories, &values, margin, false).unwrap();
     assert!(layout.x_tick_labels[0].rotated, "Label longer than 12 chars must have rotated flag");
 
-    let _ = super::charts::emitter::emit_chart(&mut app, 0, &spec, &layout, &[], false, "Lato").unwrap();
+    let _ = super::charts::emitter::emit_chart(&mut app.session, 0, &spec, &layout, &[], false, "Lato").unwrap();
     let active = app.session.active().unwrap();
     // Item should have rotation applied
     let mut all_items: Vec<std::sync::Arc<designcraft_doc::Item>> = Vec::new();

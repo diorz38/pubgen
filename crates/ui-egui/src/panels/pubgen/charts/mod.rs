@@ -34,11 +34,10 @@
 //! | `show_grid`      | `true`              | optional            |
 
 pub mod dialog;
-pub mod emitter;
-pub use pubgen_core::charts::{engine, geojson, layout, palette, spec, stock_maps};
+pub use pubgen_core::charts::{emitter, engine, geojson, layout, palette, spec, stock_maps};
 
 pub use dialog::ChartDialog;
-pub use emitter::{emit_chart, emit_prims};
+pub use emitter::{TextStyle, emit_chart, emit_prims};
 pub use geojson::{GeoFeature, GeoMap, ProjectedFeature};
 pub use layout::{
     AXIS_LABEL_H, AXIS_LABEL_W, BAR_GROUP_GAP, BAR_SERIES_GAP, BarRect, ChartLayout, DonutSlice, GridLine, LegendItem, XTickLabel, compute_layout,

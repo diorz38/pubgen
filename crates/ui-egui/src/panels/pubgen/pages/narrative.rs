@@ -738,7 +738,7 @@ pub(super) fn execute_generate_pages_brs(
                     {
                         let palette = if !theme_val.is_empty() { vec![theme_val.to_string()] } else { Vec::new() };
                         let _ = crate::dock::pubgen::charts::emitter::emit_chart(
-                            app,
+                            &mut app.session,
                             spread_idx,
                             &chart_spec,
                             &layout,

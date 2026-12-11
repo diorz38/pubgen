@@ -575,7 +575,7 @@ impl ChartDialog {
             app.session.active().and_then(|a| a.doc.spreads.get(target_sp)).map(|s| s.items.iter().map(|it| it.id.0).collect()).unwrap_or_default();
 
         let layout = compute_layout(&spec, &categories, &series_values, margin, bilingual)?;
-        let count = super::emitter::emit_chart(app, target_sp, &spec, &layout, &[], bilingual, font)?;
+        let count = super::emitter::emit_chart(&mut app.session, target_sp, &spec, &layout, &[], bilingual, font)?;
 
         // `emit_chart` groups the emitted frames; keep that group so the title can join it and
         // a later edit clears the whole chart at once.
@@ -602,8 +602,8 @@ impl ChartDialog {
             let title_h = if is_bilingual_title { 56.0 } else { 44.0 };
             let title_rect = [margin.x0, margin.y0, margin.x1, margin.y0 + title_h];
 
-            let fid =
-                super::emitter::emit_text_with_font(app, target_sp, title_rect, &title_text, 11.0, true, "center", Some("#1A1A1A"), Some(font))?;
+            let title_style = super::emitter::TextStyle::new(11.0, true, "center", Some("#1A1A1A")).with_font(font);
+            let fid = super::emitter::emit_text_styled(&mut app.session, target_sp, title_rect, &title_text, &title_style)?;
             title_fid = Some(fid);
 
             // Format character runs:

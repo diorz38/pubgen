@@ -2182,7 +2182,7 @@ pub fn apply_cover_map_overlay(app: &mut DesignApp, st: &PubgenState) -> Result<
         };
 
         for ring in &pf.polygons {
-            if let Ok(id) = super::charts::emitter::emit_polygon(app, 0, ring, fill, stroke, stroke_weight) {
+            if let Ok(id) = super::charts::emitter::emit_polygon(&mut app.session, 0, ring, fill, stroke, stroke_weight) {
                 emitted_ids.push(id);
             }
         }

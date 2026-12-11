@@ -1,6 +1,7 @@
 //! Pure, toolkit-free charting spec parsing, layout geometry, color palettes,
 //! stock GeoJSON maps, and vector projection.
 
+pub mod emitter;
 pub mod engine;
 pub mod geojson;
 pub mod layout;
@@ -9,6 +10,8 @@ pub mod map_load_tests;
 pub mod palette;
 pub mod spec;
 pub mod stock_maps;
+
+pub use emitter::{TextStyle, emit_chart, emit_prims};
 
 pub use geojson::{GeoFeature, GeoMap, ProjectedFeature};
 pub use layout::{

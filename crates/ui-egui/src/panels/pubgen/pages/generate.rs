@@ -1804,7 +1804,7 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                                 Vec::new()
                             };
                             match crate::dock::pubgen::charts::emitter::emit_chart(
-                                app,
+                                &mut app.session,
                                 spread_idx,
                                 &map_spec,
                                 &layout,
@@ -1854,7 +1854,7 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                                     Vec::new()
                                 };
                                 match crate::dock::pubgen::charts::emitter::emit_chart(
-                                    app,
+                                    &mut app.session,
                                     spread_idx,
                                     &spec,
                                     &layout,
@@ -1940,7 +1940,7 @@ pub(crate) fn execute_generate_pages(app: &mut DesignApp, st: &PubgenState) -> R
                                 Vec::new()
                             };
                             if let Ok(_n) = crate::dock::pubgen::charts::emitter::emit_chart(
-                                app,
+                                &mut app.session,
                                 spread_idx,
                                 &map_spec,
                                 &layout,
