@@ -127,3 +127,37 @@ All actionable audit issues have been fixed and verified:
 - `cargo xtask diff-dock`: **PASS**
 - `cargo test -p pubgen-core`: **PASS** (`90 passed; 0 failed`)
 - `cargo clippy -p pubgen-core -p designcraft-simentor -p pgs -p designcraft-ui-egui --features designcraft-ui-egui/pubgen --all-targets -- -D warnings`: **PASS** (0 errors, 0 warnings)
+
+
+---
+
+## Pubgen Maintainability Follow-Up (Completed)
+
+All major maintainability pain points in the `pubgen` module have been addressed across clean, atomic commits on `feat/native-pubgen-v3`:
+
+1. **Decoupled & extracted pure/headless engines into `crates/pubgen-core`:**
+   - Moved `themes.rs`, `profiles.rs`, `csv_matrix.rs`, `ExcelSheetData`, and the entire vector charting stack (`charts/{palette,geojson,spec,layout,stock_maps,emitter,engine/*}`) into `pubgen-core`.
+   - Decoupled `charts/emitter.rs` from `&mut DesignApp` to `&mut designcraft_engine::Session` so vector chart emission and its 11 unit tests run headlessly.
+   - `pubgen-core` now spans **35 files (14,507 lines)** with **156 unit tests passing in ~0.79s**.
+2. **Decomposed all 8 large monoliths in `crates/ui-egui/src/panels/pubgen/`:**
+   - `workspace.rs` (9,387 lines) → `workspace/{mod,ingest,home,panels,card_modal,compile_modals,tests}.rs`
+   - `pages.rs` (7,342 lines) → `pages/{mod,narrative,generate,tests}.rs`
+   - `excel.rs` (5,051 lines) → `excel/{mod,sheets,convert,panel,tests}.rs` (deduplicating `build_merged_table_headers`, `matches_table_note_keyword`, and `is_table_note_or_source_row` via `pubgen_core::excel`)
+   - `covers.rs` (4,341 lines) → `covers/{mod,render,brs_and_ai,tests}.rs`
+   - `compile.rs` (4,203 lines) → `compile/{mod,job,project_io,dialog,tests}.rs`
+   - `ai.rs` (4,049 lines) → `ai/{mod,setup_dialog,glossary,translate_job,tests}.rs`
+   - `toc.rs` (3,653 lines) → `toc/{mod,engine,tests}.rs`
+   - `tables.rs` (2,878 lines) → `tables/{mod,tests}.rs`
+   - Largest non-test file in `panels/pubgen/` reduced from **9,387 lines → 2,803 lines**.
+3. **Eliminated all non-test crate-wide and module-wide `#![allow(...)]` rules:**
+   - Removed `clippy::too_many_arguments` completely by introducing typed parameter structs across all 8 offending functions (and 85 `add_cover_text_frame` call sites).
+   - Removed module-wide `#![allow(clippy::cognitive_complexity)]` from `panels/pubgen/mod.rs`, refactored 3 hotspots (`workspace/mod.rs`, `pages/mod.rs`, `widgets.rs`), and scoped the remaining `#[allow(clippy::cognitive_complexity)]` tightly to the 8 legacy orchestration functions.
+
+### Final Verification (Fresh Run)
+- `cargo fmt --all -- --check`: **PASS**
+- `xtask layers`: **PASS** (`OK: 27 crates, no layering violations.`)
+- `xtask assets`: **PASS** (`all 258 asset files attributed in ASSETS.md`)
+- `xtask diff-dock`: **PASS** (`dock.rs and dock_extended.rs are in sync`)
+- `cargo test -p pubgen-core -p pubgen-cli -p pgs`: **PASS** (`156 + 8 + 20 = 184 passed, 0 failed`)
+- `cargo clippy -p pubgen-core -p pubgen-cli -p pgs -p designcraft-ui-egui --features designcraft-ui-egui/pubgen --all-targets -- -D warnings`: **PASS**
+- `cargo clippy -p designcraft-ui-egui --all-targets -- -D warnings`: **PASS**
