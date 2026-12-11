@@ -15,15 +15,7 @@ use super::locale;
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
-/// Parsed worksheet data from an XLSX file.
-#[derive(Debug, Clone, Default)]
-pub struct ExcelSheetData {
-    pub name: String,
-    /// 2D cell values grid [row][col] (0-indexed)
-    pub grid: Vec<Vec<String>>,
-    /// Merged cell ranges: ((start_col, start_row), (end_col, end_row))
-    pub merges: Vec<((usize, usize), (usize, usize))>,
-}
+pub use pubgen_core::excel::ExcelSheetData;
 
 /// Cover values read from the `COVER` sheet (key/value rows, e.g. `title1 | PRODUK ...`).
 #[derive(Debug, Clone, Default)]

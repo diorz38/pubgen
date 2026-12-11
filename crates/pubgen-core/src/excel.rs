@@ -7,6 +7,16 @@ use chrono::{Datelike, NaiveDate};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// Parsed worksheet data from an XLSX file.
+#[derive(Debug, Clone, Default)]
+pub struct ExcelSheetData {
+    pub name: String,
+    /// 2D cell values grid [row][col] (0-indexed)
+    pub grid: Vec<Vec<String>>,
+    /// Merged cell ranges: ((start_col, start_row), (end_col, end_row))
+    pub merges: Vec<((usize, usize), (usize, usize))>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum IngestError {
     #[error("cannot open workbook {path}: {message}")]

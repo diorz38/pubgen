@@ -21,6 +21,7 @@ designcraft-textimport = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
+log = { workspace = true }
 regex = { workspace = true }
 thiserror = { workspace = true }
 calamine = { workspace = true }

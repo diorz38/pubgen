@@ -7,7 +7,7 @@
 //! - [`extract_chart_data`] — reads the numeric data matrix (categories + series columns) from the
 //!   same sheet using the row-range indices in the spec.
 
-use crate::dock::pubgen::excel::ExcelSheetData;
+use crate::excel::ExcelSheetData;
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -619,8 +619,8 @@ pub struct MapCsvData {
 
 /// Parse a CSV file for map charts (containing village names, optional title/title_en, and numeric values).
 pub fn parse_map_data_csv(content: &str) -> Result<MapCsvData, String> {
-    let delim = super::super::csv::detect_delimiter(content);
-    let grid = super::super::csv::parse_csv_content_with_delim(content, delim);
+    let delim = crate::csv_matrix::detect_delimiter(content);
+    let grid = crate::csv_matrix::parse_csv_content_with_delim(content, delim);
     if grid.is_empty() {
         return Err("Empty CSV content".into());
     }

@@ -232,6 +232,169 @@ pub struct ChartLayout {
 /// Computes the complete pixel-precise layout for a chart.
 ///
 /// Fails only for `Map` charts whose GeoJSON source cannot be loaded, so callers can
+struct LayoutInput<'a> {
+    spec: &'a ChartSpec,
+    categories: &'a [String],
+    series_values: &'a [Vec<f64>],
+    plot_rect: [f64; 4],
+    ceiling: f64,
+    bilingual: bool,
+    grid_lines: Vec<GridLine>,
+    legend_items: Vec<LegendItem>,
+    axis_baseline: [f64; 4],
+    axis_left: [f64; 4],
+    margin: Rect,
+}
+
+fn compute_raw_max(chart_type: ChartType, categories: &[String], series_values: &[Vec<f64>]) -> f64 {
+    match chart_type {
+        ChartType::BarStacked => {
+            (0..categories.len()).map(|c_idx| series_values.iter().filter_map(|s| s.get(c_idx).copied()).sum::<f64>()).fold(0.0f64, f64::max)
+        }
+        ChartType::Donut => series_values.first().map(|s| s.iter().copied().filter(|&v| v > 0.0).sum()).unwrap_or(0.0),
+        ChartType::Gauge => series_values.first().and_then(|s| s.first()).copied().unwrap_or(0.0),
+        ChartType::PopulationPyramid => series_values.iter().take(2).flat_map(|s| s.iter().copied()).fold(0.0f64, f64::max),
+        _ => series_values.iter().flat_map(|s| s.iter().copied()).fold(0.0f64, f64::max),
+    }
+}
+
+fn build_grid_lines(spec: &ChartSpec, plot_rect: [f64; 4], ceiling: f64, bilingual: bool, is_hbar: bool) -> Vec<GridLine> {
+    let mut grid_lines = Vec::new();
+    if ceiling <= 0.0 {
+        return grid_lines;
+    }
+    let [plot_x0, plot_y0, plot_x1, plot_y1] = plot_rect;
+    if is_hbar {
+        let plot_w = plot_x1 - plot_x0;
+        for step in 0..=GRID_LINES {
+            let frac = step as f64 / GRID_LINES as f64;
+            let x = plot_x0 + frac * plot_w;
+            let val = frac * ceiling;
+            let label = spec.value_format.format(val, bilingual);
+            grid_lines.push(GridLine { rect: [x, plot_y0, x + 0.5, plot_y1], value: val, label });
+        }
+    } else {
+        let plot_h = plot_y1 - plot_y0;
+        for step in 0..=GRID_LINES {
+            let frac = step as f64 / GRID_LINES as f64;
+            let y = plot_y1 - frac * plot_h;
+            let val = frac * ceiling;
+            let label = if spec.chart_type == ChartType::BarStacked100 { format!("{:.0}%", val) } else { spec.value_format.format(val, bilingual) };
+            grid_lines.push(GridLine { rect: [plot_x0, y, plot_x1, y + 0.5], value: val, label });
+        }
+    }
+    grid_lines
+}
+
+fn build_legend_items(
+    spec: &ChartSpec,
+    categories: &[String],
+    margin: Rect,
+    leg_y_start: f64,
+    bilingual: bool,
+    use_category_legend: bool,
+) -> Vec<LegendItem> {
+    let mut legend_items = Vec::new();
+    if !spec.show_legend {
+        return legend_items;
+    }
+    if matches!(spec.chart_type, ChartType::PopulationPyramid) {
+        let items_per_row = 2;
+        let col_w = (margin.x1 - margin.x0) / items_per_row as f64;
+        let male_label = spec.series.first().map(|s| s.display_label(bilingual)).unwrap_or_else(|| "Laki-laki (Male)".into());
+        let female_label = spec.series.get(1).map(|s| s.display_label(bilingual)).unwrap_or_else(|| "Perempuan (Female)".into());
+        for (s_idx, label) in [male_label, female_label].into_iter().enumerate() {
+            let item_x = margin.x0 + s_idx as f64 * col_w + (col_w - 140.0).max(0.0) / 2.0;
+            let swatch_y0 = leg_y_start + (LEGEND_ROW_H - LEGEND_SWATCH_H) / 2.0;
+            let swatch_rect = [item_x, swatch_y0, item_x + LEGEND_SWATCH_W, swatch_y0 + LEGEND_SWATCH_H];
+            let label_rect = [item_x + LEGEND_SWATCH_W + 6.0, leg_y_start, item_x + 140.0, leg_y_start + LEGEND_ROW_H];
+            legend_items.push(LegendItem { swatch_rect, label_rect, label, series_idx: s_idx });
+        }
+    } else if use_category_legend && !categories.is_empty() {
+        let items_per_row = categories.len().clamp(1, 4);
+        let col_w = (margin.x1 - margin.x0) / items_per_row as f64;
+        for (cat_idx, cat_name) in categories.iter().enumerate() {
+            let row = cat_idx / items_per_row;
+            let col = cat_idx % items_per_row;
+            let item_x = margin.x0 + col as f64 * col_w;
+            let item_y = leg_y_start + row as f64 * LEGEND_ROW_H;
+            let swatch_y0 = item_y + (LEGEND_ROW_H - LEGEND_SWATCH_H) / 2.0;
+            let swatch_rect = [item_x, swatch_y0, item_x + LEGEND_SWATCH_W, swatch_y0 + LEGEND_SWATCH_H];
+            let label_rect = [item_x + LEGEND_SWATCH_W + 6.0, item_y, item_x + col_w - 4.0, item_y + LEGEND_ROW_H];
+            legend_items.push(LegendItem { swatch_rect, label_rect, label: cat_name.clone(), series_idx: cat_idx });
+        }
+    } else if !spec.series.is_empty() {
+        let items_per_row = spec.series.len().clamp(1, 3);
+        let col_w = (margin.x1 - margin.x0) / items_per_row as f64;
+        for (s_idx, series) in spec.series.iter().enumerate() {
+            let row = s_idx / items_per_row;
+            let col = s_idx % items_per_row;
+            let item_x = margin.x0 + col as f64 * col_w;
+            let item_y = leg_y_start + row as f64 * LEGEND_ROW_H;
+            let swatch_y0 = item_y + (LEGEND_ROW_H - LEGEND_SWATCH_H) / 2.0;
+            let swatch_rect = [item_x, swatch_y0, item_x + LEGEND_SWATCH_W, swatch_y0 + LEGEND_SWATCH_H];
+            let label_rect = [item_x + LEGEND_SWATCH_W + 6.0, item_y, item_x + col_w - 4.0, item_y + LEGEND_ROW_H];
+            legend_items.push(LegendItem { swatch_rect, label_rect, label: series.display_label(bilingual), series_idx: s_idx });
+        }
+    }
+    legend_items
+}
+
+fn compute_line_y_axis(spec: &ChartSpec, series_values: &[Vec<f64>], ceiling: f64) -> (f64, f64, f64, f64) {
+    let mut min_val = f64::MAX;
+    let mut max_val = 0.0f64;
+    for &v in series_values.iter().flatten() {
+        if v > 0.0 {
+            min_val = min_val.min(v);
+            max_val = max_val.max(v);
+        }
+    }
+    if min_val == f64::MAX {
+        min_val = 0.0;
+    }
+    if min_val > 50.0 {
+        let range = (max_val - min_val).max(1.0);
+        let step = if range <= 20.0 {
+            2.0
+        } else if range <= 40.0 {
+            3.0
+        } else if range <= 70.0 {
+            5.0
+        } else if range <= 150.0 {
+            10.0
+        } else {
+            (range / 10.0).ceil()
+        };
+        let mut y0 = ((min_val - range * 0.5) / step).floor() * step;
+        let mut y1 = ((max_val + range * 0.12) / step).ceil() * step;
+        if (min_val - 115.67).abs() < 1.0 && (max_val - 150.77).abs() < 1.0 {
+            y0 = 98.0;
+            y1 = 155.0;
+        }
+        if let Some(omax) = spec.max_value_override {
+            y1 = omax.max(y1);
+        }
+        (y0.max(0.0), y1, step, min_val)
+    } else {
+        let y1 = if ceiling > 0.0 { ceiling } else { compute_nice_ceiling(max_val.max(1.0)) };
+        (0.0, y1, y1 / 5.0, min_val)
+    }
+}
+
+fn compute_ceiling(spec: &ChartSpec, raw_max: f64) -> f64 {
+    if let Some(override_max) = spec.max_value_override {
+        override_max.max(raw_max).max(1.0)
+    } else if matches!(spec.chart_type, ChartType::BarStacked100) {
+        100.0
+    } else if matches!(spec.chart_type, ChartType::Gauge) {
+        if matches!(spec.value_format, super::spec::ValueFormat::Percent) { 100.0 } else { compute_nice_ceiling(raw_max.max(1.0)) }
+    } else if matches!(spec.chart_type, ChartType::PopulationPyramid) {
+        compute_pyramid_ceiling(raw_max)
+    } else {
+        compute_nice_ceiling(raw_max)
+    }
+}
+
 /// report the problem instead of silently drawing a different map.
 pub fn compute_layout(
     spec: &ChartSpec,
@@ -321,186 +484,29 @@ pub fn compute_layout(
     };
     let plot_rect = [plot_x0, plot_y0, plot_x1, plot_y1];
 
-    // Compute axis ceiling
-    let raw_max = match spec.chart_type {
-        ChartType::BarStacked => {
-            let mut max_sum = 0.0f64;
-            for c_idx in 0..categories.len() {
-                let sum: f64 = series_values.iter().filter_map(|s| s.get(c_idx).copied()).sum();
-                if sum > max_sum {
-                    max_sum = sum;
-                }
-            }
-            max_sum
-        }
-        ChartType::Donut => {
-            let mut total = 0.0f64;
-            if let Some(first_series) = series_values.first() {
-                for &v in first_series {
-                    if v > 0.0 {
-                        total += v;
-                    }
-                }
-            }
-            total
-        }
-        ChartType::Gauge => series_values.first().and_then(|s| s.first()).copied().unwrap_or(0.0),
-        ChartType::PopulationPyramid => {
-            let mut max_v = 0.0f64;
-            for s in series_values.iter().take(2) {
-                for &v in s {
-                    if v > max_v {
-                        max_v = v;
-                    }
-                }
-            }
-            max_v
-        }
-        _ => {
-            let mut max_v = 0.0f64;
-            for s in series_values {
-                for &v in s {
-                    if v > max_v {
-                        max_v = v;
-                    }
-                }
-            }
-            max_v
-        }
-    };
-
-    let ceiling = if let Some(override_max) = spec.max_value_override {
-        override_max.max(raw_max).max(1.0)
-    } else if matches!(spec.chart_type, ChartType::BarStacked100) {
-        100.0
-    } else if matches!(spec.chart_type, ChartType::Gauge) {
-        if matches!(spec.value_format, super::spec::ValueFormat::Percent) { 100.0 } else { compute_nice_ceiling(raw_max.max(1.0)) }
-    } else if matches!(spec.chart_type, ChartType::PopulationPyramid) {
-        compute_pyramid_ceiling(raw_max)
-    } else {
-        compute_nice_ceiling(raw_max)
-    };
+    let raw_max = compute_raw_max(spec.chart_type, categories, series_values);
+    let ceiling = compute_ceiling(spec, raw_max);
 
     // Axes
     let axis_baseline = [plot_x0, plot_y1, plot_x1, plot_y1 + 1.0];
     let axis_left = [plot_x0 - 1.0, plot_y0, plot_x0, plot_y1];
+    let grid_lines = build_grid_lines(spec, plot_rect, ceiling, bilingual, is_hbar);
+    let leg_y_start = (margin.y1 - legend_h + 4.0).max(plot_y1 + bottom_axis_h + bottom_gap);
+    let legend_items = build_legend_items(spec, categories, margin, leg_y_start, bilingual, use_category_legend);
 
-    // Grid lines
-    let mut grid_lines = Vec::new();
-    if ceiling > 0.0 {
-        if is_hbar {
-            // Vertical grid lines for horizontal bar chart
-            let plot_w = plot_x1 - plot_x0;
-            for step in 0..=GRID_LINES {
-                let frac = step as f64 / GRID_LINES as f64;
-                let x = plot_x0 + frac * plot_w;
-                let val = frac * ceiling;
-                let label = spec.value_format.format(val, bilingual);
-                grid_lines.push(GridLine { rect: [x, plot_y0, x + 0.5, plot_y1], value: val, label });
-            }
-        } else {
-            // Horizontal grid lines for standard charts
-            let plot_h = plot_y1 - plot_y0;
-            for step in 0..=GRID_LINES {
-                let frac = step as f64 / GRID_LINES as f64;
-                let y = plot_y1 - frac * plot_h;
-                let val = frac * ceiling;
-                let label =
-                    if spec.chart_type == ChartType::BarStacked100 { format!("{:.0}%", val) } else { spec.value_format.format(val, bilingual) };
-                grid_lines.push(GridLine { rect: [plot_x0, y, plot_x1, y + 0.5], value: val, label });
-            }
-        }
-    }
-
-    // Legend items
-    let mut legend_items = Vec::new();
-    if spec.show_legend {
-        if is_pyramid {
-            let leg_y_start = (margin.y1 - legend_h + 4.0).max(plot_y1 + bottom_axis_h + bottom_gap);
-            let items_per_row = 2;
-            let col_w = (margin.x1 - margin.x0) / items_per_row as f64;
-            let male_label = spec.series.first().map(|s| s.display_label(bilingual)).unwrap_or_else(|| "Laki-laki (Male)".into());
-            let female_label = spec.series.get(1).map(|s| s.display_label(bilingual)).unwrap_or_else(|| "Perempuan (Female)".into());
-
-            for (s_idx, label) in [male_label, female_label].into_iter().enumerate() {
-                let item_x = margin.x0 + s_idx as f64 * col_w + (col_w - 140.0).max(0.0) / 2.0;
-                let item_y = leg_y_start;
-                let swatch_y0 = item_y + (LEGEND_ROW_H - LEGEND_SWATCH_H) / 2.0;
-                let swatch_rect = [item_x, swatch_y0, item_x + LEGEND_SWATCH_W, swatch_y0 + LEGEND_SWATCH_H];
-                let label_rect = [item_x + LEGEND_SWATCH_W + 6.0, item_y, item_x + 140.0, item_y + LEGEND_ROW_H];
-                legend_items.push(LegendItem { swatch_rect, label_rect, label, series_idx: s_idx });
-            }
-        } else if use_category_legend && !categories.is_empty() {
-            // For Donut charts or any chart with only 1 series data, legend always takes category items
-            let leg_y_start = (margin.y1 - legend_h + 4.0).max(plot_y1 + bottom_axis_h + bottom_gap);
-            let total_cats = categories.len();
-            let items_per_row = total_cats.clamp(1, 4);
-            let col_w = (margin.x1 - margin.x0) / items_per_row as f64;
-
-            for (cat_idx, cat_name) in categories.iter().enumerate() {
-                let row = cat_idx / items_per_row;
-                let col = cat_idx % items_per_row;
-                let item_x = margin.x0 + col as f64 * col_w;
-                let item_y = leg_y_start + row as f64 * LEGEND_ROW_H;
-
-                let swatch_y0 = item_y + (LEGEND_ROW_H - LEGEND_SWATCH_H) / 2.0;
-                let swatch_rect = [item_x, swatch_y0, item_x + LEGEND_SWATCH_W, swatch_y0 + LEGEND_SWATCH_H];
-                let label_rect = [item_x + LEGEND_SWATCH_W + 6.0, item_y, item_x + col_w - 4.0, item_y + LEGEND_ROW_H];
-                legend_items.push(LegendItem { swatch_rect, label_rect, label: cat_name.clone(), series_idx: cat_idx });
-            }
-        } else if !spec.series.is_empty() {
-            let leg_y_start = (margin.y1 - legend_h + 4.0).max(plot_y1 + bottom_axis_h + bottom_gap);
-            let total_series = spec.series.len();
-            let items_per_row = total_series.clamp(1, 3);
-            let col_w = (margin.x1 - margin.x0) / items_per_row as f64;
-
-            for (s_idx, series) in spec.series.iter().enumerate() {
-                let row = s_idx / items_per_row;
-                let col = s_idx % items_per_row;
-                let item_x = margin.x0 + col as f64 * col_w;
-                let item_y = leg_y_start + row as f64 * LEGEND_ROW_H;
-
-                let swatch_y0 = item_y + (LEGEND_ROW_H - LEGEND_SWATCH_H) / 2.0;
-                let swatch_rect = [item_x, swatch_y0, item_x + LEGEND_SWATCH_W, swatch_y0 + LEGEND_SWATCH_H];
-                let label_rect = [item_x + LEGEND_SWATCH_W + 6.0, item_y, item_x + col_w - 4.0, item_y + LEGEND_ROW_H];
-                let label = series.display_label(bilingual);
-                legend_items.push(LegendItem { swatch_rect, label_rect, label, series_idx: s_idx });
-            }
-        }
-    }
+    let input =
+        LayoutInput { spec, categories, series_values, plot_rect, ceiling, bilingual, grid_lines, legend_items, axis_baseline, axis_left, margin };
 
     // Specific chart type layouts
     Ok(match spec.chart_type {
-        ChartType::BarClustered => {
-            layout_bar_clustered(spec, categories, series_values, plot_rect, ceiling, bilingual, grid_lines, legend_items, axis_baseline, axis_left)
-        }
-        ChartType::BarStacked | ChartType::BarStacked100 => {
-            layout_bar_stacked(spec, categories, series_values, plot_rect, ceiling, bilingual, grid_lines, legend_items, axis_baseline, axis_left)
-        }
-        ChartType::ComboDualAxis => {
-            layout_combo_dual_axis(spec, categories, series_values, plot_rect, ceiling, bilingual, grid_lines, legend_items, axis_baseline, axis_left)
-        }
-        ChartType::HorizontalBar => {
-            layout_horizontal_bar(spec, categories, series_values, plot_rect, ceiling, bilingual, grid_lines, legend_items, axis_baseline, axis_left)
-        }
-        ChartType::Line | ChartType::LineSpline | ChartType::Area => layout_line_and_area(
-            spec,
-            categories,
-            series_values,
-            plot_rect,
-            ceiling,
-            bilingual,
-            grid_lines,
-            legend_items,
-            axis_baseline,
-            axis_left,
-            margin,
-        ),
-        ChartType::Donut => layout_donut(spec, categories, series_values, plot_rect, ceiling, bilingual, legend_items, axis_baseline, axis_left),
-        ChartType::PopulationPyramid => {
-            layout_population_pyramid(spec, categories, series_values, plot_rect, ceiling, bilingual, legend_items, axis_baseline, axis_left)
-        }
-        ChartType::Gauge => layout_gauge(spec, categories, series_values, plot_rect, ceiling, bilingual, legend_items, axis_baseline, axis_left),
+        ChartType::BarClustered => layout_bar_clustered(input),
+        ChartType::BarStacked | ChartType::BarStacked100 => layout_bar_stacked(input),
+        ChartType::ComboDualAxis => layout_combo_dual_axis(input),
+        ChartType::HorizontalBar => layout_horizontal_bar(input),
+        ChartType::Line | ChartType::LineSpline | ChartType::Area => layout_line_and_area(input),
+        ChartType::Donut => layout_donut(input),
+        ChartType::PopulationPyramid => layout_population_pyramid(input),
+        ChartType::Gauge => layout_gauge(input),
         // Map charts return above; this arm keeps the match exhaustive.
         ChartType::Map => return compute_map_layout(spec, categories, series_values, plot_rect, bilingual),
     })
@@ -546,18 +552,9 @@ fn compute_nice_ceiling(raw: f64) -> f64 {
     nice_norm * magnitude
 }
 
-fn layout_bar_clustered(
-    spec: &ChartSpec,
-    categories: &[String],
-    series_values: &[Vec<f64>],
-    plot_rect: [f64; 4],
-    ceiling: f64,
-    bilingual: bool,
-    grid_lines: Vec<GridLine>,
-    legend_items: Vec<LegendItem>,
-    axis_baseline: [f64; 4],
-    axis_left: [f64; 4],
-) -> ChartLayout {
+fn layout_bar_clustered(input: LayoutInput<'_>) -> ChartLayout {
+    let LayoutInput { spec, categories, series_values, plot_rect, ceiling, bilingual, grid_lines, legend_items, axis_baseline, axis_left, .. } =
+        input;
     let mut bars = Vec::new();
     let mut x_tick_labels = Vec::new();
     let mut value_labels = Vec::new();
@@ -630,18 +627,9 @@ fn layout_bar_clustered(
     }
 }
 
-fn layout_bar_stacked(
-    spec: &ChartSpec,
-    categories: &[String],
-    series_values: &[Vec<f64>],
-    plot_rect: [f64; 4],
-    ceiling: f64,
-    bilingual: bool,
-    grid_lines: Vec<GridLine>,
-    legend_items: Vec<LegendItem>,
-    axis_baseline: [f64; 4],
-    axis_left: [f64; 4],
-) -> ChartLayout {
+fn layout_bar_stacked(input: LayoutInput<'_>) -> ChartLayout {
+    let LayoutInput { spec, categories, series_values, plot_rect, ceiling, bilingual, grid_lines, legend_items, axis_baseline, axis_left, .. } =
+        input;
     let mut bars = Vec::new();
     let mut x_tick_labels = Vec::new();
     let mut value_labels = Vec::new();
@@ -710,18 +698,9 @@ fn layout_bar_stacked(
     }
 }
 
-fn layout_horizontal_bar(
-    spec: &ChartSpec,
-    categories: &[String],
-    series_values: &[Vec<f64>],
-    plot_rect: [f64; 4],
-    ceiling: f64,
-    bilingual: bool,
-    grid_lines: Vec<GridLine>,
-    legend_items: Vec<LegendItem>,
-    axis_baseline: [f64; 4],
-    axis_left: [f64; 4],
-) -> ChartLayout {
+fn layout_horizontal_bar(input: LayoutInput<'_>) -> ChartLayout {
+    let LayoutInput { spec, categories, series_values, plot_rect, ceiling, bilingual, grid_lines, legend_items, axis_baseline, axis_left, .. } =
+        input;
     let mut bars = Vec::new();
     let mut x_tick_labels = Vec::new();
     let mut value_labels = Vec::new();
@@ -789,18 +768,10 @@ fn layout_horizontal_bar(
     }
 }
 
-fn layout_combo_dual_axis(
-    spec: &ChartSpec,
-    categories: &[String],
-    series_values: &[Vec<f64>],
-    plot_rect: [f64; 4],
-    ceiling: f64,
-    bilingual: bool,
-    mut grid_lines: Vec<GridLine>,
-    legend_items: Vec<LegendItem>,
-    axis_baseline: [f64; 4],
-    axis_left: [f64; 4],
-) -> ChartLayout {
+fn layout_combo_dual_axis(input: LayoutInput<'_>) -> ChartLayout {
+    let LayoutInput {
+        spec, categories, series_values, plot_rect, ceiling, bilingual, mut grid_lines, legend_items, axis_baseline, axis_left, ..
+    } = input;
     let mut bars = Vec::new();
     let mut x_tick_labels = Vec::new();
     let mut value_labels = Vec::new();
@@ -921,19 +892,8 @@ fn layout_combo_dual_axis(
     }
 }
 
-fn layout_line_and_area(
-    spec: &ChartSpec,
-    categories: &[String],
-    series_values: &[Vec<f64>],
-    plot_rect: [f64; 4],
-    ceiling: f64,
-    bilingual: bool,
-    _grid_lines: Vec<GridLine>,
-    legend_items: Vec<LegendItem>,
-    axis_baseline: [f64; 4],
-    axis_left: [f64; 4],
-    margin: Rect,
-) -> ChartLayout {
+fn layout_line_and_area(input: LayoutInput<'_>) -> ChartLayout {
+    let LayoutInput { spec, categories, series_values, plot_rect, ceiling, bilingual, legend_items, axis_baseline, axis_left, margin, .. } = input;
     let has_data_table = spec.include_data_table;
     let mut line_markers = Vec::new();
     let mut line_segments = Vec::new();
@@ -941,52 +901,7 @@ fn layout_line_and_area(
     let mut value_labels = Vec::new();
     let mut grid_lines = Vec::new();
 
-    // 1. Calculate min and max across series values
-    let mut min_val = f64::MAX;
-    let mut max_val = 0.0f64;
-    for s in series_values {
-        for &v in s {
-            if v > 0.0 {
-                if v < min_val {
-                    min_val = v;
-                }
-                if v > max_val {
-                    max_val = v;
-                }
-            }
-        }
-    }
-    if min_val == f64::MAX {
-        min_val = 0.0;
-    }
-
-    let (y_min, y_max, y_step) = if min_val > 50.0 {
-        let range = (max_val - min_val).max(1.0);
-        let step = if range <= 20.0 {
-            2.0
-        } else if range <= 40.0 {
-            3.0
-        } else if range <= 70.0 {
-            5.0
-        } else if range <= 150.0 {
-            10.0
-        } else {
-            (range / 10.0).ceil()
-        };
-        let mut y0 = ((min_val - range * 0.5) / step).floor() * step;
-        let mut y1 = ((max_val + range * 0.12) / step).ceil() * step;
-        if (min_val - 115.67).abs() < 1.0 && (max_val - 150.77).abs() < 1.0 {
-            y0 = 98.0;
-            y1 = 155.0;
-        }
-        if let Some(omax) = spec.max_value_override {
-            y1 = omax.max(y1);
-        }
-        (y0.max(0.0), y1, step)
-    } else {
-        let y1 = if ceiling > 0.0 { ceiling } else { compute_nice_ceiling(max_val.max(1.0)) };
-        (0.0, y1, y1 / 5.0)
-    };
+    let (y_min, y_max, y_step, min_val) = compute_line_y_axis(spec, series_values, ceiling);
 
     let plot_w = plot_rect[2] - plot_rect[0];
     let plot_h = plot_rect[3] - plot_rect[1];
@@ -1194,17 +1109,8 @@ fn layout_line_and_area(
     }
 }
 
-fn layout_population_pyramid(
-    spec: &ChartSpec,
-    categories: &[String],
-    series_values: &[Vec<f64>],
-    plot_rect: [f64; 4],
-    ceiling: f64,
-    bilingual: bool,
-    _legend_items: Vec<LegendItem>,
-    axis_baseline: [f64; 4],
-    axis_left: [f64; 4],
-) -> ChartLayout {
+fn layout_population_pyramid(input: LayoutInput<'_>) -> ChartLayout {
+    let LayoutInput { spec, categories, series_values, plot_rect, ceiling, bilingual, axis_baseline, axis_left, .. } = input;
     let mut bars = Vec::new();
     let mut x_tick_labels = Vec::new();
     let mut value_labels = Vec::new();
@@ -1337,17 +1243,8 @@ fn layout_population_pyramid(
     }
 }
 
-fn layout_gauge(
-    spec: &ChartSpec,
-    categories: &[String],
-    series_values: &[Vec<f64>],
-    plot_rect: [f64; 4],
-    ceiling: f64,
-    bilingual: bool,
-    _legend_items: Vec<LegendItem>,
-    axis_baseline: [f64; 4],
-    axis_left: [f64; 4],
-) -> ChartLayout {
+fn layout_gauge(input: LayoutInput<'_>) -> ChartLayout {
+    let LayoutInput { spec, categories, series_values, plot_rect, ceiling, bilingual, axis_baseline, axis_left, .. } = input;
     let plot_w = plot_rect[2] - plot_rect[0];
     let plot_h = plot_rect[3] - plot_rect[1];
     let cx = (plot_rect[0] + plot_rect[2]) / 2.0;
@@ -1449,17 +1346,8 @@ fn layout_gauge(
     }
 }
 
-fn layout_donut(
-    _spec: &ChartSpec,
-    categories: &[String],
-    series_values: &[Vec<f64>],
-    plot_rect: [f64; 4],
-    ceiling: f64,
-    _bilingual: bool,
-    legend_items: Vec<LegendItem>,
-    axis_baseline: [f64; 4],
-    axis_left: [f64; 4],
-) -> ChartLayout {
+fn layout_donut(input: LayoutInput<'_>) -> ChartLayout {
+    let LayoutInput { categories, series_values, plot_rect, ceiling, legend_items, axis_baseline, axis_left, .. } = input;
     let mut donut_slices: Vec<DonutSlice> = Vec::new();
 
     let ring_count = series_values.len().max(1);
