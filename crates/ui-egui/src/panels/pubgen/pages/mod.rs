@@ -678,6 +678,10 @@ pub fn format_table_page_subtitle(id_raw: &str, en_raw_opt: Option<&str>) -> Opt
     }
 }
 
+mod emit_chart_map;
+mod emit_preset_table;
+mod emit_template;
+mod emit_ulasan;
 mod generate;
 mod narrative;
 #[cfg(test)]
