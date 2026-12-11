@@ -1247,540 +1247,360 @@ fn clean_slot_id(id: &str) -> String {
     if trimmed.is_empty() { "item".to_string() } else { trimmed.to_string() }
 }
 
-/// Dynamically detect all translation rule units / slots from the publication cards,
-/// staged content, and metadata based on the active publication profile rules.
-#[allow(clippy::cognitive_complexity)]
-pub fn detect_translation_rule_units(state: &OrchestratorWorkspaceState) -> Vec<SlotItem> {
-    let mut out: Vec<SlotItem> = Vec::new();
-    let mut seen_texts = std::collections::BTreeSet::new();
-    let prof = state.selected_profile.as_str();
+fn role_budget_for_profile(prof: &str, role: pubgen_core::translation_units::UnitRole) -> Option<usize> {
+    use pubgen_core::translation_units::UnitRole;
+    match prof {
+        "bps_brs" => match role {
+            UnitRole::CoverTitle => Some(60),
+            UnitRole::NarrativeTitle => Some(80),
+            UnitRole::NarrativeBody => Some(280),
+            UnitRole::TableTitle | UnitRole::TableNote => Some(150),
+            UnitRole::TableHeader => Some(40),
+            UnitRole::TableRowLabel => Some(50),
+            UnitRole::ChartSeries => Some(35),
+            UnitRole::ImageCaption => Some(120),
+            _ => Some(100),
+        },
+        "bps_dda" => match role {
+            UnitRole::DividerTitle => Some(60),
+            UnitRole::TocTitle | UnitRole::TableHeader => Some(40),
+            UnitRole::NarrativeBody => Some(350),
+            UnitRole::TableTitle => Some(160),
+            UnitRole::TableRowLabel => Some(50),
+            UnitRole::TableNote => Some(150),
+            UnitRole::ChartSeries => Some(35),
+            UnitRole::MapTitle | UnitRole::HeaderFooter => Some(80),
+            UnitRole::ImageCaption => Some(120),
+            _ => Some(100),
+        },
+        "corporate_annual" => match role {
+            UnitRole::CoverTitle => Some(80),
+            UnitRole::DividerTitle => Some(60),
+            UnitRole::NarrativeTitle => Some(90),
+            UnitRole::NarrativeBody => Some(400),
+            UnitRole::TableTitle | UnitRole::TableNote => Some(150),
+            UnitRole::TableHeader | UnitRole::ChartSeries => Some(40),
+            UnitRole::TableRowLabel => Some(50),
+            UnitRole::ImageCaption => Some(120),
+            _ => Some(100),
+        },
+        "academic_monograph" => match role {
+            UnitRole::CoverTitle | UnitRole::ImageCaption => Some(120),
+            UnitRole::DividerTitle => Some(60),
+            UnitRole::NarrativeTitle => Some(80),
+            UnitRole::NarrativeBody => Some(500),
+            UnitRole::TableTitle | UnitRole::TableNote => Some(150),
+            UnitRole::TableHeader => Some(40),
+            UnitRole::TableRowLabel => Some(50),
+            _ => Some(100),
+        },
+        _ => match role {
+            UnitRole::CoverTitle => Some(80),
+            UnitRole::TableTitle | UnitRole::TableNote => Some(150),
+            UnitRole::NarrativeBody => Some(300),
+            _ => Some(100),
+        },
+    }
+}
 
-    // Collect canonical units from the core draft
-    let draft = worksheet_draft(state);
-    let collected_units = pubgen_core::translation_units::collect_units(&draft);
+struct SlotSink {
+    out: Vec<SlotItem>,
+    seen: std::collections::BTreeSet<String>,
+}
 
-    let role_budget = |role: pubgen_core::translation_units::UnitRole| -> Option<usize> {
-        match prof {
-            "bps_brs" => match role {
-                pubgen_core::translation_units::UnitRole::CoverTitle => Some(60),
-                pubgen_core::translation_units::UnitRole::NarrativeTitle => Some(80),
-                pubgen_core::translation_units::UnitRole::NarrativeBody => Some(280),
-                pubgen_core::translation_units::UnitRole::TableTitle => Some(150),
-                pubgen_core::translation_units::UnitRole::TableHeader => Some(40),
-                pubgen_core::translation_units::UnitRole::TableRowLabel => Some(50),
-                pubgen_core::translation_units::UnitRole::TableNote => Some(150),
-                pubgen_core::translation_units::UnitRole::ChartTitle => Some(100),
-                pubgen_core::translation_units::UnitRole::ChartSeries => Some(35),
-                pubgen_core::translation_units::UnitRole::ImageCaption => Some(120),
-                _ => Some(100),
-            },
-            "bps_dda" => match role {
-                pubgen_core::translation_units::UnitRole::CoverTitle => Some(100),
-                pubgen_core::translation_units::UnitRole::DividerTitle => Some(60),
-                pubgen_core::translation_units::UnitRole::TocTitle => Some(40),
-                pubgen_core::translation_units::UnitRole::NarrativeTitle => Some(100),
-                pubgen_core::translation_units::UnitRole::NarrativeBody => Some(350),
-                pubgen_core::translation_units::UnitRole::TableTitle => Some(160),
-                pubgen_core::translation_units::UnitRole::TableHeader => Some(40),
-                pubgen_core::translation_units::UnitRole::TableRowLabel => Some(50),
-                pubgen_core::translation_units::UnitRole::TableNote => Some(150),
-                pubgen_core::translation_units::UnitRole::ChartTitle => Some(100),
-                pubgen_core::translation_units::UnitRole::ChartSeries => Some(35),
-                pubgen_core::translation_units::UnitRole::MapTitle => Some(80),
-                pubgen_core::translation_units::UnitRole::ImageCaption => Some(120),
-                pubgen_core::translation_units::UnitRole::HeaderFooter => Some(80),
-                _ => Some(100),
-            },
-            "corporate_annual" => match role {
-                pubgen_core::translation_units::UnitRole::CoverTitle => Some(80),
-                pubgen_core::translation_units::UnitRole::DividerTitle => Some(60),
-                pubgen_core::translation_units::UnitRole::NarrativeTitle => Some(90),
-                pubgen_core::translation_units::UnitRole::NarrativeBody => Some(400),
-                pubgen_core::translation_units::UnitRole::TableTitle => Some(150),
-                pubgen_core::translation_units::UnitRole::TableHeader => Some(40),
-                pubgen_core::translation_units::UnitRole::TableRowLabel => Some(50),
-                pubgen_core::translation_units::UnitRole::TableNote => Some(150),
-                pubgen_core::translation_units::UnitRole::ChartTitle => Some(100),
-                pubgen_core::translation_units::UnitRole::ChartSeries => Some(40),
-                pubgen_core::translation_units::UnitRole::ImageCaption => Some(120),
-                _ => Some(100),
-            },
-            "academic_monograph" => match role {
-                pubgen_core::translation_units::UnitRole::CoverTitle => Some(120),
-                pubgen_core::translation_units::UnitRole::DividerTitle => Some(60),
-                pubgen_core::translation_units::UnitRole::NarrativeTitle => Some(80),
-                pubgen_core::translation_units::UnitRole::NarrativeBody => Some(500),
-                pubgen_core::translation_units::UnitRole::TableTitle => Some(150),
-                pubgen_core::translation_units::UnitRole::TableHeader => Some(40),
-                pubgen_core::translation_units::UnitRole::TableRowLabel => Some(50),
-                pubgen_core::translation_units::UnitRole::TableNote => Some(150),
-                pubgen_core::translation_units::UnitRole::ChartTitle => Some(100),
-                pubgen_core::translation_units::UnitRole::ImageCaption => Some(120),
-                _ => Some(100),
-            },
-            _ => match role {
-                pubgen_core::translation_units::UnitRole::CoverTitle => Some(80),
-                pubgen_core::translation_units::UnitRole::TableTitle => Some(150),
-                pubgen_core::translation_units::UnitRole::TableNote => Some(150),
-                pubgen_core::translation_units::UnitRole::NarrativeBody => Some(300),
-                _ => Some(100),
-            },
+impl SlotSink {
+    fn new() -> Self {
+        Self { out: Vec::new(), seen: std::collections::BTreeSet::new() }
+    }
+
+    fn push_unique(&mut self, name: String, budget: Option<usize>, text: String) {
+        if self.seen.insert(text.clone()) {
+            self.out.push(SlotItem { name, budget, text });
         }
+    }
+
+    fn push_role_units(
+        &mut self,
+        units: &[pubgen_core::translation_units::TransUnit],
+        card_core_id: &str,
+        chapter_id: &str,
+        role: pubgen_core::translation_units::UnitRole,
+        prefix: &str,
+        prof: &str,
+    ) {
+        for (idx, u) in units.iter().filter(|u| (u.card_id == card_core_id || u.card_id == chapter_id) && u.role == role).enumerate() {
+            self.push_unique(format!("{prefix}_{idx}"), role_budget_for_profile(prof, role), u.text.clone());
+        }
+    }
+}
+
+fn detect_slots_bps_brs(state: &OrchestratorWorkspaceState, collected_units: &[pubgen_core::translation_units::TransUnit], sink: &mut SlotSink) {
+    use pubgen_core::translation_units::UnitRole;
+    let headline = if !state.meta_title.trim().is_empty() {
+        state.meta_title.clone()
+    } else if let Some(cov) = state.cards.iter().find(|c| c.kind == CardKind::Cover) {
+        cov.title.clone()
+    } else {
+        "Perkembangan Nilai Tukar Petani Jawa Barat".to_string()
     };
+    sink.push_unique("cover_headline".into(), Some(60), headline);
 
-    if prof == "bps_brs" {
-        // 1. Cover Headline
-        let headline = if !state.meta_title.trim().is_empty() {
-            state.meta_title.clone()
-        } else if let Some(cov) = state.cards.iter().find(|c| c.kind == CardKind::Cover) {
-            cov.title.clone()
-        } else {
-            "Perkembangan Nilai Tukar Petani Jawa Barat".to_string()
-        };
-        seen_texts.insert(headline.clone());
-        out.push(SlotItem { name: "cover_headline".into(), budget: Some(60), text: headline });
+    let default_summary = "NTP Jawa Barat pada Oktober 2026 sebesar 112,45 atau naik 0,65 persen dibanding bulan sebelumnya.".to_string();
+    let summary_text = collected_units
+        .iter()
+        .find(|u| u.role == UnitRole::NarrativeBody && (u.card_id.to_lowercase().contains("point") || u.text.contains("NTP")))
+        .map(|u| u.text.clone())
+        .or_else(|| {
+            state
+                .cards
+                .iter()
+                .find(|c| {
+                    c.kind == CardKind::Narrative
+                        && (c.chapter_id.to_lowercase().contains("point")
+                            || c.source.to_lowercase().contains("point")
+                            || c.title.to_lowercase().contains("ringkasan"))
+                })
+                .and_then(|card| card.title.find(':').map(|pos| card.title[pos + 1..].trim()))
+                .filter(|rest| rest.contains("NTP"))
+                .map(str::to_string)
+        })
+        .unwrap_or(default_summary);
+    sink.push_unique("ringkasan_eksekutif".into(), Some(280), summary_text);
 
-        // 2. Executive Summary / Ringkasan Eksekutif
-        let summary_text = if let Some(u) = collected_units.iter().find(|u| {
-            u.role == pubgen_core::translation_units::UnitRole::NarrativeBody
-                && (u.card_id.to_lowercase().contains("point") || u.text.contains("NTP"))
-        }) {
-            u.text.clone()
-        } else if let Some(card) = state.cards.iter().find(|c| {
-            c.kind == CardKind::Narrative
-                && (c.chapter_id.to_lowercase().contains("point")
-                    || c.source.to_lowercase().contains("point")
-                    || c.title.to_lowercase().contains("ringkasan"))
-        }) {
-            if let Some(pos) = card.title.find(':') {
-                let rest = card.title[pos + 1..].trim();
-                if rest.contains("NTP") {
-                    rest.to_string()
-                } else {
-                    "NTP Jawa Barat pada Oktober 2026 sebesar 112,45 atau naik 0,65 persen dibanding bulan sebelumnya.".to_string()
-                }
-            } else {
-                "NTP Jawa Barat pada Oktober 2026 sebesar 112,45 atau naik 0,65 persen dibanding bulan sebelumnya.".to_string()
-            }
-        } else {
-            "NTP Jawa Barat pada Oktober 2026 sebesar 112,45 atau naik 0,65 persen dibanding bulan sebelumnya.".to_string()
-        };
-        seen_texts.insert(summary_text.clone());
-        out.push(SlotItem { name: "ringkasan_eksekutif".into(), budget: Some(280), text: summary_text });
+    let note_text = collected_units
+        .iter()
+        .find(|u| u.role == UnitRole::TableNote)
+        .map(|u| u.text.clone())
+        .unwrap_or_else(|| "Sumber: Badan Pusat Statistik Provinsi Jawa Barat, Sensus Pertanian 2026.".to_string());
+    sink.push_unique("catatan_kaki_tabel".into(), Some(150), note_text);
 
-        // 3. Table Footnote / Catatan Kaki Tabel
-        let note_text = if let Some(u) = collected_units.iter().find(|u| u.role == pubgen_core::translation_units::UnitRole::TableNote) {
-            u.text.clone()
-        } else {
-            "Sumber: Badan Pusat Statistik Provinsi Jawa Barat, Sensus Pertanian 2026.".to_string()
-        };
-        seen_texts.insert(note_text.clone());
-        out.push(SlotItem { name: "catatan_kaki_tabel".into(), budget: Some(150), text: note_text });
-
-        // 4. All other translation rule units from cards
-        for (card_idx, card) in state.cards.iter().enumerate() {
-            let card_core_id = if card.chapter_id.is_empty() { format!("card_{}", card_idx + 1) } else { card.chapter_id.clone() };
-            let cid = clean_slot_id(&card.chapter_id);
-            match card.kind {
-                CardKind::Cover => {}
-                CardKind::Narrative => {
-                    let is_point = card.chapter_id.to_lowercase().contains("point")
-                        || card.source.to_lowercase().contains("point")
-                        || card.title.to_lowercase().contains("ringkasan");
-                    if !is_point {
-                        if seen_texts.insert(card.title.clone()) {
-                            out.push(SlotItem {
-                                name: format!("ulasan_{cid}_judul"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::NarrativeTitle),
-                                text: card.title.clone(),
-                            });
-                        }
-                        let body = collected_units
-                            .iter()
-                            .find(|u| {
-                                (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                    && u.role == pubgen_core::translation_units::UnitRole::NarrativeBody
-                            })
-                            .map(|u| u.text.clone())
-                            .filter(|t| !t.trim().is_empty())
-                            .unwrap_or_else(|| card.subtitle.clone());
-                        if !body.trim().is_empty() && seen_texts.insert(body.clone()) {
-                            out.push(SlotItem {
-                                name: format!("ulasan_{cid}_narasi"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::NarrativeBody),
-                                text: body,
-                            });
-                        }
-                    }
-                }
-                CardKind::Table => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem {
-                            name: format!("judul_tabel_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::TableTitle),
-                            text: card.title.clone(),
-                        });
-                    }
-                    if let Some(note) = collected_units.iter().find(|u| {
-                        (u.card_id == card_core_id || u.card_id == card.chapter_id) && u.role == pubgen_core::translation_units::UnitRole::TableNote
-                    }) && seen_texts.insert(note.text.clone())
-                    {
-                        out.push(SlotItem {
-                            name: format!("catatan_kaki_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::TableNote),
-                            text: note.text.clone(),
-                        });
-                    }
-                    for (h_idx, h) in collected_units
-                        .iter()
-                        .filter(|u| {
-                            (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                && u.role == pubgen_core::translation_units::UnitRole::TableHeader
-                        })
-                        .enumerate()
-                    {
-                        if seen_texts.insert(h.text.clone()) {
-                            out.push(SlotItem {
-                                name: format!("header_tabel_{cid}_{h_idx}"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::TableHeader),
-                                text: h.text.clone(),
-                            });
-                        }
-                    }
-                    for (r_idx, r) in collected_units
-                        .iter()
-                        .filter(|u| {
-                            (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                && u.role == pubgen_core::translation_units::UnitRole::TableRowLabel
-                        })
-                        .enumerate()
-                    {
-                        if seen_texts.insert(r.text.clone()) {
-                            out.push(SlotItem {
-                                name: format!("label_baris_{cid}_{r_idx}"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::TableRowLabel),
-                                text: r.text.clone(),
-                            });
-                        }
-                    }
-                }
-                CardKind::Chart => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem {
-                            name: format!("judul_grafik_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::ChartTitle),
-                            text: card.title.clone(),
-                        });
-                    }
-                    for (s_idx, s) in collected_units
-                        .iter()
-                        .filter(|u| {
-                            (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                && u.role == pubgen_core::translation_units::UnitRole::ChartSeries
-                        })
-                        .enumerate()
-                    {
-                        if seen_texts.insert(s.text.clone()) {
-                            out.push(SlotItem {
-                                name: format!("seri_grafik_{cid}_{s_idx}"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::ChartSeries),
-                                text: s.text.clone(),
-                            });
-                        }
-                    }
-                }
-                CardKind::Image => {
-                    let cap = card.settings.get("caption").cloned().unwrap_or_else(|| card.title.clone());
-                    if seen_texts.insert(cap.clone()) {
-                        out.push(SlotItem {
-                            name: format!("keterangan_gambar_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::ImageCaption),
-                            text: cap,
-                        });
-                    }
-                }
-                _ => {}
-            }
-        }
-    } else if prof == "bps_dda" {
-        // DDA (Daerah Dalam Angka) Nomenclature & Structure
-        let cover_title = if !state.meta_title.trim().is_empty() { state.meta_title.clone() } else { "KABUPATEN DALAM ANGKA 2026".to_string() };
-        seen_texts.insert(cover_title.clone());
-        out.push(SlotItem { name: "cover_title".into(), budget: Some(100), text: cover_title });
-
-        if !state.meta_subtitle.trim().is_empty() && seen_texts.insert(state.meta_subtitle.clone()) {
-            out.push(SlotItem { name: "cover_title_en".into(), budget: Some(100), text: state.meta_subtitle.clone() });
-        }
-        if !state.meta_agency.trim().is_empty() && seen_texts.insert(state.meta_agency.clone()) {
-            out.push(SlotItem { name: "cover_agency".into(), budget: Some(80), text: state.meta_agency.clone() });
-        }
-
-        for (card_idx, card) in state.cards.iter().enumerate() {
-            let card_core_id = if card.chapter_id.is_empty() { format!("card_{}", card_idx + 1) } else { card.chapter_id.clone() };
-            let cid = clean_slot_id(&card.chapter_id);
-            match card.kind {
-                CardKind::Cover => {}
-                CardKind::Divider => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem {
-                            name: format!("pembatas_bab_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::DividerTitle),
-                            text: card.title.clone(),
-                        });
-                    }
-                    if !card.title_en.trim().is_empty() && seen_texts.insert(card.title_en.clone()) {
-                        out.push(SlotItem {
-                            name: format!("pembatas_bab_en_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::DividerTitle),
-                            text: card.title_en.clone(),
-                        });
-                    }
-                }
-                CardKind::Toc => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem {
-                            name: "daftar_isi".into(),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::TocTitle),
-                            text: card.title.clone(),
-                        });
-                    }
-                }
-                CardKind::Narrative => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem {
-                            name: format!("ulasan_bab_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::NarrativeTitle),
-                            text: card.title.clone(),
-                        });
-                    }
+    for (card_idx, card) in state.cards.iter().enumerate() {
+        let card_core_id = if card.chapter_id.is_empty() { format!("card_{}", card_idx + 1) } else { card.chapter_id.clone() };
+        let cid = clean_slot_id(&card.chapter_id);
+        match card.kind {
+            CardKind::Narrative => {
+                let is_point = card.chapter_id.to_lowercase().contains("point")
+                    || card.source.to_lowercase().contains("point")
+                    || card.title.to_lowercase().contains("ringkasan");
+                if !is_point {
+                    sink.push_unique(format!("ulasan_{cid}_judul"), role_budget_for_profile("bps_brs", UnitRole::NarrativeTitle), card.title.clone());
                     let body = collected_units
                         .iter()
-                        .find(|u| {
-                            (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                && u.role == pubgen_core::translation_units::UnitRole::NarrativeBody
-                        })
+                        .find(|u| (u.card_id == card_core_id || u.card_id == card.chapter_id) && u.role == UnitRole::NarrativeBody)
                         .map(|u| u.text.clone())
                         .filter(|t| !t.trim().is_empty())
                         .unwrap_or_else(|| card.subtitle.clone());
-                    if !body.trim().is_empty() && seen_texts.insert(body.clone()) {
-                        out.push(SlotItem {
-                            name: format!("narasi_bab_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::NarrativeBody),
-                            text: body,
-                        });
-                    }
-                }
-                CardKind::Table => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem {
-                            name: format!("judul_tabel_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::TableTitle),
-                            text: card.title.clone(),
-                        });
-                    }
-                    let note = collected_units
-                        .iter()
-                        .find(|u| {
-                            (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                && u.role == pubgen_core::translation_units::UnitRole::TableNote
-                        })
-                        .map(|u| u.text.clone())
-                        .unwrap_or_else(|| "Sumber / Source: BPS".to_string());
-                    if seen_texts.insert(note.clone()) {
-                        out.push(SlotItem {
-                            name: format!("sumber_catatan_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::TableNote),
-                            text: note,
-                        });
-                    }
-                    for (h_idx, h) in collected_units
-                        .iter()
-                        .filter(|u| {
-                            (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                && u.role == pubgen_core::translation_units::UnitRole::TableHeader
-                        })
-                        .enumerate()
-                    {
-                        if seen_texts.insert(h.text.clone()) {
-                            out.push(SlotItem {
-                                name: format!("header_kolom_{cid}_{h_idx}"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::TableHeader),
-                                text: h.text.clone(),
-                            });
-                        }
-                    }
-                    for (r_idx, r) in collected_units
-                        .iter()
-                        .filter(|u| {
-                            (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                && u.role == pubgen_core::translation_units::UnitRole::TableRowLabel
-                        })
-                        .enumerate()
-                    {
-                        if seen_texts.insert(r.text.clone()) {
-                            out.push(SlotItem {
-                                name: format!("label_baris_{cid}_{r_idx}"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::TableRowLabel),
-                                text: r.text.clone(),
-                            });
-                        }
-                    }
-                }
-                CardKind::Chart => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem {
-                            name: format!("judul_grafik_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::ChartTitle),
-                            text: card.title.clone(),
-                        });
-                    }
-                    for (s_idx, s) in collected_units
-                        .iter()
-                        .filter(|u| {
-                            (u.card_id == card_core_id || u.card_id == card.chapter_id)
-                                && u.role == pubgen_core::translation_units::UnitRole::ChartSeries
-                        })
-                        .enumerate()
-                    {
-                        if seen_texts.insert(s.text.clone()) {
-                            out.push(SlotItem {
-                                name: format!("label_seri_{cid}_{s_idx}"),
-                                budget: role_budget(pubgen_core::translation_units::UnitRole::ChartSeries),
-                                text: s.text.clone(),
-                            });
-                        }
-                    }
-                }
-                CardKind::MapChart => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem {
-                            name: format!("judul_peta_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::MapTitle),
-                            text: card.title.clone(),
-                        });
-                    }
-                }
-                CardKind::Image => {
-                    let cap = card.settings.get("caption").cloned().unwrap_or_else(|| card.title.clone());
-                    if seen_texts.insert(cap.clone()) {
-                        out.push(SlotItem {
-                            name: format!("keterangan_gambar_{cid}"),
-                            budget: role_budget(pubgen_core::translation_units::UnitRole::ImageCaption),
-                            text: cap,
-                        });
+                    if !body.trim().is_empty() {
+                        sink.push_unique(format!("ulasan_{cid}_narasi"), role_budget_for_profile("bps_brs", UnitRole::NarrativeBody), body);
                     }
                 }
             }
-        }
-    } else if prof == "corporate_annual" {
-        // Corporate Annual Report Nomenclature
-        let title = if !state.meta_title.trim().is_empty() { state.meta_title.clone() } else { "Annual Report 2026".to_string() };
-        seen_texts.insert(title.clone());
-        out.push(SlotItem { name: "cover_title".into(), budget: Some(80), text: title });
-
-        let agency = if !state.meta_agency.trim().is_empty() { state.meta_agency.clone() } else { "Company Name Inc.".to_string() };
-        seen_texts.insert(agency.clone());
-        out.push(SlotItem { name: "cover_agency".into(), budget: Some(80), text: agency });
-
-        for card in &state.cards {
-            let cid = clean_slot_id(&card.chapter_id);
-            match card.kind {
-                CardKind::Cover => {}
-                CardKind::Divider => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem { name: format!("section_divider_{cid}"), budget: Some(60), text: card.title.clone() });
-                    }
+            CardKind::Table => {
+                sink.push_unique(format!("judul_tabel_{cid}"), role_budget_for_profile("bps_brs", UnitRole::TableTitle), card.title.clone());
+                if let Some(note) =
+                    collected_units.iter().find(|u| (u.card_id == card_core_id || u.card_id == card.chapter_id) && u.role == UnitRole::TableNote)
+                {
+                    sink.push_unique(format!("catatan_kaki_{cid}"), role_budget_for_profile("bps_brs", UnitRole::TableNote), note.text.clone());
                 }
-                CardKind::Narrative => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem { name: format!("executive_heading_{cid}"), budget: Some(90), text: card.title.clone() });
-                    }
-                    let body = if !card.subtitle.trim().is_empty() { card.subtitle.clone() } else { card.title.clone() };
-                    if seen_texts.insert(body.clone()) {
-                        out.push(SlotItem { name: format!("executive_summary_{cid}"), budget: Some(400), text: body });
-                    }
-                }
-                CardKind::Table => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem { name: format!("financial_table_{cid}"), budget: Some(150), text: card.title.clone() });
-                    }
-                    out.push(SlotItem {
-                        name: format!("table_footnote_{cid}"),
-                        budget: Some(150),
-                        text: "Note: Consolidated financial statements in thousands USD".into(),
-                    });
-                }
-                CardKind::Chart => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem { name: format!("financial_chart_{cid}"), budget: Some(100), text: card.title.clone() });
-                    }
-                }
-                CardKind::Image if seen_texts.insert(card.title.clone()) => {
-                    out.push(SlotItem { name: format!("figure_caption_{cid}"), budget: Some(120), text: card.title.clone() });
-                }
-                _ => {}
+                sink.push_role_units(
+                    collected_units,
+                    &card_core_id,
+                    &card.chapter_id,
+                    UnitRole::TableHeader,
+                    &format!("header_tabel_{cid}"),
+                    "bps_brs",
+                );
+                sink.push_role_units(
+                    collected_units,
+                    &card_core_id,
+                    &card.chapter_id,
+                    UnitRole::TableRowLabel,
+                    &format!("label_baris_{cid}"),
+                    "bps_brs",
+                );
             }
-        }
-    } else if prof == "academic_monograph" {
-        // Academic Monograph Nomenclature
-        let title = if !state.meta_title.trim().is_empty() { state.meta_title.clone() } else { "Research Monograph".to_string() };
-        seen_texts.insert(title.clone());
-        out.push(SlotItem { name: "monograph_title".into(), budget: Some(120), text: title });
-
-        let agency = if !state.meta_agency.trim().is_empty() { state.meta_agency.clone() } else { "University Press / Institution".to_string() };
-        seen_texts.insert(agency.clone());
-        out.push(SlotItem { name: "cover_agency".into(), budget: Some(80), text: agency });
-
-        for card in &state.cards {
-            let cid = clean_slot_id(&card.chapter_id);
-            match card.kind {
-                CardKind::Cover => {}
-                CardKind::Divider => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem { name: format!("chapter_divider_{cid}"), budget: Some(60), text: card.title.clone() });
-                    }
-                }
-                CardKind::Narrative => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem { name: format!("chapter_title_{cid}"), budget: Some(80), text: card.title.clone() });
-                    }
-                    let body = if !card.subtitle.trim().is_empty() { card.subtitle.clone() } else { card.title.clone() };
-                    if seen_texts.insert(body.clone()) {
-                        out.push(SlotItem { name: format!("narrative_body_{cid}"), budget: Some(500), text: body });
-                    }
-                }
-                CardKind::Table => {
-                    if seen_texts.insert(card.title.clone()) {
-                        out.push(SlotItem { name: format!("academic_table_{cid}"), budget: Some(150), text: card.title.clone() });
-                    }
-                }
-                CardKind::Chart | CardKind::Image if seen_texts.insert(card.title.clone()) => {
-                    out.push(SlotItem { name: format!("figure_caption_{cid}"), budget: Some(100), text: card.title.clone() });
-                }
-                _ => {}
+            CardKind::Chart => {
+                sink.push_unique(format!("judul_grafik_{cid}"), role_budget_for_profile("bps_brs", UnitRole::ChartTitle), card.title.clone());
+                sink.push_role_units(
+                    collected_units,
+                    &card_core_id,
+                    &card.chapter_id,
+                    UnitRole::ChartSeries,
+                    &format!("seri_grafik_{cid}"),
+                    "bps_brs",
+                );
             }
+            CardKind::Image => {
+                let cap = card.settings.get("caption").cloned().unwrap_or_else(|| card.title.clone());
+                sink.push_unique(format!("keterangan_gambar_{cid}"), role_budget_for_profile("bps_brs", UnitRole::ImageCaption), cap);
+            }
+            _ => {}
         }
-    } else {
-        // Fallback for any other / custom profile
-        for unit in &collected_units {
-            if seen_texts.insert(unit.text.clone()) {
-                let name = format!("{}_{}", unit.role.as_str(), clean_slot_id(&unit.card_id));
-                let budget = role_budget(unit.role);
-                out.push(SlotItem { name, budget, text: unit.text.clone() });
+    }
+}
+
+fn detect_slots_bps_dda(state: &OrchestratorWorkspaceState, collected_units: &[pubgen_core::translation_units::TransUnit], sink: &mut SlotSink) {
+    use pubgen_core::translation_units::UnitRole;
+    let cover_title = if !state.meta_title.trim().is_empty() { state.meta_title.clone() } else { "KABUPATEN DALAM ANGKA 2026".to_string() };
+    sink.push_unique("cover_title".into(), Some(100), cover_title);
+    if !state.meta_subtitle.trim().is_empty() {
+        sink.push_unique("cover_title_en".into(), Some(100), state.meta_subtitle.clone());
+    }
+    if !state.meta_agency.trim().is_empty() {
+        sink.push_unique("cover_agency".into(), Some(80), state.meta_agency.clone());
+    }
+
+    for (card_idx, card) in state.cards.iter().enumerate() {
+        let card_core_id = if card.chapter_id.is_empty() { format!("card_{}", card_idx + 1) } else { card.chapter_id.clone() };
+        let cid = clean_slot_id(&card.chapter_id);
+        match card.kind {
+            CardKind::Cover => {}
+            CardKind::Divider => {
+                sink.push_unique(format!("pembatas_bab_{cid}"), role_budget_for_profile("bps_dda", UnitRole::DividerTitle), card.title.clone());
+                if !card.title_en.trim().is_empty() {
+                    sink.push_unique(
+                        format!("pembatas_bab_en_{cid}"),
+                        role_budget_for_profile("bps_dda", UnitRole::DividerTitle),
+                        card.title_en.clone(),
+                    );
+                }
+            }
+            CardKind::Toc => {
+                sink.push_unique("daftar_isi".into(), role_budget_for_profile("bps_dda", UnitRole::TocTitle), card.title.clone());
+            }
+            CardKind::Narrative => {
+                sink.push_unique(format!("ulasan_bab_{cid}"), role_budget_for_profile("bps_dda", UnitRole::NarrativeTitle), card.title.clone());
+                let body = collected_units
+                    .iter()
+                    .find(|u| (u.card_id == card_core_id || u.card_id == card.chapter_id) && u.role == UnitRole::NarrativeBody)
+                    .map(|u| u.text.clone())
+                    .filter(|t| !t.trim().is_empty())
+                    .unwrap_or_else(|| card.subtitle.clone());
+                if !body.trim().is_empty() {
+                    sink.push_unique(format!("narasi_bab_{cid}"), role_budget_for_profile("bps_dda", UnitRole::NarrativeBody), body);
+                }
+            }
+            CardKind::Table => {
+                sink.push_unique(format!("judul_tabel_{cid}"), role_budget_for_profile("bps_dda", UnitRole::TableTitle), card.title.clone());
+                let note = collected_units
+                    .iter()
+                    .find(|u| (u.card_id == card_core_id || u.card_id == card.chapter_id) && u.role == UnitRole::TableNote)
+                    .map(|u| u.text.clone())
+                    .unwrap_or_else(|| "Sumber / Source: BPS".to_string());
+                sink.push_unique(format!("sumber_catatan_{cid}"), role_budget_for_profile("bps_dda", UnitRole::TableNote), note);
+                sink.push_role_units(
+                    collected_units,
+                    &card_core_id,
+                    &card.chapter_id,
+                    UnitRole::TableHeader,
+                    &format!("header_kolom_{cid}"),
+                    "bps_dda",
+                );
+                sink.push_role_units(
+                    collected_units,
+                    &card_core_id,
+                    &card.chapter_id,
+                    UnitRole::TableRowLabel,
+                    &format!("label_baris_{cid}"),
+                    "bps_dda",
+                );
+            }
+            CardKind::Chart => {
+                sink.push_unique(format!("judul_grafik_{cid}"), role_budget_for_profile("bps_dda", UnitRole::ChartTitle), card.title.clone());
+                sink.push_role_units(
+                    collected_units,
+                    &card_core_id,
+                    &card.chapter_id,
+                    UnitRole::ChartSeries,
+                    &format!("label_seri_{cid}"),
+                    "bps_dda",
+                );
+            }
+            CardKind::MapChart => {
+                sink.push_unique(format!("judul_peta_{cid}"), role_budget_for_profile("bps_dda", UnitRole::MapTitle), card.title.clone());
+            }
+            CardKind::Image => {
+                let cap = card.settings.get("caption").cloned().unwrap_or_else(|| card.title.clone());
+                sink.push_unique(format!("keterangan_gambar_{cid}"), role_budget_for_profile("bps_dda", UnitRole::ImageCaption), cap);
             }
         }
     }
+}
 
-    // Include any additional uncollected units from collected_units that were missed
+fn detect_slots_corporate_annual(state: &OrchestratorWorkspaceState, sink: &mut SlotSink) {
+    let title = if !state.meta_title.trim().is_empty() { state.meta_title.clone() } else { "Annual Report 2026".to_string() };
+    sink.push_unique("cover_title".into(), Some(80), title);
+    let agency = if !state.meta_agency.trim().is_empty() { state.meta_agency.clone() } else { "Company Name Inc.".to_string() };
+    sink.push_unique("cover_agency".into(), Some(80), agency);
+
+    for card in &state.cards {
+        let cid = clean_slot_id(&card.chapter_id);
+        match card.kind {
+            CardKind::Divider => sink.push_unique(format!("section_divider_{cid}"), Some(60), card.title.clone()),
+            CardKind::Narrative => {
+                sink.push_unique(format!("executive_heading_{cid}"), Some(90), card.title.clone());
+                let body = if !card.subtitle.trim().is_empty() { card.subtitle.clone() } else { card.title.clone() };
+                sink.push_unique(format!("executive_summary_{cid}"), Some(400), body);
+            }
+            CardKind::Table => {
+                sink.push_unique(format!("financial_table_{cid}"), Some(150), card.title.clone());
+                sink.out.push(SlotItem {
+                    name: format!("table_footnote_{cid}"),
+                    budget: Some(150),
+                    text: "Note: Consolidated financial statements in thousands USD".into(),
+                });
+            }
+            CardKind::Chart => sink.push_unique(format!("financial_chart_{cid}"), Some(100), card.title.clone()),
+            CardKind::Image => sink.push_unique(format!("figure_caption_{cid}"), Some(120), card.title.clone()),
+            _ => {}
+        }
+    }
+}
+
+fn detect_slots_academic_monograph(state: &OrchestratorWorkspaceState, sink: &mut SlotSink) {
+    let title = if !state.meta_title.trim().is_empty() { state.meta_title.clone() } else { "Research Monograph".to_string() };
+    sink.push_unique("monograph_title".into(), Some(120), title);
+    let agency = if !state.meta_agency.trim().is_empty() { state.meta_agency.clone() } else { "University Press / Institution".to_string() };
+    sink.push_unique("cover_agency".into(), Some(80), agency);
+
+    for card in &state.cards {
+        let cid = clean_slot_id(&card.chapter_id);
+        match card.kind {
+            CardKind::Divider => sink.push_unique(format!("chapter_divider_{cid}"), Some(60), card.title.clone()),
+            CardKind::Narrative => {
+                sink.push_unique(format!("chapter_title_{cid}"), Some(80), card.title.clone());
+                let body = if !card.subtitle.trim().is_empty() { card.subtitle.clone() } else { card.title.clone() };
+                sink.push_unique(format!("narrative_body_{cid}"), Some(500), body);
+            }
+            CardKind::Table => sink.push_unique(format!("academic_table_{cid}"), Some(150), card.title.clone()),
+            CardKind::Chart | CardKind::Image => sink.push_unique(format!("figure_caption_{cid}"), Some(100), card.title.clone()),
+            _ => {}
+        }
+    }
+}
+
+/// Dynamically detect all translation rule units / slots from the publication cards,
+/// staged content, and metadata based on the active publication profile rules.
+pub fn detect_translation_rule_units(state: &OrchestratorWorkspaceState) -> Vec<SlotItem> {
+    let prof = state.selected_profile.as_str();
+    let draft = worksheet_draft(state);
+    let collected_units = pubgen_core::translation_units::collect_units(&draft);
+    let mut sink = SlotSink::new();
+
+    match prof {
+        "bps_brs" => detect_slots_bps_brs(state, &collected_units, &mut sink),
+        "bps_dda" => detect_slots_bps_dda(state, &collected_units, &mut sink),
+        "corporate_annual" => detect_slots_corporate_annual(state, &mut sink),
+        "academic_monograph" => detect_slots_academic_monograph(state, &mut sink),
+        _ => {}
+    }
+
     for unit in collected_units {
-        if seen_texts.insert(unit.text.clone()) {
-            let name = format!("{}_{}", unit.role.as_str(), clean_slot_id(&unit.card_id));
-            let budget = role_budget(unit.role);
-            out.push(SlotItem { name, budget, text: unit.text });
-        }
+        let name = format!("{}_{}", unit.role.as_str(), clean_slot_id(&unit.card_id));
+        sink.push_unique(name, role_budget_for_profile(prof, unit.role), unit.text);
     }
 
-    out
+    sink.out
 }
 
 pub fn refresh_detected_slots(state: &mut OrchestratorWorkspaceState) {

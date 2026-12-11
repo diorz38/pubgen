@@ -9,7 +9,285 @@ use super::{
     strip_tablepage_title_prefix, toc_header_line, wrap_tablepage_title, wrap_toc_title,
 };
 
-#[allow(clippy::cognitive_complexity)]
+fn coalesce_raw_toc_entries(lines: &[&str], header_line: &str, is_table_page: bool) -> (Vec<(String, Option<String>)>, bool) {
+    let mut raw_entries: Vec<(String, Option<String>)> = Vec::new();
+    for (idx, line) in lines.iter().enumerate() {
+        if idx == 0 || line.trim().is_empty() {
+            continue;
+        }
+        let line_clean = line.replace(designcraft_doc::story::FORCED_LINE_BREAK, " ");
+        if is_table_page && (line_clean == header_line || is_toc_header_line(&line_clean)) {
+            continue;
+        }
+        let (raw_title, page_part) = match line_clean.split_once('\t') {
+            Some((t, p)) => (t.trim().to_string(), Some(p.trim().to_string())),
+            None => (line_clean.trim().to_string(), None),
+        };
+        if !raw_title.is_empty() {
+            raw_entries.push((raw_title, page_part));
+        }
+    }
+
+    let mut coalesced: Vec<(String, Option<String>)> = Vec::new();
+    let mut changed = false;
+    let mut c_idx = 0;
+    while c_idx < raw_entries.len() {
+        let (cur_t, cur_p) = &raw_entries[c_idx];
+        if c_idx + 1 < raw_entries.len() {
+            let (next_t, next_p) = &raw_entries[c_idx + 1];
+            if cur_p.is_some() && cur_p == next_p {
+                if is_type_and_number_only(cur_t) && !is_type_and_number_only(next_t) {
+                    coalesced.push((format!("{cur_t} {next_t}"), cur_p.clone()));
+                    c_idx += 2;
+                    changed = true;
+                    continue;
+                } else if !is_type_and_number_only(cur_t) && is_type_and_number_only(next_t) {
+                    coalesced.push((format!("{next_t} {cur_t}"), cur_p.clone()));
+                    c_idx += 2;
+                    changed = true;
+                    continue;
+                }
+            }
+        }
+        coalesced.push((cur_t.clone(), cur_p.clone()));
+        c_idx += 1;
+    }
+    (coalesced, changed)
+}
+
+struct MatchedTocRecord<'a> {
+    matched_type: String,
+    matched_num: String,
+    clean_title: String,
+    row: &'a Vec<String>,
+}
+
+fn match_toc_record<'a>(raw_title: &str, st: &'a PubgenState, used_records: &mut [bool]) -> Option<MatchedTocRecord<'a>> {
+    for (r_idx, row) in st.card1_records.iter().enumerate() {
+        if used_records.get(r_idx).copied().unwrap_or(false) {
+            continue;
+        }
+        let r_type = row.get(st.card1_type_col.min(2)).map(String::as_str).unwrap_or("").trim();
+        let r_num = row.get(st.card1_num_col.min(2)).map(String::as_str).unwrap_or("").trim();
+        let r_title = row.get(st.card1_title_col.min(2)).map(String::as_str).unwrap_or("").trim();
+
+        let titles_match = !r_title.is_empty()
+            && (raw_title == r_title || raw_title.contains(r_title) || raw_title.ends_with(r_title) || r_title.ends_with(raw_title) || {
+                let norm_r = strip_tablepage_title_prefix(r_title, r_num, r_type);
+                let norm_raw = strip_tablepage_title_prefix(raw_title, r_num, r_type);
+                !norm_r.is_empty() && norm_r.eq_ignore_ascii_case(norm_raw)
+            });
+
+        if titles_match {
+            let mut clean_title = strip_tablepage_title_prefix(r_title, r_num, r_type).to_string();
+            if clean_title.is_empty() {
+                clean_title = strip_tablepage_title_prefix(raw_title, r_num, r_type).to_string();
+            }
+            if let Some(used) = used_records.get_mut(r_idx) {
+                *used = true;
+            }
+            return Some(MatchedTocRecord { matched_type: r_type.to_string(), matched_num: r_num.to_string(), clean_title, row });
+        }
+    }
+    None
+}
+
+fn parse_unmatched_toc_prefix(raw_title: &str, kind: usize) -> Option<(String, String, String)> {
+    let trimmed_title = raw_title.trim();
+    let (det_type, after_type) = if let Some(rest) = trimmed_title.strip_prefix("Tabel ") {
+        ("Tabel", rest.trim())
+    } else if let Some(rest) = trimmed_title.strip_prefix("Table ") {
+        ("Table", rest.trim())
+    } else if let Some(rest) = trimmed_title.strip_prefix("Grafik ") {
+        ("Grafik", rest.trim())
+    } else if let Some(rest) = trimmed_title.strip_prefix("Chart ") {
+        ("Chart", rest.trim())
+    } else {
+        let default_type = if kind == 2 {
+            "Grafik"
+        } else if kind == 1 {
+            "Tabel"
+        } else {
+            ""
+        };
+        (default_type, trimmed_title)
+    };
+
+    if let Some((first_word, rest_of_title)) = after_type.split_once(' ')
+        && first_word.chars().any(|c| c.is_ascii_digit())
+        && first_word.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-')
+    {
+        return Some((det_type.to_string(), first_word.to_string(), rest_of_title.trim().to_string()));
+    }
+    if after_type.chars().any(|c| c.is_ascii_digit()) && after_type.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-') {
+        return Some((det_type.to_string(), after_type.to_string(), String::new()));
+    }
+    None
+}
+
+struct TocColIndices {
+    file: usize,
+    chapter: Option<usize>,
+    chapter_en: Option<usize>,
+    section: Option<usize>,
+    section_en: Option<usize>,
+    title_en: usize,
+}
+
+impl TocColIndices {
+    fn from_state(st: &PubgenState) -> Self {
+        Self {
+            file: st.card1_headers.iter().position(|h| h.eq_ignore_ascii_case("file")).unwrap_or(3),
+            chapter: st.card1_headers.iter().position(|h| h.eq_ignore_ascii_case("chapter") || h.eq_ignore_ascii_case("chapter_title")),
+            chapter_en: st.card1_headers.iter().position(|h| h.eq_ignore_ascii_case("chapter_en") || h.eq_ignore_ascii_case("chapter_title_en")),
+            section: st
+                .card1_headers
+                .iter()
+                .position(|h| h.eq_ignore_ascii_case("section") || h.eq_ignore_ascii_case("section_title") || h.eq_ignore_ascii_case("subtitle")),
+            section_en: st.card1_headers.iter().position(|h| {
+                h.eq_ignore_ascii_case("section_en") || h.eq_ignore_ascii_case("section_title_en") || h.eq_ignore_ascii_case("subtitle_en")
+            }),
+            title_en: st
+                .card1_headers
+                .iter()
+                .position(|h| h.eq_ignore_ascii_case("title_en") || h.eq_ignore_ascii_case("titleen") || h.eq_ignore_ascii_case("judul_en"))
+                .unwrap_or(st.card1_title_en_col),
+        }
+    }
+}
+
+fn emit_toc_section_headers(
+    row: &[String],
+    cols: &TocColIndices,
+    replace_tabs: bool,
+    last_chapter: &mut Option<String>,
+    last_section: &mut Option<String>,
+    new_lines: &mut Vec<String>,
+) {
+    let ch_opt = cols.chapter.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+    let ch_en_opt = cols.chapter_en.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+    if let Some(ch_str) = ch_opt
+        && let Some(raw_hdr) = format_toc_section_header(ch_str, ch_en_opt)
+    {
+        let hdr = if replace_tabs { raw_hdr.replace('\t', " ") } else { raw_hdr };
+        if last_chapter.as_deref() != Some(&hdr) {
+            new_lines.push(hdr.clone());
+            *last_chapter = Some(hdr);
+            *last_section = None;
+        }
+    }
+
+    let sec_opt = cols.section.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+    let sec_en_opt = cols.section_en.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
+    if let Some(sec_str) = sec_opt
+        && let Some(raw_hdr) = format_toc_section_header(sec_str, sec_en_opt)
+    {
+        let hdr = if replace_tabs { raw_hdr.replace('\t', " ") } else { raw_hdr };
+        if last_section.as_deref() != Some(&hdr) {
+            new_lines.push(hdr.clone());
+            *last_section = Some(hdr);
+        }
+    }
+}
+
+fn resolve_clean_en_title(
+    st: &PubgenState,
+    matched_row: Option<&Vec<String>>,
+    title_en_col_idx: usize,
+    raw_title: &str,
+    clean_title: &str,
+    matched_num: &str,
+    matched_type: &str,
+) -> Option<String> {
+    if !(st.bilingual_output || st.toc_pair_bilingual) {
+        return None;
+    }
+    let candidate = matched_row
+        .and_then(|r| r.get(title_en_col_idx))
+        .map(String::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| st.translations.get(clean_title.trim()).map(String::as_str).filter(|s| !s.trim().is_empty()))
+        .or_else(|| st.translations.get(raw_title.trim()).map(String::as_str).filter(|s| !s.trim().is_empty()))?;
+    Some(strip_tablepage_title_prefix(candidate, matched_num, matched_type).to_string())
+        .filter(|en| !en.is_empty() && !en.eq_ignore_ascii_case(clean_title))
+}
+
+fn is_self_toc_title(raw_title: &str, self_title: &str) -> bool {
+    raw_title.eq_ignore_ascii_case("contents")
+        || raw_title.eq_ignore_ascii_case("table of contents")
+        || raw_title.eq_ignore_ascii_case("daftar isi")
+        || raw_title.eq_ignore_ascii_case("daftar tabel")
+        || raw_title.eq_ignore_ascii_case("daftar grafik")
+        || raw_title.eq_ignore_ascii_case(self_title)
+}
+
+fn excluded_by_paragraph_toc(raw_title: &str) -> bool {
+    let t_lower = raw_title.trim().to_lowercase();
+    t_lower.starts_with("tabel")
+        || t_lower.starts_with("table")
+        || t_lower.starts_with("grafik")
+        || t_lower.starts_with("chart")
+        || t_lower.starts_with("gambar")
+        || t_lower.starts_with("peta")
+        || t_lower.contains("subtitle")
+}
+
+struct TocEntryParts<'a> {
+    raw_title: &'a str,
+    clean_title: &'a str,
+    clean_en: Option<&'a str>,
+    matched_type: &'a str,
+    matched_num: &'a str,
+    page_part: Option<&'a str>,
+    has_meta: bool,
+}
+
+fn format_toc_entry_line(is_table_page: bool, plan: &TocPlan, width: f64, hanging_indent: f64, entry: &TocEntryParts<'_>) -> String {
+    if is_table_page {
+        let clean_title = strip_tablepage_title_prefix(entry.clean_title, entry.matched_num, entry.matched_type).to_string();
+        let clean_num = entry.matched_num.trim_end_matches('.');
+        if is_section_header(plan.kind(), entry.matched_type, clean_num, &clean_title) {
+            return if !clean_num.is_empty() { format!("{clean_num}\t{clean_title}") } else { clean_title };
+        }
+        let display_num = if clean_num.split('.').count() >= 3 || entry.has_meta { normalize_toc_number(clean_num) } else { clean_num.to_string() };
+        let wrapped_id = if plan.hanging { wrap_tablepage_title(&clean_title, width, hanging_indent, entry.page_part) } else { clean_title };
+        let wrapped = if let Some(en) = entry.clean_en {
+            let wrapped_en = if plan.hanging { wrap_tablepage_title(en, width, hanging_indent, entry.page_part) } else { en.to_string() };
+            format!("{wrapped_id}{}{wrapped_en}", designcraft_doc::story::FORCED_LINE_BREAK)
+        } else {
+            wrapped_id
+        };
+        return match entry.page_part {
+            Some(p_str) if !display_num.is_empty() => format!("{display_num}\t{wrapped}\t{p_str}"),
+            Some(p_str) => format!("{wrapped}\t{p_str}"),
+            None => wrapped,
+        };
+    }
+
+    let expected_prefix = [entry.matched_type, entry.matched_num].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let starts_with_type = !entry.matched_type.is_empty() && entry.raw_title.to_lowercase().starts_with(&entry.matched_type.to_lowercase());
+    let prefix_opt = (!expected_prefix.is_empty() && !entry.raw_title.starts_with(&expected_prefix) && !starts_with_type).then_some(expected_prefix);
+    let title_to_use = match &prefix_opt {
+        Some(prefix) => format!("{prefix} {}", entry.raw_title),
+        None => entry.raw_title.to_string(),
+    };
+    let wrapped_id = if plan.hanging { wrap_toc_title(&title_to_use, width, hanging_indent, entry.page_part) } else { title_to_use };
+    let wrapped_title = if let Some(en) = entry.clean_en {
+        let en_with_prefix = match &prefix_opt {
+            Some(prefix) => format!("{prefix} {en}"),
+            None => en.to_string(),
+        };
+        let wrapped_en = if plan.hanging { wrap_toc_title(&en_with_prefix, width, hanging_indent, entry.page_part) } else { en_with_prefix };
+        format!("{wrapped_id}{}{wrapped_en}", designcraft_doc::story::FORCED_LINE_BREAK)
+    } else {
+        wrapped_id
+    };
+    match entry.page_part {
+        Some(p_str) => format!("{wrapped_title}\t{p_str}"),
+        None => wrapped_title,
+    }
+}
+
 pub(crate) fn enrich_toc_story(
     app: &mut DesignApp,
     sid: designcraft_doc::StoryId,
@@ -19,8 +297,6 @@ pub(crate) fn enrich_toc_story(
     hanging_indent: f64,
     toc_page: usize,
 ) {
-    // A paragraph list is generated straight from the document's styles: rewriting its text
-    // would desynchronize the entries from the "TOC Level n" styles the engine gave them.
     if plan.is_paragraph_toc() {
         return;
     }
@@ -28,107 +304,29 @@ pub(crate) fn enrich_toc_story(
         let full_text = doc.story(sid).map(|s| s.text.clone()).ok_or(designcraft_doc::DocError::NoStory(sid))?;
         let toc_page_label = doc.page_name(toc_page);
         let self_title = plan.title_or_contents();
-
         let is_table_page = plan.layout == 1;
-
-        // The header follows the table of contents' own kind: a list of charts reads "Grafik".
         let header_line = toc_header_line(plan, st);
-
-        let mut new_lines = Vec::new();
-        let mut changed = false;
-        let mut used_records: Vec<bool> = vec![false; st.card1_records.len()];
 
         let lines: Vec<&str> = full_text.split('\n').collect();
         let orig_title_line = lines.first().copied().unwrap_or("");
-
+        let mut new_lines = Vec::new();
         if is_table_page {
             if plan.has_title() {
                 new_lines.push(plan.title.trim().to_string());
-                new_lines.push(header_line.clone());
-            } else {
-                new_lines.push(header_line.clone());
             }
+            new_lines.push(header_line.clone());
         } else {
             new_lines.push(orig_title_line.to_string());
         }
 
-        // 1. Pre-process raw TOC lines: extract (title, page) and coalesce multi-line entries on the same page
-        let mut raw_entries: Vec<(String, Option<String>)> = Vec::new();
-        for (idx, line) in lines.into_iter().enumerate() {
-            if idx == 0 || line.trim().is_empty() {
-                continue;
-            }
-
-            let line_clean = line.replace(designcraft_doc::story::FORCED_LINE_BREAK, " ");
-            if is_table_page && (line_clean == header_line || is_toc_header_line(&line_clean)) {
-                continue;
-            }
-
-            let (raw_title, page_part) = match line_clean.split_once('\t') {
-                Some((t, p)) => (t.trim().to_string(), Some(p.trim().to_string())),
-                None => (line_clean.trim().to_string(), None),
-            };
-
-            if !raw_title.is_empty() {
-                raw_entries.push((raw_title, page_part));
-            }
-        }
-
-        // Coalesce entries from the same page where one is type+number and the other is the title
-        let mut coalesced: Vec<(String, Option<String>)> = Vec::new();
-        let mut c_idx = 0;
-        while c_idx < raw_entries.len() {
-            let (cur_t, cur_p) = &raw_entries[c_idx];
-            if c_idx + 1 < raw_entries.len() {
-                let (next_t, next_p) = &raw_entries[c_idx + 1];
-                if cur_p.is_some() && cur_p == next_p {
-                    if is_type_and_number_only(cur_t) && !is_type_and_number_only(next_t) {
-                        coalesced.push((format!("{cur_t} {next_t}"), cur_p.clone()));
-                        c_idx += 2;
-                        changed = true;
-                        continue;
-                    } else if !is_type_and_number_only(cur_t) && is_type_and_number_only(next_t) {
-                        coalesced.push((format!("{next_t} {cur_t}"), cur_p.clone()));
-                        c_idx += 2;
-                        changed = true;
-                        continue;
-                    }
-                }
-            }
-            coalesced.push((cur_t.clone(), cur_p.clone()));
-            c_idx += 1;
-        }
-
+        let (coalesced, mut changed) = coalesce_raw_toc_entries(&lines, &header_line, is_table_page);
+        let mut used_records: Vec<bool> = vec![false; st.card1_records.len()];
         let mut last_emitted_chapter: Option<String> = None;
         let mut last_emitted_section: Option<String> = None;
-
-        let file_col_idx = st.card1_headers.iter().position(|h| h.eq_ignore_ascii_case("file")).unwrap_or(3);
-        let chapter_col_idx = st.card1_headers.iter().position(|h| h.eq_ignore_ascii_case("chapter") || h.eq_ignore_ascii_case("chapter_title"));
-        let chapter_en_col_idx =
-            st.card1_headers.iter().position(|h| h.eq_ignore_ascii_case("chapter_en") || h.eq_ignore_ascii_case("chapter_title_en"));
-        let section_col_idx = st
-            .card1_headers
-            .iter()
-            .position(|h| h.eq_ignore_ascii_case("section") || h.eq_ignore_ascii_case("section_title") || h.eq_ignore_ascii_case("subtitle"));
-        let section_en_col_idx = st.card1_headers.iter().position(|h| {
-            h.eq_ignore_ascii_case("section_en") || h.eq_ignore_ascii_case("section_title_en") || h.eq_ignore_ascii_case("subtitle_en")
-        });
-        let title_en_col_idx = st
-            .card1_headers
-            .iter()
-            .position(|h| h.eq_ignore_ascii_case("title_en") || h.eq_ignore_ascii_case("titleen") || h.eq_ignore_ascii_case("judul_en"))
-            .unwrap_or(st.card1_title_en_col);
+        let cols = TocColIndices::from_state(st);
 
         for (raw_title, page_part) in coalesced {
-            // Check if this line is an existing TOC self-entry
-            let is_self_entry = raw_title.eq_ignore_ascii_case("contents")
-                || raw_title.eq_ignore_ascii_case("table of contents")
-                || raw_title.eq_ignore_ascii_case("daftar isi")
-                || raw_title.eq_ignore_ascii_case("daftar tabel")
-                || raw_title.eq_ignore_ascii_case("daftar grafik")
-                || raw_title.eq_ignore_ascii_case(self_title);
-
-            if is_self_entry {
+            if is_self_toc_title(&raw_title, self_title) {
                 if plan.include_self {
                     let wrapped =
                         if plan.hanging { wrap_toc_title(self_title, width, hanging_indent, Some(&toc_page_label)) } else { self_title.to_string() };
@@ -139,287 +337,88 @@ pub(crate) fn enrich_toc_story(
                 continue;
             }
 
-            let mut matched_type = String::new();
-            let mut matched_num = String::new();
-            let mut clean_title = raw_title.clone();
-            let mut matched_record = false;
-            let mut matched_row: Option<&Vec<String>> = None;
+            let matched = match_toc_record(&raw_title, st, &mut used_records);
+            let matched_row = matched.as_ref().map(|m| m.row);
+            let (mut matched_type, mut matched_num, mut clean_title) = match matched {
+                Some(m) => (m.matched_type, m.matched_num, m.clean_title),
+                None => (String::new(), String::new(), raw_title.clone()),
+            };
 
-            // 1. Try matching against records in st.card1_records
-            for (r_idx, row) in st.card1_records.iter().enumerate() {
-                if used_records.get(r_idx).copied().unwrap_or(false) {
-                    continue;
-                }
-                let r_type = row.get(st.card1_type_col.min(2)).map(String::as_str).unwrap_or("").trim();
-                let r_num = row.get(st.card1_num_col.min(2)).map(String::as_str).unwrap_or("").trim();
-                let r_title = row.get(st.card1_title_col.min(2)).map(String::as_str).unwrap_or("").trim();
-
-                let titles_match = !r_title.is_empty()
-                    && (raw_title == r_title || raw_title.contains(r_title) || raw_title.ends_with(r_title) || r_title.ends_with(&raw_title) || {
-                        let norm_r = strip_tablepage_title_prefix(r_title, r_num, r_type);
-                        let norm_raw = strip_tablepage_title_prefix(&raw_title, r_num, r_type);
-                        !norm_r.is_empty() && norm_r.eq_ignore_ascii_case(norm_raw)
-                    });
-
-                if titles_match {
-                    matched_record = true;
-                    matched_type = r_type.to_string();
-                    matched_num = r_num.to_string();
-                    clean_title = strip_tablepage_title_prefix(r_title, r_num, r_type).to_string();
-                    if clean_title.is_empty() {
-                        clean_title = strip_tablepage_title_prefix(&raw_title, r_num, r_type).to_string();
-                    }
-                    if let Some(used) = used_records.get_mut(r_idx) {
-                        *used = true;
-                    }
-                    matched_row = Some(row);
-                    break;
-                }
+            if plan.kind() == 3 && excluded_by_paragraph_toc(&raw_title) {
+                changed = true;
+                continue;
             }
-
-            // Rule for TOC Paragraph (Daftar Isi): exclude table and chart pages/titles completely!
-            if plan.kind() == 3 {
-                let t_lower = raw_title.trim().to_lowercase();
-                if t_lower.starts_with("tabel")
-                    || t_lower.starts_with("table")
-                    || t_lower.starts_with("grafik")
-                    || t_lower.starts_with("chart")
-                    || t_lower.starts_with("gambar")
-                    || t_lower.starts_with("peta")
-                    || t_lower.contains("subtitle")
-                {
-                    changed = true;
-                    continue;
-                }
-            }
-
-            // Exception rule for TOC Table: if XLSX sheet name has suffix "L", exclude that page from TOC
-            if is_table_page || plan.kind() == 1 {
-                let r_file = matched_row.and_then(|r| r.get(file_col_idx)).map(String::as_str).unwrap_or("");
-                if !r_file.is_empty() && excel::is_table_sheet_landscape(r_file) {
-                    changed = true;
-                    continue;
-                }
-            }
-
-            // 2. Strip prefix if in raw_title (e.g. "Tabel 4.2.1 Banyaknya..." or "Grafik 02.01 Panjang Jalan...")
-            if !matched_record {
-                let trimmed_title = raw_title.trim();
-                let (det_type, after_type) = if let Some(rest) = trimmed_title.strip_prefix("Tabel ") {
-                    ("Tabel", rest.trim())
-                } else if let Some(rest) = trimmed_title.strip_prefix("Table ") {
-                    ("Table", rest.trim())
-                } else if let Some(rest) = trimmed_title.strip_prefix("Grafik ") {
-                    ("Grafik", rest.trim())
-                } else if let Some(rest) = trimmed_title.strip_prefix("Chart ") {
-                    ("Chart", rest.trim())
-                } else {
-                    let default_type = if plan.kind() == 2 {
-                        "Grafik"
-                    } else if plan.kind() == 1 {
-                        "Tabel"
-                    } else {
-                        ""
-                    };
-                    (default_type, trimmed_title)
-                };
-
-                if let Some((first_word, rest_of_title)) = after_type.split_once(' ')
-                    && first_word.chars().any(|c| c.is_ascii_digit())
-                    && first_word.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-')
-                {
-                    matched_type = det_type.to_string();
-                    matched_num = first_word.to_string();
-                    clean_title = rest_of_title.trim().to_string();
-                } else if after_type.chars().any(|c| c.is_ascii_digit()) && after_type.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-') {
-                    matched_type = det_type.to_string();
-                    matched_num = after_type.to_string();
-                    clean_title = String::new();
-                }
-            }
-
-            // 3. Fallback: inspect page frames ONLY if no record in st.card1_records matched!
-            if matched_num.is_empty()
-                && !matched_record
-                && let Some(p_str) = &page_part
-                && let Some((t_val, n_val)) = find_type_and_number_on_page(doc, p_str, &raw_title)
+            if (is_table_page || plan.kind() == 1)
+                && let Some(r_file) = matched_row.and_then(|r| r.get(cols.file)).map(String::as_str).filter(|s| !s.is_empty())
+                && excel::is_table_sheet_landscape(r_file)
             {
-                matched_type = t_val;
-                matched_num = n_val;
+                changed = true;
+                continue;
+            }
+
+            if matched_row.is_none() {
+                if let Some((t, n, c)) = parse_unmatched_toc_prefix(&raw_title, plan.kind()) {
+                    matched_type = t;
+                    matched_num = n;
+                    clean_title = c;
+                }
+                if matched_num.is_empty()
+                    && let Some(p_str) = &page_part
+                    && let Some((t_val, n_val)) = find_type_and_number_on_page(doc, p_str, &raw_title)
+                {
+                    matched_type = t_val;
+                    matched_num = n_val;
+                }
             }
 
             if matched_type.is_empty() {
-                if plan.kind() == 2 {
-                    matched_type = "Grafik".to_string();
+                matched_type = if plan.kind() == 2 {
+                    "Grafik".to_string()
                 } else if plan.kind() == 1 {
-                    matched_type = "Tabel".to_string();
-                }
+                    "Tabel".to_string()
+                } else {
+                    String::new()
+                };
             }
 
-            if is_table_page {
-                clean_title = strip_tablepage_title_prefix(&clean_title, &matched_num, &matched_type).to_string();
-                let clean_num = matched_num.trim_end_matches('.');
-                let is_sec = is_section_header(plan.kind(), &matched_type, clean_num, &clean_title);
-                if is_sec {
-                    let entry = if !clean_num.is_empty() { format!("{clean_num}\t{clean_title}") } else { clean_title };
-                    new_lines.push(entry);
-                } else {
-                    if (plan.kind() == 1 || is_table_page)
-                        && let Some(row) = matched_row
-                    {
-                        let ch_opt = chapter_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                        let ch_en_opt = chapter_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                        if let Some(ch_str) = ch_opt
-                            && let Some(ch_header) = format_toc_section_header(ch_str, ch_en_opt)
-                            && last_emitted_chapter.as_deref() != Some(&ch_header)
-                        {
-                            new_lines.push(ch_header.clone());
-                            last_emitted_chapter = Some(ch_header);
-                            last_emitted_section = None;
-                        }
-
-                        let sec_opt = section_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                        let sec_en_opt = section_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                        if let Some(sec_str) = sec_opt
-                            && let Some(sec_header) = format_toc_section_header(sec_str, sec_en_opt)
-                            && last_emitted_section.as_deref() != Some(&sec_header)
-                        {
-                            new_lines.push(sec_header.clone());
-                            last_emitted_section = Some(sec_header);
-                        }
-                    }
-
-                    let has_meta =
-                        chapter_col_idx.and_then(|idx| matched_row.and_then(|r| r.get(idx))).map(|s| !s.trim().is_empty()).unwrap_or(false)
-                            || section_col_idx.and_then(|idx| matched_row.and_then(|r| r.get(idx))).map(|s| !s.trim().is_empty()).unwrap_or(false);
-
-                    let display_num =
-                        if clean_num.split('.').count() >= 3 || has_meta { normalize_toc_number(clean_num) } else { clean_num.to_string() };
-
-                    let en_title_candidate = if st.bilingual_output || st.toc_pair_bilingual {
-                        matched_row
-                            .and_then(|r| r.get(title_en_col_idx))
-                            .map(String::as_str)
-                            .filter(|s| !s.trim().is_empty())
-                            .or_else(|| st.translations.get(clean_title.trim()).map(String::as_str).filter(|s| !s.trim().is_empty()))
-                            .or_else(|| st.translations.get(raw_title.trim()).map(String::as_str).filter(|s| !s.trim().is_empty()))
-                    } else {
-                        None
-                    };
-
-                    let clean_en = en_title_candidate
-                        .map(|en| strip_tablepage_title_prefix(en, &matched_num, &matched_type).to_string())
-                        .filter(|en| !en.is_empty() && !en.eq_ignore_ascii_case(&clean_title));
-
-                    let wrapped_id =
-                        if plan.hanging { wrap_tablepage_title(&clean_title, width, hanging_indent, page_part.as_deref()) } else { clean_title };
-                    let wrapped = if let Some(ref en) = clean_en {
-                        let wrapped_en =
-                            if plan.hanging { wrap_tablepage_title(en, width, hanging_indent, page_part.as_deref()) } else { en.clone() };
-                        format!("{wrapped_id}{}{wrapped_en}", designcraft_doc::story::FORCED_LINE_BREAK)
-                    } else {
-                        wrapped_id
-                    };
-                    let entry = if let Some(p_str) = &page_part {
-                        if !display_num.is_empty() { format!("{display_num}\t{wrapped}\t{p_str}") } else { format!("{wrapped}\t{p_str}") }
-                    } else {
-                        wrapped
-                    };
-                    new_lines.push(entry);
-                }
-                changed = true;
-            } else {
-                // Standard mode
-                if plan.kind() == 1
-                    && let Some(row) = matched_row
-                {
-                    let ch_opt = chapter_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                    let ch_en_opt = chapter_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                    if let Some(ch_str) = ch_opt
-                        && let Some(ch_header) = format_toc_section_header(ch_str, ch_en_opt)
-                    {
-                        let std_header = ch_header.replace('\t', " ");
-                        if last_emitted_chapter.as_deref() != Some(&std_header) {
-                            new_lines.push(std_header.clone());
-                            last_emitted_chapter = Some(std_header);
-                            last_emitted_section = None;
-                        }
-                    }
-
-                    let sec_opt = section_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                    let sec_en_opt = section_en_col_idx.and_then(|idx| row.get(idx)).map(String::as_str).filter(|s| !s.trim().is_empty());
-                    if let Some(sec_str) = sec_opt
-                        && let Some(sec_header) = format_toc_section_header(sec_str, sec_en_opt)
-                    {
-                        let std_header = sec_header.replace('\t', " ");
-                        if last_emitted_section.as_deref() != Some(&std_header) {
-                            new_lines.push(std_header.clone());
-                            last_emitted_section = Some(std_header);
-                        }
-                    }
-                }
-
-                let mut prefix_opt = None;
-                let expected_prefix =
-                    [&matched_type, &matched_num].into_iter().filter(|s| !s.is_empty()).map(|s| s.as_str()).collect::<Vec<_>>().join(" ");
-
-                let starts_with_type = !matched_type.is_empty() && raw_title.to_lowercase().starts_with(&matched_type.to_lowercase());
-                if !expected_prefix.is_empty() && !raw_title.starts_with(&expected_prefix) && !starts_with_type {
-                    prefix_opt = Some(expected_prefix);
-                }
-
-                let title_to_use = if let Some(ref prefix) = prefix_opt { format!("{prefix} {raw_title}") } else { raw_title.to_string() };
-
-                let en_title_candidate = if st.bilingual_output || st.toc_pair_bilingual {
-                    matched_row
-                        .and_then(|r| r.get(title_en_col_idx))
-                        .map(String::as_str)
-                        .filter(|s| !s.trim().is_empty())
-                        .or_else(|| st.translations.get(clean_title.trim()).map(String::as_str).filter(|s| !s.trim().is_empty()))
-                        .or_else(|| st.translations.get(raw_title.trim()).map(String::as_str).filter(|s| !s.trim().is_empty()))
-                } else {
-                    None
-                };
-
-                let clean_en = en_title_candidate
-                    .map(|en| strip_tablepage_title_prefix(en, &matched_num, &matched_type).to_string())
-                    .filter(|en| !en.is_empty() && !en.eq_ignore_ascii_case(&clean_title));
-
-                let wrapped_id = if plan.hanging { wrap_toc_title(&title_to_use, width, hanging_indent, page_part.as_deref()) } else { title_to_use };
-                let wrapped_title = if let Some(ref en) = clean_en {
-                    let en_with_prefix = if let Some(ref prefix) = prefix_opt { format!("{prefix} {en}") } else { en.clone() };
-                    let wrapped_en =
-                        if plan.hanging { wrap_toc_title(&en_with_prefix, width, hanging_indent, page_part.as_deref()) } else { en_with_prefix };
-                    format!("{wrapped_id}{}{wrapped_en}", designcraft_doc::story::FORCED_LINE_BREAK)
-                } else {
-                    wrapped_id
-                };
-
-                if let Some(p_str) = &page_part {
-                    new_lines.push(format!("{wrapped_title}\t{p_str}"));
-                } else {
-                    new_lines.push(wrapped_title);
-                }
-                changed = true;
+            let clean_en = resolve_clean_en_title(st, matched_row, cols.title_en, &raw_title, &clean_title, &matched_num, &matched_type);
+            let clean_num = matched_num.trim_end_matches('.');
+            let is_sec = is_table_page
+                && is_section_header(plan.kind(), &matched_type, clean_num, strip_tablepage_title_prefix(&clean_title, &matched_num, &matched_type));
+            if !is_sec
+                && (is_table_page || plan.kind() == 1)
+                && let Some(row) = matched_row
+            {
+                emit_toc_section_headers(row, &cols, !is_table_page, &mut last_emitted_chapter, &mut last_emitted_section, &mut new_lines);
             }
+            let has_meta = cols.chapter.and_then(|i| matched_row.and_then(|r| r.get(i))).is_some_and(|s| !s.trim().is_empty())
+                || cols.section.and_then(|i| matched_row.and_then(|r| r.get(i))).is_some_and(|s| !s.trim().is_empty());
+            let line = format_toc_entry_line(
+                is_table_page,
+                plan,
+                width,
+                hanging_indent,
+                &TocEntryParts {
+                    raw_title: &raw_title,
+                    clean_title: &clean_title,
+                    clean_en: clean_en.as_deref(),
+                    matched_type: &matched_type,
+                    matched_num: &matched_num,
+                    page_part: page_part.as_deref(),
+                    has_meta,
+                },
+            );
+            new_lines.push(line);
+            changed = true;
         }
 
-        // If toc_include_self is requested and not yet added, insert right after title/header
         if plan.include_self && !new_lines.is_empty() {
-            let already_has = new_lines.iter().skip(1).any(|l| {
-                let t = l.split_once('\t').map(|(t, _)| t.trim()).unwrap_or(l.trim());
-                t.eq_ignore_ascii_case(self_title)
-                    || t.eq_ignore_ascii_case("contents")
-                    || t.eq_ignore_ascii_case("table of contents")
-                    || t.eq_ignore_ascii_case("daftar isi")
-                    || t.eq_ignore_ascii_case("daftar tabel")
-                    || t.eq_ignore_ascii_case("daftar grafik")
-            });
+            let already_has =
+                new_lines.iter().skip(1).any(|l| is_self_toc_title(l.split_once('\t').map(|(t, _)| t.trim()).unwrap_or(l.trim()), self_title));
             if !already_has {
                 let wrapped =
                     if plan.hanging { wrap_toc_title(self_title, width, hanging_indent, Some(&toc_page_label)) } else { self_title.to_string() };
-                let insert_pos = if is_table_page && new_lines.len() > 1 { 2 } else { 1 };
-                let insert_pos = insert_pos.min(new_lines.len());
+                let insert_pos = if is_table_page && new_lines.len() > 1 { 2 } else { 1 }.min(new_lines.len());
                 new_lines.insert(insert_pos, format!("{wrapped}\t{toc_page_label}"));
                 changed = true;
             }
