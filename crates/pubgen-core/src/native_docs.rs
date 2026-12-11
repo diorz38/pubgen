@@ -78,11 +78,7 @@ pub struct ColumnNode {
 impl ColumnNode {
     /// Number of leaf data columns spanned by this node.
     pub fn leaf_count(&self) -> usize {
-        if self.children.is_empty() {
-            1
-        } else {
-            self.children.iter().map(ColumnNode::leaf_count).sum()
-        }
+        if self.children.is_empty() { 1 } else { self.children.iter().map(ColumnNode::leaf_count).sum() }
     }
 
     /// Maximum depth of a slice of column nodes (0 when empty, 1 for flat headers).
@@ -252,10 +248,7 @@ impl TableData {
 
 /// Parses tab-separated clipboard text into rows of trimmed cell strings.
 pub fn parse_tsv_grid(tsv: &str) -> Vec<Vec<String>> {
-    tsv.lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| line.split('\t').map(|cell| cell.trim().to_string()).collect())
-        .collect()
+    tsv.lines().filter(|line| !line.trim().is_empty()).map(|line| line.split('\t').map(|cell| cell.trim().to_string()).collect()).collect()
 }
 
 impl TableData {
@@ -422,7 +415,9 @@ mod tests {
     use super::*;
     use crate::translation::TranslationMemory;
     use crate::translation_units::{UnitRole, collect_units};
-    use crate::workspace::{CardKind, CardScope, Glossary, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata};
+    use crate::workspace::{
+        CardKind, CardScope, Glossary, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata,
+    };
     use crate::workspace_validation::WorkspaceDraft;
     use std::collections::BTreeMap;
 

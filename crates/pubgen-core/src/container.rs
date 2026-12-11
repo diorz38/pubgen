@@ -179,10 +179,7 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
     tm.truncate_to_cap();
     manifest.validate().map_err(ContainerError::Invalid)?;
     metadata.validate().map_err(ContainerError::Invalid)?;
-    let mut content = ProjectContent {
-        workbook: read_json_opt(&mut archive, "workbook.json")?,
-        ..Default::default()
-    };
+    let mut content = ProjectContent { workbook: read_json_opt(&mut archive, "workbook.json")?, ..Default::default() };
     let mut names = HashSet::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
@@ -491,7 +488,9 @@ mod tests {
 
     #[test]
     fn container_v3_round_trip() {
-        use crate::native_docs::{ChartData, ChartSeries, ColumnNode, FragmentDoc, NarrativeBlock, NarrativeDoc, TableData, TableNoteItem, TextAlign, TextSpan};
+        use crate::native_docs::{
+            ChartData, ChartSeries, ColumnNode, FragmentDoc, NarrativeBlock, NarrativeDoc, TableData, TableNoteItem, TextAlign, TextSpan,
+        };
         use crate::workspace::CardSource;
 
         let dir = tempfile::tempdir().expect("tempdir");
@@ -598,10 +597,7 @@ mod tests {
         };
         content.put_chart("c01", &chart).expect("put chart");
 
-        let fragment = FragmentDoc {
-            story: designcraft_doc::Story::new(designcraft_doc::StoryId(1)),
-            assets: vec!["sig_kepala.png".into()],
-        };
+        let fragment = FragmentDoc { story: designcraft_doc::Story::new(designcraft_doc::StoryId(1)), assets: vec!["sig_kepala.png".into()] };
         content.put_fragment("a02", &fragment).expect("put fragment");
         content.assets.push(("sig_kepala.png".into(), vec![0x89, b'P', b'N', b'G']));
 

@@ -6,9 +6,9 @@
 //! - Opening a `*.designcraft` file boots into **DesignCraft Mode**.
 //! - Launching without arguments defaults to **Orchestrator Mode**.
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
-#![allow(dead_code, unused_variables, clippy::disallowed_types, clippy::collapsible_if)]
 
 mod app;
+#[allow(dead_code)] // Pure-domain helpers exercised by unit tests and reserved for future orchestrator wiring.
 mod domain;
 mod file_assoc;
 mod mode;

@@ -311,10 +311,7 @@ impl DesignApp {
         let (is_orchestrator, is_workbook) = {
             #[cfg(feature = "pubgen")]
             {
-                (
-                    crate::menus::pubgen_bar::is_orchestrator_mode(ui.ctx()),
-                    crate::menus::pubgen_bar::is_workbook_mode(ui.ctx()),
-                )
+                (crate::menus::pubgen_bar::is_orchestrator_mode(ui.ctx()), crate::menus::pubgen_bar::is_workbook_mode(ui.ctx()))
             }
             #[cfg(not(feature = "pubgen"))]
             {

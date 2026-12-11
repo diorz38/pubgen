@@ -419,6 +419,45 @@ pub fn dropdown_h(ui: &mut Ui, text: &str, width: f32, h: f32) -> Response {
     resp
 }
 
+/// Fluent dropdown menu built on [`dropdown`] + [`egui::Popup::menu`], avoiding the disallowed
+/// `egui::ComboBox` (which shrinks and cannot grow back while open, egui#5225).
+pub struct ComboBox {
+    id_salt: egui::IdSalt,
+    selected_text: egui::WidgetText,
+    width: Option<f32>,
+}
+
+impl ComboBox {
+    pub fn from_id_salt(id_salt: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        Self { id_salt: egui::IdSalt::new(id_salt), selected_text: egui::WidgetText::default(), width: None }
+    }
+
+    pub fn selected_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
+        self.selected_text = text.into();
+        self
+    }
+
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    pub fn show_ui<R>(self, ui: &mut Ui, menu_contents: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
+        let width = self.width.unwrap_or_else(|| ui.spacing().combo_width);
+        let text = self.selected_text.text().to_owned();
+        let response = ui.push_id(self.id_salt, |ui| dropdown(ui, &text, width)).inner;
+        let inner = egui::Popup::menu(&response)
+            .id(response.id.with("popup"))
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .show(|ui| {
+                ui.set_min_width(width);
+                egui::ScrollArea::vertical().max_height(ui.spacing().combo_height).show(ui, menu_contents).inner
+            })
+            .map(|ir| ir.inner);
+        egui::InnerResponse { inner, response }
+    }
+}
+
 /// Width of a full-width row in the Properties panel (214 pt in a 253 pt panel).
 pub fn full_width(ui: &Ui) -> f32 {
     (ui.available_width() - 8.0).max(60.0)

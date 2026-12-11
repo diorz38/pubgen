@@ -89,23 +89,13 @@ pub fn create_sheet_and_open(ctx: &egui::Context, kind: SheetKind) {
 }
 
 /// Opens an existing sheet matching `sheet_id`/`source` in `state`, or creates a new one if absent.
-pub fn open_or_create_sheet_in_state(
-    state: &mut OrchestratorWorkspaceState,
-    sheet_id: &str,
-    kind: SheetKind,
-    title: &str,
-    source: &str,
-) {
+pub fn open_or_create_sheet_in_state(state: &mut OrchestratorWorkspaceState, sheet_id: &str, kind: SheetKind, title: &str, source: &str) {
     ensure_workbook_seeded(state);
     if let Some(idx) = state.workbook.find_by_id_or_source(source).or_else(|| state.workbook.find_by_id_or_source(sheet_id)) {
         state.active_workbook_sheet = idx;
         return;
     }
-    let clean_id = if sheet_id.trim().is_empty() {
-        state.workbook.next_unique_id(kind.default_prefix())
-    } else {
-        sanitize_sheet_id(sheet_id)
-    };
+    let clean_id = if sheet_id.trim().is_empty() { state.workbook.next_unique_id(kind.default_prefix()) } else { sanitize_sheet_id(sheet_id) };
     let title_str = if title.trim().is_empty() { clean_id.clone() } else { title.trim().to_string() };
     let mut sheet = match kind {
         SheetKind::CoverMeta => WorkbookSheet::new_cover_meta(),
@@ -237,10 +227,7 @@ pub fn sync_workbook_into_state(state: &mut OrchestratorWorkspaceState) -> pubge
     }
     state.is_dirty = true;
     let now = format_now();
-    let msg = format!(
-        "Workbook synced ({} sheets -> {} created, {} updated)",
-        report.total_sheets, report.created, report.updated
-    );
+    let msg = format!("Workbook synced ({} sheets -> {} created, {} updated)", report.total_sheets, report.created, report.updated);
     state.execution_log.push(format!("[{now}] {msg}"));
     state.status_message = Some((msg, true));
     report
@@ -279,50 +266,46 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     let mut move_sheet_delta: isize = 0;
 
     // 1. Top Workbook Action Bar
-    egui::Frame::NONE
-        .fill(t.panel)
-        .stroke(Stroke::new(1.0, t.border))
-        .inner_margin(Margin::symmetric(10, 6))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(crate::i18n::tr(&lang, "Content Workbook")).font(semibold(13.0)).color(t.text_strong));
-                ui.separator();
+    egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)).inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(crate::i18n::tr(&lang, "Content Workbook")).font(semibold(13.0)).color(t.text_strong));
+            ui.separator();
 
-                if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Table"))).clicked() {
-                    add_kind = Some(SheetKind::Table);
-                }
-                if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Chart"))).clicked() {
-                    add_kind = Some(SheetKind::Chart);
-                }
-                if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Rich Doc (WYSIWYG)"))).clicked() {
-                    add_kind = Some(SheetKind::RichDoc);
-                }
-                if !state.workbook.sheets.iter().any(|s| s.kind == SheetKind::CoverMeta)
-                    && ui.button(format!("+ {}", crate::i18n::tr(&lang, "Cover"))).clicked()
-                {
-                    add_kind = Some(SheetKind::CoverMeta);
-                }
+            if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Table"))).clicked() {
+                add_kind = Some(SheetKind::Table);
+            }
+            if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Chart"))).clicked() {
+                add_kind = Some(SheetKind::Chart);
+            }
+            if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Rich Doc (WYSIWYG)"))).clicked() {
+                add_kind = Some(SheetKind::RichDoc);
+            }
+            if !state.workbook.sheets.iter().any(|s| s.kind == SheetKind::CoverMeta)
+                && ui.button(format!("+ {}", crate::i18n::tr(&lang, "Cover"))).clicked()
+            {
+                add_kind = Some(SheetKind::CoverMeta);
+            }
 
-                ui.separator();
-                if ui
-                    .button(RichText::new(crate::i18n::tr(&lang, "Sync Workbook -> Cards")).font(semibold(11.5)).color(t.accent))
-                    .on_hover_text(crate::i18n::tr(&lang, "Create or update Orchestrator cards from all sheets in this workbook"))
-                    .clicked()
-                {
-                    request_sync_cards = true;
-                }
+            ui.separator();
+            if ui
+                .button(RichText::new(crate::i18n::tr(&lang, "Sync Workbook -> Cards")).font(semibold(11.5)).color(t.accent))
+                .on_hover_text(crate::i18n::tr(&lang, "Create or update Orchestrator cards from all sheets in this workbook"))
+                .clicked()
+            {
+                request_sync_cards = true;
+            }
 
-                ui.with_layout(Layout::right_to_left(EAlign::Center), |ui| {
-                    if ui.button(crate::i18n::tr(&lang, "<- Orchestrator")).clicked() {
-                        switch_to_orchestrator = true;
-                    }
-                    if let Some((msg, ok)) = &state.status_message {
-                        let color = if *ok { t.success } else { t.danger };
-                        ui.label(RichText::new(msg).font(FontId::proportional(11.0)).color(color));
-                    }
-                });
+            ui.with_layout(Layout::right_to_left(EAlign::Center), |ui| {
+                if ui.button(crate::i18n::tr(&lang, "<- Orchestrator")).clicked() {
+                    switch_to_orchestrator = true;
+                }
+                if let Some((msg, ok)) = &state.status_message {
+                    let color = if *ok { t.success } else { t.danger };
+                    ui.label(RichText::new(msg).font(FontId::proportional(11.0)).color(color));
+                }
             });
         });
+    });
 
     // Apply top-bar sheet creation before rendering active sheet
     if let Some(kind) = add_kind {
@@ -353,131 +336,124 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     }
 
     ui.scope_builder(egui::UiBuilder::new().max_rect(body_rect), |ui| {
-        egui::Frame::NONE
-            .fill(t.panel_darker)
-            .inner_margin(Margin::same(8))
-            .show(ui, |ui| {
-                ui.set_min_height((body_h - 16.0).max(140.0));
-                ui.set_max_height((body_h - 16.0).max(140.0));
+        egui::Frame::NONE.fill(t.panel_darker).inner_margin(Margin::same(8)).show(ui, |ui| {
+            ui.set_min_height((body_h - 16.0).max(140.0));
+            ui.set_max_height((body_h - 16.0).max(140.0));
 
-                // Compact sheet header strip (ID, kind badge, reorder/duplicate/delete)
-                ui.horizontal(|ui| {
-                    let sheet = &mut state.workbook.sheets[active_idx];
-                    let (badge, badge_color) = sheet_badge(sheet.kind, &t);
-                    egui::Frame::NONE
-                        .fill(badge_color.gamma_multiply(0.18))
-                        .corner_radius(CornerRadius::same(4))
-                        .inner_margin(Margin::symmetric(6, 2))
-                        .show(ui, |ui| {
-                            ui.label(RichText::new(badge).font(semibold(10.5)).color(badge_color));
-                        });
-
-                    ui.label(RichText::new(crate::i18n::tr(&lang, "Sheet ID:")).font(FontId::proportional(11.0)).color(t.text_dim));
-                    if ui.add(egui::TextEdit::singleline(&mut sheet.id).desired_width(110.0)).changed() {
-                        state.is_dirty = true;
-                    }
-                    ui.label(RichText::new(crate::i18n::tr(&lang, "Title (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
-                    if ui.add(egui::TextEdit::singleline(&mut sheet.title_id).desired_width(240.0)).changed() {
-                        state.is_dirty = true;
-                    }
-                    let mut title_en = sheet.title_en.clone().unwrap_or_default();
-                    ui.label(RichText::new(crate::i18n::tr(&lang, "Title (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
-                    if ui.add(egui::TextEdit::singleline(&mut title_en).desired_width(200.0)).changed() {
-                        sheet.title_en = if title_en.trim().is_empty() { None } else { Some(title_en) };
-                        state.is_dirty = true;
-                    }
-
-                    ui.with_layout(Layout::right_to_left(EAlign::Center), |ui| {
-                        if state.workbook.sheets.len() > 1 && ui.button("×").on_hover_text(crate::i18n::tr(&lang, "Delete sheet")).clicked() {
-                            delete_active_sheet = true;
-                        }
-                        if ui.button(crate::i18n::tr(&lang, "Duplicate")).clicked() {
-                            duplicate_active_sheet = true;
-                        }
-                        if active_idx + 1 < state.workbook.sheets.len()
-                            && ui.button("▶").on_hover_text(crate::i18n::tr(&lang, "Move sheet right")).clicked()
-                        {
-                            move_sheet_delta = 1;
-                        }
-                        if active_idx > 0 && ui.button("◀").on_hover_text(crate::i18n::tr(&lang, "Move sheet left")).clicked() {
-                            move_sheet_delta = -1;
-                        }
+            // Compact sheet header strip (ID, kind badge, reorder/duplicate/delete)
+            ui.horizontal(|ui| {
+                let sheet = &mut state.workbook.sheets[active_idx];
+                let (badge, badge_color) = sheet_badge(sheet.kind, &t);
+                egui::Frame::NONE
+                    .fill(badge_color.gamma_multiply(0.18))
+                    .corner_radius(CornerRadius::same(4))
+                    .inner_margin(Margin::symmetric(6, 2))
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(badge).font(semibold(10.5)).color(badge_color));
                     });
+
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Sheet ID:")).font(FontId::proportional(11.0)).color(t.text_dim));
+                if ui.add(egui::TextEdit::singleline(&mut sheet.id).desired_width(110.0)).changed() {
+                    state.is_dirty = true;
+                }
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Title (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
+                if ui.add(egui::TextEdit::singleline(&mut sheet.title_id).desired_width(240.0)).changed() {
+                    state.is_dirty = true;
+                }
+                let mut title_en = sheet.title_en.clone().unwrap_or_default();
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Title (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
+                if ui.add(egui::TextEdit::singleline(&mut title_en).desired_width(200.0)).changed() {
+                    sheet.title_en = if title_en.trim().is_empty() { None } else { Some(title_en) };
+                    state.is_dirty = true;
+                }
+
+                ui.with_layout(Layout::right_to_left(EAlign::Center), |ui| {
+                    if state.workbook.sheets.len() > 1 && ui.button("×").on_hover_text(crate::i18n::tr(&lang, "Delete sheet")).clicked() {
+                        delete_active_sheet = true;
+                    }
+                    if ui.button(crate::i18n::tr(&lang, "Duplicate")).clicked() {
+                        duplicate_active_sheet = true;
+                    }
+                    if active_idx + 1 < state.workbook.sheets.len()
+                        && ui.button("▶").on_hover_text(crate::i18n::tr(&lang, "Move sheet right")).clicked()
+                    {
+                        move_sheet_delta = 1;
+                    }
+                    if active_idx > 0 && ui.button("◀").on_hover_text(crate::i18n::tr(&lang, "Move sheet left")).clicked() {
+                        move_sheet_delta = -1;
+                    }
                 });
+            });
 
-                ui.separator();
+            ui.separator();
 
-                match active_kind {
-                    SheetKind::Table => {
-                        let sheet = &mut state.workbook.sheets[active_idx];
-                        if render_table_sheet_editor(ui, sheet, &t, &lang) {
-                            sync_sheet_payload_to_cache(sheet, &mut state.cached_content, &mut state.content_files);
-                            state.is_dirty = true;
-                        }
-                    }
-                    SheetKind::Chart => {
-                        let sheet = &mut state.workbook.sheets[active_idx];
-                        if render_chart_sheet_editor(ui, sheet, &t, &lang) {
-                            sync_sheet_payload_to_cache(sheet, &mut state.cached_content, &mut state.content_files);
-                            state.is_dirty = true;
-                        }
-                    }
-                    SheetKind::CoverMeta => {
-                        let sheet = &mut state.workbook.sheets[active_idx];
-                        if render_cover_meta_sheet_editor(ui, sheet, &t, &lang) {
-                            state.is_dirty = true;
-                        }
-                    }
-                    SheetKind::RichDoc => {
-                        render_wysiwyg_rich_doc_editor(app, ui, &mut state, active_idx, &mut editing_en, &t, &lang);
+            match active_kind {
+                SheetKind::Table => {
+                    if render_table_sheet_editor(app, ui, &mut state, active_idx, &t, &lang) {
+                        let sheet = &state.workbook.sheets[active_idx];
+                        sync_sheet_payload_to_cache(sheet, &mut state.cached_content, &mut state.content_files);
+                        state.is_dirty = true;
                     }
                 }
-            });
+                SheetKind::Chart => {
+                    let sheet = &mut state.workbook.sheets[active_idx];
+                    if render_chart_sheet_editor(ui, sheet, &t, &lang) {
+                        sync_sheet_payload_to_cache(sheet, &mut state.cached_content, &mut state.content_files);
+                        state.is_dirty = true;
+                    }
+                }
+                SheetKind::CoverMeta => {
+                    let sheet = &mut state.workbook.sheets[active_idx];
+                    if render_cover_meta_sheet_editor(ui, sheet, &t, &lang) {
+                        state.is_dirty = true;
+                    }
+                }
+                SheetKind::RichDoc => {
+                    render_wysiwyg_rich_doc_editor(app, ui, &mut state, active_idx, &mut editing_en, &t, &lang);
+                }
+            }
+        });
     });
 
     // 3. Bottom Excel-Style Sheet Tab Strip
     ui.scope_builder(egui::UiBuilder::new().max_rect(tab_rect), |ui| {
-        egui::Frame::NONE
-            .fill(t.tab_strip)
-            .stroke(Stroke::new(1.0, t.border))
-            .inner_margin(Margin::symmetric(8, 4))
-            .show(ui, |ui| {
-                ui.set_min_height((tab_bar_h - 8.0).max(24.0));
-                ScrollArea::horizontal().id_salt("pubgen_workbook_sheet_tabs").show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        for (idx, sheet) in state.workbook.sheets.iter().enumerate() {
-                            let selected = idx == state.active_workbook_sheet;
-                            let (badge_icon, badge_color) = sheet_short_icon(sheet.kind, &t);
-                            let label = format!("{badge_icon} {}", sheet.id);
-                            let fill = if selected { t.panel } else { Color32::TRANSPARENT };
-                            let stroke = if selected { Stroke::new(1.0, t.accent) } else { Stroke::new(1.0, t.border) };
-                            let resp = egui::Frame::NONE
-                                .fill(fill)
-                                .stroke(stroke)
-                                .corner_radius(CornerRadius::same(4))
-                                .inner_margin(Margin::symmetric(8, 3))
-                                .show(ui, |ui| {
-                                    ui.label(
-                                        RichText::new(label)
-                                            .font(if selected { semibold(11.0) } else { FontId::proportional(11.0) })
-                                            .color(if selected { t.text_strong } else { badge_color }),
-                                    )
-                                })
-                                .response
-                                .interact(egui::Sense::click());
-                            if resp.clicked() {
-                                state.active_workbook_sheet = idx;
-                            }
+        egui::Frame::NONE.fill(t.tab_strip).stroke(Stroke::new(1.0, t.border)).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
+            ui.set_min_height((tab_bar_h - 8.0).max(24.0));
+            ScrollArea::horizontal().id_salt("pubgen_workbook_sheet_tabs").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    for (idx, sheet) in state.workbook.sheets.iter().enumerate() {
+                        let selected = idx == state.active_workbook_sheet;
+                        let (badge_icon, badge_color) = sheet_short_icon(sheet.kind, &t);
+                        let label = format!("{badge_icon} {}", sheet.id);
+                        let fill = if selected { t.panel } else { Color32::TRANSPARENT };
+                        let stroke = if selected { Stroke::new(1.0, t.accent) } else { Stroke::new(1.0, t.border) };
+                        let resp = egui::Frame::NONE
+                            .fill(fill)
+                            .stroke(stroke)
+                            .corner_radius(CornerRadius::same(4))
+                            .inner_margin(Margin::symmetric(8, 3))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new(label)
+                                        .font(if selected { semibold(11.0) } else { FontId::proportional(11.0) })
+                                        .color(if selected { t.text_strong } else { badge_color }),
+                                )
+                            })
+                            .response
+                            .interact(egui::Sense::click());
+                        if resp.clicked() {
+                            state.active_workbook_sheet = idx;
                         }
-                        if ui.button("+").on_hover_text(crate::i18n::tr(&lang, "Add Table Sheet")).clicked() {
-                            let sheet = make_new_sheet(&state.workbook, SheetKind::Table);
-                            state.workbook.sheets.push(sheet);
-                            state.active_workbook_sheet = state.workbook.sheets.len().saturating_sub(1);
-                            state.is_dirty = true;
-                        }
-                    });
+                    }
+                    if ui.button("+").on_hover_text(crate::i18n::tr(&lang, "Add Table Sheet")).clicked() {
+                        let sheet = make_new_sheet(&state.workbook, SheetKind::Table);
+                        state.workbook.sheets.push(sheet);
+                        state.active_workbook_sheet = state.workbook.sheets.len().saturating_sub(1);
+                        state.is_dirty = true;
+                    }
                 });
             });
+        });
     });
     ui.allocate_rect(avail, egui::Sense::hover());
 
@@ -593,16 +569,13 @@ fn render_wysiwyg_rich_doc_editor(
                 ui.separator();
 
                 // Paragraph Style Dropdown (`Body`, `Heading 1`, `Heading 2`, `Heading 3`)
-                egui::ComboBox::from_id_salt("wb_para_style_combo")
-                    .selected_text(&current_style)
-                    .width(105.0)
-                    .show_ui(ui, |ui| {
-                        for style_name in ["Body", "Heading 1", "Heading 2", "Heading 3"] {
-                            if ui.selectable_label(current_style == style_name, style_name).clicked() {
-                                let _ = app.run("style.paragraph.apply", json!({ "name": style_name, "clearOverrides": true }));
-                            }
+                crate::widgets::ComboBox::from_id_salt("wb_para_style_combo").selected_text(&current_style).width(105.0).show_ui(ui, |ui| {
+                    for style_name in ["Body", "Heading 1", "Heading 2", "Heading 3"] {
+                        if ui.selectable_label(current_style == style_name, style_name).clicked() {
+                            let _ = app.run("style.paragraph.apply", json!({ "name": style_name, "clearOverrides": true }));
                         }
-                    });
+                    }
+                });
 
                 // Quick H1 / H2 / H3 / P buttons
                 for (short, style_name, tip) in [
@@ -682,24 +655,45 @@ fn render_wysiwyg_rich_doc_editor(
                 }
 
                 #[cfg(not(target_arch = "wasm32"))]
-                if ui.button(crate::i18n::tr(lang, "Import .rtf…")).clicked()
-                    && let Some(path) = rfd::FileDialog::new().add_filter("RTF Document", &["rtf"]).pick_file()
-                    && let Ok(bytes) = std::fs::read(&path)
-                {
-                    let fname = path.file_name().and_then(|s| s.to_str()).unwrap_or("import.rtf");
-                    if let Ok(frag) = pubgen_core::import_rtf_to_fragment(fname, &bytes) {
-                        if *editing_en {
-                            state.workbook.sheets[active_idx].doc_en = Some(frag);
-                        } else {
-                            state.workbook.sheets[active_idx].doc_id = Some(frag);
+                if ui.button(crate::i18n::tr(lang, "Import .rtf…")).clicked() {
+                    let cb_ctx = ctx.clone();
+                    let is_en = *editing_en;
+                    let _ = app.ask_open("place", crate::app::file_dialogs::Bound::App, move |app, path| {
+                        let mut st = super::workspace::get_state(&cb_ctx);
+                        if active_idx >= st.workbook.sheets.len() {
+                            return Ok(json!({}));
                         }
-                        if let Some(scratch) = get_scratch(&ctx) {
-                            close_scratch_doc(app, &scratch);
-                            set_scratch(&ctx, None);
+                        match std::fs::read(&path) {
+                            Ok(bytes) => {
+                                let fname = std::path::Path::new(&path).file_name().and_then(|s| s.to_str()).unwrap_or("import.rtf");
+                                match pubgen_core::import_rtf_to_fragment(fname, &bytes) {
+                                    Ok(frag) => {
+                                        if is_en {
+                                            st.workbook.sheets[active_idx].doc_en = Some(frag);
+                                        } else {
+                                            st.workbook.sheets[active_idx].doc_id = Some(frag);
+                                        }
+                                        if let Some(scratch) = get_scratch(&cb_ctx) {
+                                            close_scratch_doc(app, &scratch);
+                                            set_scratch(&cb_ctx, None);
+                                        }
+                                        ensure_scratch_doc_bound(app, &cb_ctx, &mut st, active_idx, is_en);
+                                        st.is_dirty = true;
+                                        st.status_message = Some((format!("Imported {fname}"), true));
+                                    }
+                                    Err(err) => {
+                                        st.status_message = Some((format!("Failed to parse RTF {fname}: {err}"), false));
+                                    }
+                                }
+                            }
+                            Err(err) => {
+                                st.status_message = Some((format!("Failed to read {path}: {err}"), false));
+                            }
                         }
-                        ensure_scratch_doc_bound(app, &ctx, state, active_idx, *editing_en);
-                        state.is_dirty = true;
-                    }
+                        super::workspace::set_state(&cb_ctx, st);
+                        cb_ctx.request_repaint();
+                        Ok(json!({}))
+                    });
                 }
             });
         });
@@ -708,13 +702,10 @@ fn render_wysiwyg_rich_doc_editor(
 
     // Live WYSIWYG DesignCraft Canvas
     let canvas_h = ui.available_height().max(200.0);
-    egui::Frame::NONE
-        .fill(t.pasteboard)
-        .stroke(Stroke::new(1.0, t.border))
-        .show(ui, |ui| {
-            ui.set_min_height(canvas_h);
-            crate::canvas::show(app, ui);
-        });
+    egui::Frame::NONE.fill(t.pasteboard).stroke(Stroke::new(1.0, t.border)).show(ui, |ui| {
+        ui.set_min_height(canvas_h);
+        crate::canvas::show(app, ui);
+    });
 
     // Live-sync edits from scratch `DocState` back into `state.workbook.sheets[active_idx]`
     if let Some(mut scratch) = get_scratch(&ctx)
@@ -730,13 +721,7 @@ fn render_wysiwyg_rich_doc_editor(
     }
 }
 
-fn ensure_scratch_doc_bound(
-    app: &mut DesignApp,
-    ctx: &egui::Context,
-    state: &mut OrchestratorWorkspaceState,
-    active_idx: usize,
-    editing_en: bool,
-) {
+fn ensure_scratch_doc_bound(app: &mut DesignApp, ctx: &egui::Context, state: &mut OrchestratorWorkspaceState, active_idx: usize, editing_en: bool) {
     let sheet_id = state.workbook.sheets[active_idx].id.clone();
     if let Some(existing) = get_scratch(ctx) {
         if existing.sheet_id == sheet_id
@@ -783,10 +768,7 @@ fn open_scratch_doc_for_sheet(
     } else {
         sheet
             .doc_id
-            .get_or_insert_with(|| FragmentDoc {
-                story: starter_story(&sheet.title_id, "Tulis isi dokumen di sini..."),
-                assets: Vec::new(),
-            })
+            .get_or_insert_with(|| FragmentDoc { story: starter_story(&sheet.title_id, "Tulis isi dokumen di sini..."), assets: Vec::new() })
             .clone()
     };
 
@@ -800,27 +782,14 @@ fn open_scratch_doc_for_sheet(
     );
 
     let mut doc_state = DocState::new(doc, None);
-    doc_state.selection.text = Some(designcraft_doc::TextSel {
-        story: story_id,
-        frame: Some(frame_id),
-        cell: None,
-        anchor: 0,
-        focus: 0,
-    });
+    doc_state.selection.text = Some(designcraft_doc::TextSel { story: story_id, frame: Some(frame_id), cell: None, anchor: 0, focus: 0 });
     let uid = doc_state.uid;
     let rev = doc_state.revision;
     let doc_idx = app.session.add_document(doc_state);
     app.session.set_active(doc_idx);
     let _ = app.run("tool.select", json!({ "tool": "type" }));
 
-    ScratchRichSession {
-        scratch_uid: uid,
-        story_id,
-        previous_doc_uid,
-        sheet_id: sheet.id.clone(),
-        editing_en,
-        last_revision: rev,
-    }
+    ScratchRichSession { scratch_uid: uid, story_id, previous_doc_uid, sheet_id: sheet.id.clone(), editing_en, last_revision: rev }
 }
 
 /// Constructs a clean A4 DesignCraft `Document` pre-seeded with `Body`, `Heading 1`, `Heading 2`,
@@ -857,7 +826,7 @@ pub(crate) fn build_wysiwyg_scratch_document(
     let frame_rect = Rect::new(left, top, (page_w - right).max(left + 100.0), (page_h - bottom).max(top + 100.0));
     let (frame_id, story_id) = doc
         .add_text_frame(SpreadRef::Doc(0), frame_rect, lid, "", ParaFormat { style: "Body".into(), ..Default::default() })
-        .unwrap_or_else(|_| (designcraft_doc::ItemId(1), StoryId(1)));
+        .unwrap_or((designcraft_doc::ItemId(1), StoryId(1)));
 
     if let Some(target_story) = doc.stories.get_mut(&story_id) {
         let kept_frames = target_story.frames.clone();
@@ -865,6 +834,13 @@ pub(crate) fn build_wysiwyg_scratch_document(
         story.id = story_id;
         story.frames = kept_frames;
         *target_story = Arc::new(story);
+    }
+
+    // Mark as the primary story so DesignCraft's Smart Text Reflow automatically
+    // adds/removes threaded pages as the user edits, and autoflow long RTFs on open.
+    doc.settings.primary_story = Some(story_id);
+    if let Err(err) = designcraft_engine::cmd::place_text_autoflow(&mut doc, story_id, 500, "Workbook Reflow", true) {
+        log::warn!("Workbook scratch autoflow failed for {sheet_id}: {err}");
     }
 
     (doc, story_id, frame_id)
@@ -928,18 +904,8 @@ fn current_caret_format(app: &DesignApp) -> (String, f64) {
     };
     let pos = sel.focus.min(story.text.len());
     let para_idx = story.text[..pos].bytes().filter(|&b| b == b'\n').count();
-    let style_name = story
-        .paras
-        .get(para_idx)
-        .map(|p| p.style.clone())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "Body".into());
-    let size = story
-        .char_format_at(pos)
-        .over
-        .size
-        .or_else(|| st.doc.styles.para(&style_name).and_then(|ps| ps.chars.size))
-        .unwrap_or(11.0);
+    let style_name = story.paras.get(para_idx).map(|p| p.style.clone()).filter(|s| !s.is_empty()).unwrap_or_else(|| "Body".into());
+    let size = story.char_format_at(pos).over.size.or_else(|| st.doc.styles.para(&style_name).and_then(|ps| ps.chars.size)).unwrap_or(11.0);
     (style_name, size)
 }
 
@@ -977,7 +943,15 @@ fn close_scratch_doc(app: &mut DesignApp, scratch: &ScratchRichSession) {
 // 2. Table Sheet Editor (XLSX Replacement)
 // ============================================================================
 
-fn render_table_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens, lang: &str) -> bool {
+fn render_table_sheet_editor(
+    app: &mut DesignApp,
+    ui: &mut Ui,
+    state: &mut OrchestratorWorkspaceState,
+    active_idx: usize,
+    t: &Tokens,
+    lang: &str,
+) -> bool {
+    let sheet = &mut state.workbook.sheets[active_idx];
     let mut changed = false;
     let table = sheet.table.get_or_insert_with(|| TableData {
         title_id: sheet.title_id.clone(),
@@ -1038,11 +1012,7 @@ fn render_table_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
                 ui.separator();
                 let paste_id = egui::Id::unique(("wb_tbl_paste", &sheet.id));
                 let mut paste_buf = ui.ctx().data(|d| d.get_temp::<String>(paste_id)).unwrap_or_default();
-                ui.add(
-                    egui::TextEdit::singleline(&mut paste_buf)
-                        .desired_width(210.0)
-                        .hint_text("Paste TSV from Excel/Sheets..."),
-                );
+                ui.add(egui::TextEdit::singleline(&mut paste_buf).desired_width(210.0).hint_text("Paste TSV from Excel/Sheets..."));
                 if ui.button(crate::i18n::tr(lang, "Apply Paste")).clicked() && !paste_buf.trim().is_empty() {
                     table.from_tsv_paste(&paste_buf);
                     paste_buf.clear();
@@ -1051,13 +1021,35 @@ fn render_table_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
                 ui.ctx().data_mut(|d| d.insert_temp(paste_id, paste_buf));
 
                 #[cfg(not(target_arch = "wasm32"))]
-                if ui.button(crate::i18n::tr(lang, "Import CSV…")).clicked()
-                    && let Some(path) = rfd::FileDialog::new().add_filter("CSV / TSV", &["csv", "tsv", "txt"]).pick_file()
-                    && let Ok(bytes) = std::fs::read(&path)
-                    && let Ok(imported) = TableData::from_csv_bytes(&bytes)
-                {
-                    *table = imported;
-                    changed = true;
+                if ui.button(crate::i18n::tr(lang, "Import CSV…")).clicked() {
+                    let cb_ctx = ui.ctx().clone();
+                    let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::App, move |_app, path| {
+                        let mut st = super::workspace::get_state(&cb_ctx);
+                        if active_idx >= st.workbook.sheets.len() {
+                            return Ok(json!({}));
+                        }
+                        match std::fs::read(&path) {
+                            Ok(bytes) => match TableData::from_csv_bytes(&bytes) {
+                                Ok(imported) => {
+                                    st.workbook.sheets[active_idx].table = Some(imported);
+                                    let sheet_clone = st.workbook.sheets[active_idx].clone();
+                                    sync_sheet_payload_to_cache(&sheet_clone, &mut st.cached_content, &mut st.content_files);
+                                    st.is_dirty = true;
+                                    let fname = std::path::Path::new(&path).file_name().and_then(|s| s.to_str()).unwrap_or(&path);
+                                    st.status_message = Some((format!("Imported {fname}"), true));
+                                }
+                                Err(err) => {
+                                    st.status_message = Some((format!("Failed to parse CSV {path}: {err}"), false));
+                                }
+                            },
+                            Err(err) => {
+                                st.status_message = Some((format!("Failed to read {path}: {err}"), false));
+                            }
+                        }
+                        super::workspace::set_state(&cb_ctx, st);
+                        cb_ctx.request_repaint();
+                        Ok(json!({}))
+                    });
                 }
             });
         });
@@ -1102,7 +1094,11 @@ fn render_table_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
                     let row_lbl = if is_footer { format!("Σ{}", r_idx + 1) } else { format!("{}", r_idx + 1) };
                     ui.add_sized(
                         [34.0, 22.0],
-                        egui::Label::new(RichText::new(row_lbl).font(FontId::proportional(10.0)).color(if is_footer { t.accent } else { t.text_dim })),
+                        egui::Label::new(RichText::new(row_lbl).font(FontId::proportional(10.0)).color(if is_footer {
+                            t.accent
+                        } else {
+                            t.text_dim
+                        })),
                     );
                     for (c_idx, cell) in row.iter_mut().enumerate() {
                         ui.push_id(("wb_cell", r_idx, c_idx), |ui| {
@@ -1182,17 +1178,14 @@ fn render_chart_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(crate::i18n::tr(lang, "Archetype:")).font(semibold(10.5)).color(t.text_dim));
-                egui::ComboBox::from_id_salt(("wb_chart_arch", &sheet.id))
-                    .selected_text(&chart.archetype)
-                    .width(130.0)
-                    .show_ui(ui, |ui| {
-                        for arch in ["bar", "line", "pie", "grouped_bar", "stacked_bar", "area", "map"] {
-                            if ui.selectable_label(chart.archetype == arch, arch).clicked() {
-                                chart.archetype = arch.into();
-                                changed = true;
-                            }
+                crate::widgets::ComboBox::from_id_salt(("wb_chart_arch", &sheet.id)).selected_text(&chart.archetype).width(130.0).show_ui(ui, |ui| {
+                    for arch in ["bar", "line", "pie", "grouped_bar", "stacked_bar", "area", "map"] {
+                        if ui.selectable_label(chart.archetype == arch, arch).clicked() {
+                            chart.archetype = arch.into();
+                            changed = true;
                         }
-                    });
+                    }
+                });
 
                 ui.separator();
                 if ui.button(format!("+ {}", crate::i18n::tr(lang, "Category"))).clicked() {
@@ -1206,10 +1199,7 @@ fn render_chart_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
                 if ui.button(format!("+ {}", crate::i18n::tr(lang, "Series"))).clicked() {
                     let idx = chart.series.len() + 1;
                     let len = chart.categories.len();
-                    chart.series.push(pubgen_core::ChartSeries {
-                        name: format!("Seri {idx}"),
-                        values: vec![0.0; len],
-                    });
+                    chart.series.push(pubgen_core::ChartSeries { name: format!("Seri {idx}"), values: vec![0.0; len] });
                     changed = true;
                 }
             });
@@ -1411,9 +1401,22 @@ mod tests {
         assert!(doc.styles.para("Heading 1").is_some());
         assert!(doc.styles.para("Heading 2").is_some());
         assert!(doc.styles.para("Heading 3").is_some());
+        assert_eq!(doc.settings.primary_story, Some(story_id));
         let story = doc.story(story_id).expect("scratch story exists");
         assert!(story.text.contains("Kata Pengantar"));
         assert_eq!(story.paras[0].style, "Heading 1");
+    }
+
+    #[test]
+    fn wysiwyg_scratch_document_autoflows_long_rtf_across_pages() {
+        let long_body = (1..=120).map(|i| format!("Paragraf panjang ke-{i} untuk menguji aliran teks otomatis.")).collect::<Vec<_>>().join("\n");
+        let frag = FragmentDoc { story: starter_story("Judul Panjang", &long_body), assets: Vec::new() };
+        let (doc, story_id, _frame_id) = build_wysiwyg_scratch_document("R01", &frag, 18.0, 18.0, 20.0, 20.0);
+        assert!(doc.page_count() > 1, "long RTF must autoflow across multiple pages");
+        let story = doc.story(story_id).expect("scratch story exists");
+        assert_eq!(story.frames.len(), doc.page_count());
+        let composed = designcraft_compose::compose_story(&doc, story_id, &Default::default());
+        assert!(composed.overset_at.is_none(), "autoflowed story must have no remaining overset");
     }
 
     #[test]

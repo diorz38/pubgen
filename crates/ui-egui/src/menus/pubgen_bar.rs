@@ -599,7 +599,7 @@ mod framework {
         SetPubgenMenus(bool),
         NewWorkbookSheet(pubgen_core::SheetKind),
         SyncWorkbookToCards,
-        ApplyProfile(crate::dock::pubgen::PubgenProfile),
+        ApplyProfile(Box<crate::dock::pubgen::PubgenProfile>),
         CustomizeProfile,
         ApplyProfileMargins,
         TranslateSelectedPage,
@@ -659,7 +659,14 @@ mod framework {
         });
     }
 
-    fn action_item(ui: &mut egui::Ui, lang: &str, id_salt: impl std::hash::Hash + std::fmt::Debug, label: &str, enabled: bool, checked: Option<bool>) -> bool {
+    fn action_item(
+        ui: &mut egui::Ui,
+        lang: &str,
+        id_salt: impl std::hash::Hash + std::fmt::Debug,
+        label: &str,
+        enabled: bool,
+        checked: Option<bool>,
+    ) -> bool {
         let mut row = MenuItem::new(crate::i18n::tr(lang, label).to_owned()).id_salt(id_salt).enabled(enabled);
         if let Some(on) = checked {
             row = row.check(on);
@@ -672,13 +679,13 @@ mod framework {
         for p in crate::dock::pubgen::ProfileManager::builtin_profiles() {
             let is_active = active_id == p.id;
             if MenuItem::new(p.name.clone()).id_salt(("pg_prof", p.id.clone())).check(is_active).show(ui).ran {
-                asks.borrow_mut().push(Ask::ApplyProfile(p));
+                asks.borrow_mut().push(Ask::ApplyProfile(Box::new(p)));
             }
         }
         if let Some(cust) = custom {
             let is_active = active_id == "custom";
             if MenuItem::new(cust.name.clone()).id_salt("pg_prof_custom").check(is_active).show(ui).ran {
-                asks.borrow_mut().push(Ask::ApplyProfile(cust));
+                asks.borrow_mut().push(Ask::ApplyProfile(Box::new(cust)));
             }
         }
         Divider::horizontal().show(ui);
@@ -739,7 +746,14 @@ mod framework {
                 cmd_ids(
                     app_ref,
                     ui,
-                    &["pubgen.newProject", "pubgen.openProject", "pubgen.saveProject", "pubgen.saveProjectAs", "pubgen.importXlsx", "pubgen.exportXlsx"],
+                    &[
+                        "pubgen.newProject",
+                        "pubgen.openProject",
+                        "pubgen.saveProject",
+                        "pubgen.saveProjectAs",
+                        "pubgen.importXlsx",
+                        "pubgen.exportXlsx",
+                    ],
                     "pg/file",
                     &asks,
                 );
@@ -903,7 +917,7 @@ mod framework {
                 Ask::SyncWorkbookToCards => {
                     let _ = crate::dock::pubgen::workbook::sync_workbook_to_workspace_cards(ui.ctx());
                 }
-                Ask::ApplyProfile(p) => crate::dock::pubgen::with_state(ui.ctx(), |st| st.apply_profile(p, true)),
+                Ask::ApplyProfile(p) => crate::dock::pubgen::with_state(ui.ctx(), |st| st.apply_profile(*p, true)),
                 Ask::CustomizeProfile => crate::dock::pubgen::with_state(ui.ctx(), |st| st.dialog_profile_customize_open = true),
                 Ask::ApplyProfileMargins => {
                     let _ = crate::dock::pubgen::execute_set_page_margins(app);

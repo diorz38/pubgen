@@ -374,7 +374,7 @@ pub fn dialog_profile_customize_ui(_app: &mut DesignApp, ctx: &egui::Context, st
                 ui.label(RichText::new("1. Geometri & Tata Letak Halaman").strong());
                 ui.horizontal(|ui| {
                     ui.label("Ukuran Kertas:");
-                    egui::ComboBox::from_id_salt("profile_page_size").selected_text(&prof.geometry.page_size).show_ui(ui, |ui| {
+                    crate::widgets::ComboBox::from_id_salt("profile_page_size").selected_text(&prof.geometry.page_size).show_ui(ui, |ui| {
                         for sz in &["A4", "B5", "A5", "Letter"] {
                             ui.selectable_value(&mut prof.geometry.page_size, sz.to_string(), *sz);
                         }

@@ -54,12 +54,7 @@ fn story_to_narrative_blocks(story: &Story, detect_headings: bool) -> Vec<Narrat
     for (idx, raw_para) in para_texts.iter().enumerate() {
         let para_len = raw_para.len();
         let para_end = byte_cursor + para_len;
-        let align = story
-            .paras
-            .get(idx)
-            .and_then(|p| p.para.align)
-            .map(map_doc_align)
-            .unwrap_or(TextAlign::Left);
+        let align = story.paras.get(idx).and_then(|p| p.para.align).map(map_doc_align).unwrap_or(TextAlign::Left);
 
         if raw_para.contains('\u{000C}') {
             blocks.push(NarrativeBlock::PageBreak);
@@ -233,12 +228,7 @@ pub fn opened_project_from_ingest_v3(project_name: String, report: crate::excel:
         metadata: report.metadata,
         glossary: crate::workspace::Glossary::default(),
         tm: crate::translation::TranslationMemory::default(),
-        content: crate::container::ProjectContent {
-            csv: report.csv,
-            text: report.text,
-            assets: report.assets,
-            ..Default::default()
-        },
+        content: crate::container::ProjectContent { csv: report.csv, text: report.text, assets: report.assets, ..Default::default() },
     };
     convert_project_external_to_v3(&mut opened)?;
     Ok(opened)
@@ -256,12 +246,8 @@ pub fn convert_project_external_to_v3(opened: &mut OpenedProject) -> Result<usiz
         let Some(src) = card.source.as_deref() else {
             continue;
         };
-        let bytes_opt = opened
-            .content
-            .text
-            .iter()
-            .find(|(name, _)| name == src || name.ends_with(&format!("/{src}")))
-            .map(|(_, bytes)| bytes.clone());
+        let bytes_opt =
+            opened.content.text.iter().find(|(name, _)| name == src || name.ends_with(&format!("/{src}"))).map(|(_, bytes)| bytes.clone());
         let Some(bytes) = bytes_opt else {
             continue;
         };

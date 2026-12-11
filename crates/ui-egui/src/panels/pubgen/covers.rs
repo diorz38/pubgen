@@ -240,17 +240,11 @@ fn resolve_custom_cover_image(raw: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    if (trimmed == "outputs/city_skyline.jpg" || trimmed == "outputs/city_landscape.jpg")
-        && !std::path::Path::new(trimmed).is_file()
-    {
+    if (trimmed == "outputs/city_skyline.jpg" || trimmed == "outputs/city_landscape.jpg") && !std::path::Path::new(trimmed).is_file() {
         return None;
     }
     let resolved = resolve_cover_image(trimmed);
-    if std::path::Path::new(&resolved).is_file() {
-        Some(resolved)
-    } else {
-        None
-    }
+    if std::path::Path::new(&resolved).is_file() { Some(resolved) } else { None }
 }
 
 /// Resolve `(skyline/hero, landscape)` cover images:

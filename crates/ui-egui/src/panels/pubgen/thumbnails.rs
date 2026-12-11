@@ -255,23 +255,46 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
             ));
             // Top-right navy corner & upper blue ribbon.
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(w * 0.41, 0.0), rect.min + vec2(w, 0.0), rect.min + vec2(w, h * 0.16), rect.min + vec2(w * 0.63, h * 0.04), rect.min + vec2(w * 0.31, h * 0.15)],
+                vec![
+                    rect.min + vec2(w * 0.41, 0.0),
+                    rect.min + vec2(w, 0.0),
+                    rect.min + vec2(w, h * 0.16),
+                    rect.min + vec2(w * 0.63, h * 0.04),
+                    rect.min + vec2(w * 0.31, h * 0.15),
+                ],
                 navy,
                 egui::Stroke::NONE,
             ));
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(0.0, h * 0.13), rect.min + vec2(w * 0.62, h * 0.04), rect.min + vec2(w, h * 0.19), rect.min + vec2(w, h * 0.15), rect.min + vec2(w * 0.62, h * 0.01), rect.min + vec2(0.0, h * 0.17)],
+                vec![
+                    rect.min + vec2(0.0, h * 0.13),
+                    rect.min + vec2(w * 0.62, h * 0.04),
+                    rect.min + vec2(w, h * 0.19),
+                    rect.min + vec2(w, h * 0.15),
+                    rect.min + vec2(w * 0.62, h * 0.01),
+                    rect.min + vec2(0.0, h * 0.17),
+                ],
                 blue,
                 egui::Stroke::NONE,
             ));
             // Left green & gold accents.
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(0.0, h * 0.13), rect.min + vec2(w * 0.34, h * 0.19), rect.min + vec2(w * 0.24, h * 0.27), rect.min + vec2(0.0, h * 0.18)],
+                vec![
+                    rect.min + vec2(0.0, h * 0.13),
+                    rect.min + vec2(w * 0.34, h * 0.19),
+                    rect.min + vec2(w * 0.24, h * 0.27),
+                    rect.min + vec2(0.0, h * 0.18),
+                ],
                 green,
                 egui::Stroke::NONE,
             ));
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(0.0, h * 0.23), rect.min + vec2(w * 0.23, h * 0.32), rect.min + vec2(w * 0.20, h * 0.41), rect.min + vec2(0.0, h * 0.33)],
+                vec![
+                    rect.min + vec2(0.0, h * 0.23),
+                    rect.min + vec2(w * 0.23, h * 0.32),
+                    rect.min + vec2(w * 0.20, h * 0.41),
+                    rect.min + vec2(0.0, h * 0.33),
+                ],
                 gold,
                 egui::Stroke::NONE,
             ));
@@ -282,12 +305,24 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
                 egui::Stroke::NONE,
             ));
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(0.0, h * 0.53), rect.min + vec2(w * 0.30, h * 0.44), rect.min + vec2(w * 0.72, h * 0.58), rect.min + vec2(w * 0.72, h * 0.53), rect.min + vec2(w * 0.30, h * 0.48), rect.min + vec2(0.0, h * 0.58)],
+                vec![
+                    rect.min + vec2(0.0, h * 0.53),
+                    rect.min + vec2(w * 0.30, h * 0.44),
+                    rect.min + vec2(w * 0.72, h * 0.58),
+                    rect.min + vec2(w * 0.72, h * 0.53),
+                    rect.min + vec2(w * 0.30, h * 0.48),
+                    rect.min + vec2(0.0, h * 0.58),
+                ],
                 blue,
                 egui::Stroke::NONE,
             ));
             p.add(egui::Shape::convex_polygon(
-                vec![rect.min + vec2(w * 0.48, h * 0.58), rect.min + vec2(w, h * 0.46), rect.min + vec2(w, h * 0.51), rect.min + vec2(w * 0.65, h * 0.63)],
+                vec![
+                    rect.min + vec2(w * 0.48, h * 0.58),
+                    rect.min + vec2(w, h * 0.46),
+                    rect.min + vec2(w, h * 0.51),
+                    rect.min + vec2(w * 0.65, h * 0.63),
+                ],
                 green,
                 egui::Stroke::NONE,
             ));
@@ -510,12 +545,7 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
                 egui::Stroke::NONE,
             ));
             p.add(egui::Shape::convex_polygon(
-                vec![
-                    rect.min,
-                    rect.min + vec2(w * 0.428, 0.0),
-                    rect.min + vec2(w * 0.137, h * 0.184),
-                    rect.min + vec2(0.0, h * 0.099),
-                ],
+                vec![rect.min, rect.min + vec2(w * 0.428, 0.0), rect.min + vec2(w * 0.137, h * 0.184), rect.min + vec2(0.0, h * 0.099)],
                 navy,
                 egui::Stroke::NONE,
             ));
@@ -654,21 +684,12 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
             ));
             // Bottom navy institutional base + cyan accent wedge.
             p.add(egui::Shape::convex_polygon(
-                vec![
-                    rect.min + vec2(0.0, h * 0.916),
-                    rect.min + vec2(w, h * 0.595),
-                    rect.max,
-                    rect.min + vec2(0.0, h),
-                ],
+                vec![rect.min + vec2(0.0, h * 0.916), rect.min + vec2(w, h * 0.595), rect.max, rect.min + vec2(0.0, h)],
                 navy,
                 egui::Stroke::NONE,
             ));
             p.add(egui::Shape::convex_polygon(
-                vec![
-                    rect.min + vec2(w * 0.253, h),
-                    rect.min + vec2(w * 0.580, h * 0.873),
-                    rect.min + vec2(w * 0.680, h),
-                ],
+                vec![rect.min + vec2(w * 0.253, h), rect.min + vec2(w * 0.580, h * 0.873), rect.min + vec2(w * 0.680, h)],
                 cyan,
                 egui::Stroke::NONE,
             ));
@@ -920,11 +941,7 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
 
             // Top-right orange corner block.
             p.add(egui::Shape::convex_polygon(
-                vec![
-                    rect.min + vec2(w * 0.685, 0.0),
-                    rect.min + vec2(w, 0.0),
-                    rect.min + vec2(w * 0.685, h * 0.128),
-                ],
+                vec![rect.min + vec2(w * 0.685, 0.0), rect.min + vec2(w, 0.0), rect.min + vec2(w * 0.685, h * 0.128)],
                 orange,
                 egui::Stroke::NONE,
             ));
@@ -978,11 +995,7 @@ fn paint_fallback_cover_thumb(ui: &mut Ui, style_idx: usize, w: f32, h: f32, t: 
                 egui::Stroke::NONE,
             ));
             p.add(egui::Shape::convex_polygon(
-                vec![
-                    rect.min + vec2(w * 0.382, h * 0.744),
-                    rect.min + vec2(w * 0.570, h * 0.744),
-                    rect.min + vec2(w * 0.570, h * 0.820),
-                ],
+                vec![rect.min + vec2(w * 0.382, h * 0.744), rect.min + vec2(w * 0.570, h * 0.744), rect.min + vec2(w * 0.570, h * 0.820)],
                 mustard,
                 egui::Stroke::NONE,
             ));

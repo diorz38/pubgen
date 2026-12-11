@@ -2,10 +2,17 @@
 
 use serde_json::Value;
 use std::fs::File;
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::Read;
+#[cfg(test)]
+use std::io::Write;
+use std::path::Path;
+#[cfg(test)]
+use std::path::PathBuf;
+use zip::ZipArchive;
+#[cfg(test)]
+use zip::ZipWriter;
+#[cfg(test)]
 use zip::write::SimpleFileOptions;
-use zip::{ZipArchive, ZipWriter};
 
 pub const MANIFEST_NAME: &str = "pubgen.json";
 pub const METADATA_NAME: &str = "metadata.json";
@@ -15,8 +22,8 @@ pub const CACHED_LAYOUT_NAME: &str = "output/publication.designcraft";
 /// An in-memory representation of a `.pubgen` project container.
 #[derive(Clone, Debug, Default)]
 pub struct PubgenContainer {
+    #[cfg(test)]
     pub name: String,
-    pub path: Option<PathBuf>,
     pub metadata: Value,
     pub manifest: Option<Value>,
     pub glossary: Option<Value>,
@@ -26,6 +33,7 @@ pub struct PubgenContainer {
 }
 
 impl PubgenContainer {
+    #[cfg(test)]
     pub fn new(name: impl Into<String>) -> Self {
         Self { name: name.into(), metadata: Value::Object(Default::default()), ..Default::default() }
     }
@@ -36,8 +44,8 @@ impl PubgenContainer {
         let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid .pubgen zip archive {}: {e}", path.display()))?;
 
         let mut container = Self {
+            #[cfg(test)]
             name: path.file_stem().and_then(|s| s.to_str()).unwrap_or("project").to_string(),
-            path: Some(path.to_path_buf()),
             ..Default::default()
         };
 
@@ -107,6 +115,7 @@ impl PubgenContainer {
     }
 
     /// Save the container atomically by writing to `.tmp` first, then renaming.
+    #[cfg(test)]
     pub fn save(&self, destination: &Path) -> Result<(), String> {
         let tmp = tmp_path(destination);
         let file = File::create(&tmp).map_err(|e| format!("Create temp file {}: {e}", tmp.display()))?;
@@ -163,6 +172,7 @@ fn is_content_entry(name: &str) -> bool {
     name.starts_with("md/") || name.starts_with("csv/") || name.starts_with("content/") || name.starts_with("tables/")
 }
 
+#[cfg(test)]
 fn tmp_path(path: &Path) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
     s.push(".tmp");

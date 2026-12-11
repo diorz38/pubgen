@@ -197,7 +197,8 @@ mod framework {
             Text::new("Automated publication orchestrator and page-layout studio.").sizing(Sizing::FillWidth).show(ui);
             Text::new("Based on DesignCraft by the ArtCraft team.").shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
             Row::new().id_salt("about_links").wrap(true).show(ui, |ui, _| {
-                let _ = Link::new("Privacy Policy").url("https://diorz38.github.io/pubgen/privacy-policy.html".to_owned()).id_salt("privacy").show(ui);
+                let _ =
+                    Link::new("Privacy Policy").url("https://diorz38.github.io/pubgen/privacy-policy.html".to_owned()).id_salt("privacy").show(ui);
                 let _ = Link::new("GitHub").url("https://github.com/diorz38/pubgen".to_owned()).id_salt("github").show(ui);
             });
             Text::new(tr("Open source. No telemetry.")).role(TypeRole::Caption).shade(Shade::Muted).sizing(Sizing::FillWidth).show(ui);
@@ -239,7 +240,8 @@ mod framework {
                 .sizing(Sizing::FillWidth)
                 .show(ui);
             Row::new().id_salt("about_links").wrap(true).show(ui, |ui, _| {
-                for (text, key) in [("DesignCraft page", "appPage"), ("GitHub", "github"), ("getartcraft.com", "website"), ("Report an issue", "issues")]
+                for (text, key) in
+                    [("DesignCraft page", "appPage"), ("GitHub", "github"), ("getartcraft.com", "website"), ("Report an issue", "issues")]
                 {
                     if Link::new(tr(text)).url(links::get(key).unwrap_or_default().to_string()).id_salt(key).show(ui).clicked() {
                         *open = Some(key);
@@ -251,7 +253,8 @@ mod framework {
             Row::new().id_salt("about_siblings").wrap(true).show(ui, |ui, _| {
                 for (slug, name, what) in SIBLINGS {
                     let url = format!("{}/apps/{slug}", links::WEBSITE);
-                    if Button::new((*name).to_owned()).id_salt(("about_sibling", *slug)).tooltip(format!("{} — {url}", tr(what))).show(ui).clicked() {
+                    if Button::new((*name).to_owned()).id_salt(("about_sibling", *slug)).tooltip(format!("{} — {url}", tr(what))).show(ui).clicked()
+                    {
                         urls.push(url);
                     }
                 }

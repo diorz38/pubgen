@@ -1361,7 +1361,7 @@ pub fn apply_ingest_report_to_state(
                     }
                     if let Some(t2) = pc.settings.get("title2").filter(|s| !s.trim().is_empty()) {
                         pc.cover_title2 = t2.clone();
-                    } else if pc.settings.get("title_en").is_some() {
+                    } else if pc.settings.contains_key("title_en") {
                         pc.cover_title2.clear();
                     }
                     if let Some(ten) = pc.settings.get("title_en").or_else(|| pc.settings.get("title2")) {
@@ -1639,12 +1639,8 @@ pub fn apply_ingest_report_to_state(
             .collect();
     }
 
-    let ingested_content = pubgen_core::ProjectContent {
-        csv: report.csv.clone(),
-        text: text_entries.clone(),
-        assets: report.assets.clone(),
-        ..Default::default()
-    };
+    let ingested_content =
+        pubgen_core::ProjectContent { csv: report.csv.clone(), text: text_entries.clone(), assets: report.assets.clone(), ..Default::default() };
     let mut wb = pubgen_core::Workbook::from_project_content(&report.metadata, &ingested_content);
     for sheet in &mut wb.sheets {
         if let Some(card) = state.cards.iter().find(|c| {
@@ -2954,7 +2950,7 @@ fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::tr(lang, "Page Layout:")).font(FontId::proportional(11.0)).color(t.text_dim));
                     let combo_w = (ui.available_width() - 4.0).max(120.0);
-                    egui::ComboBox::from_id_salt("meta_page_layout_combo")
+                    crate::widgets::ComboBox::from_id_salt("meta_page_layout_combo")
                         .selected_text(
                             RichText::new(if state.page_layout_facing { facing_label } else { single_label }).font(FontId::proportional(11.0)),
                         )
@@ -2971,7 +2967,7 @@ fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::tr(lang, "Document Language:")).font(FontId::proportional(11.0)).color(t.text_dim));
                     let combo_w = (ui.available_width() - 4.0).max(120.0);
-                    egui::ComboBox::from_id_salt("meta_doc_lang_combo")
+                    crate::widgets::ComboBox::from_id_salt("meta_doc_lang_combo")
                         .selected_text(RichText::new(crate::i18n::tr(lang, &state.doc_language)).font(FontId::proportional(11.0)))
                         .width(combo_w)
                         .show_ui(ui, |ui| {
@@ -2985,7 +2981,7 @@ fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorW
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::tr(lang, "Paper Size:")).font(FontId::proportional(11.0)).color(t.text_dim));
                     let combo_w = (ui.available_width() - 4.0).max(120.0);
-                    egui::ComboBox::from_id_salt("meta_paper_size_combo")
+                    crate::widgets::ComboBox::from_id_salt("meta_paper_size_combo")
                         .selected_text(RichText::new(&state.paper_size).font(FontId::proportional(11.0)))
                         .width(combo_w)
                         .show_ui(ui, |ui| {
@@ -3707,7 +3703,7 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
             CardKind::Divider => crate::i18n::tr(lang, "Divider"),
         };
 
-        egui::ComboBox::from_id_salt("add_card_kind_combo")
+        crate::widgets::ComboBox::from_id_salt("add_card_kind_combo")
             .selected_text(RichText::new(kind_label).font(FontId::proportional(11.0)))
             .width(110.0)
             .show_ui(ui, |ui| {
@@ -4531,7 +4527,7 @@ fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Orchestrator
                 }
             };
 
-            egui::ComboBox::from_id_salt("profile_select_combo")
+            crate::widgets::ComboBox::from_id_salt("profile_select_combo")
                 .selected_text(RichText::new(current_label).font(FontId::proportional(11.0)))
                 .width(ui.available_width() - 8.0)
                 .show_ui(ui, |ui| {
@@ -5327,7 +5323,7 @@ fn render_chart_options_form(
             // Section 1: Archetype selection
             ui.horizontal(|ui| {
                 ui.label(RichText::new(crate::i18n::tr(lang, "Chart Archetype:")).font(semibold(11.0)));
-                egui::ComboBox::from_id_salt("chart_archetype_select").selected_text(&card.chart_type).width(260.0).show_ui(ui, |ui| {
+                crate::widgets::ComboBox::from_id_salt("chart_archetype_select").selected_text(&card.chart_type).width(260.0).show_ui(ui, |ui| {
                     for (ct_val, ct_display) in [
                         ("Line Chart (Markers)", "Line Chart (Markers)"),
                         ("Smooth Line Chart (Spline)", "Smooth Line Chart (Spline)"),
@@ -5447,13 +5443,16 @@ fn render_chart_options_form(
             ui.label(RichText::new(crate::i18n::tr(lang, "Formatting & Display Options:")).font(semibold(11.0)).color(t.text_strong));
             ui.horizontal(|ui| {
                 ui.label(RichText::new(crate::i18n::tr(lang, "Value Format:")).font(FontId::proportional(11.0)).color(t.text));
-                egui::ComboBox::from_id_salt("chart_val_fmt_select").selected_text(&card.chart_value_format).width(160.0).show_ui(ui, |ui| {
-                    for fmt_label in ["Number (1.234,5)", "Percentage (%)", "Currency IDR (Rp)"] {
-                        if ui.selectable_label(card.chart_value_format == fmt_label, fmt_label).clicked() {
-                            card.chart_value_format = fmt_label.into();
+                crate::widgets::ComboBox::from_id_salt("chart_val_fmt_select").selected_text(&card.chart_value_format).width(160.0).show_ui(
+                    ui,
+                    |ui| {
+                        for fmt_label in ["Number (1.234,5)", "Percentage (%)", "Currency IDR (Rp)"] {
+                            if ui.selectable_label(card.chart_value_format == fmt_label, fmt_label).clicked() {
+                                card.chart_value_format = fmt_label.into();
+                            }
                         }
-                    }
-                });
+                    },
+                );
 
                 ui.add_space(8.0);
                 ui.label(RichText::new(crate::i18n::tr(lang, "Max Override:")).font(FontId::proportional(11.0)).color(t.text_dim));
@@ -5780,7 +5779,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
                                 ui.horizontal(|ui| {
                                     ui.label(RichText::new(crate::i18n::tr(lang, "Content Type:")).font(semibold(11.0)).color(t.text_strong));
-                                    egui::ComboBox::from_id_salt("card_edit_kind_select")
+                                    crate::widgets::ComboBox::from_id_salt("card_edit_kind_select")
                                         .selected_text(format!("{} {}", card.kind.icon(), card.kind.label(lang)))
                                         .width(180.0)
                                         .show_ui(ui, |ui| {
@@ -5840,7 +5839,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
                                     ui.horizontal(|ui| {
                                         ui.label(RichText::new(crate::i18n::tr(lang, "Source:")).font(semibold(11.0)).color(t.text_strong));
-                                        egui::ComboBox::from_id_salt("card_source_select_box")
+                                        crate::widgets::ComboBox::from_id_salt("card_source_select_box")
                                             .selected_text(if card.source.is_empty() { "Tanpa sumber" } else { &card.source })
                                             .width(240.0)
                                             .show_ui(ui, |ui| {
@@ -5872,7 +5871,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                     egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.field_border)).corner_radius(CornerRadius::same(t.radius)).inner_margin(Margin::same(8)).show(ui, |ui| {
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Source:")).font(semibold(11.0)).color(t.text_strong));
-                                            egui::ComboBox::from_id_salt("cover_source_select_box")
+                                            crate::widgets::ComboBox::from_id_salt("cover_source_select_box")
                                                 .selected_text(if card.source.is_empty() { "Tanpa sumber" } else { &card.source })
                                                 .width(220.0)
                                                 .show_ui(ui, |ui| {
@@ -6027,7 +6026,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                         ui.separator();
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Table Style:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt("table_style_select")
+                                            crate::widgets::ComboBox::from_id_salt("table_style_select")
                                                 .selected_text(&card.table_style)
                                                 .width(180.0)
                                                 .show_ui(ui, |ui| {
@@ -6041,7 +6040,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Table Theme:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt("table_theme_select")
+                                            crate::widgets::ComboBox::from_id_salt("table_theme_select")
                                                 .selected_text(&card.table_theme)
                                                 .width(180.0)
                                                 .show_ui(ui, |ui| {
@@ -6055,7 +6054,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Table Layout:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt("table_layout_select")
+                                            crate::widgets::ComboBox::from_id_salt("table_layout_select")
                                                 .selected_text(&card.table_layout_preset)
                                                 .width(180.0)
                                                 .show_ui(ui, |ui| {
@@ -6094,7 +6093,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                                 ui.vertical(|ui| {
                                                     ui.horizontal(|ui| {
                                                         ui.label(RichText::new(crate::i18n::tr(lang, "Chart Archetype:")).font(semibold(11.0)).color(t.text_strong));
-                                                        egui::ComboBox::from_id_salt(format!("card_quick_archetype_{}", card.chapter_id))
+                                                        crate::widgets::ComboBox::from_id_salt(format!("card_quick_archetype_{}", card.chapter_id))
                                                             .selected_text(&card.chart_type)
                                                             .width(220.0)
                                                             .show_ui(ui, |ui| {
@@ -6181,7 +6180,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                                         }
                                                     });
 
-                                                egui::ComboBox::from_id_salt("map_stock_select")
+                                                crate::widgets::ComboBox::from_id_salt("map_stock_select")
                                                     .selected_text(&selected_display)
                                                     .width(260.0)
                                                     .show_ui(ui, |ui| {
@@ -6237,7 +6236,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Map Type:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt("map_type_select")
+                                            crate::widgets::ComboBox::from_id_salt("map_type_select")
                                                 .selected_text(&card.map_chart_type)
                                                 .width(220.0)
                                                 .show_ui(ui, |ui| {
@@ -6251,7 +6250,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Classification:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt("map_class_select")
+                                            crate::widgets::ComboBox::from_id_salt("map_class_select")
                                                 .selected_text(&card.map_classification)
                                                 .width(220.0)
                                                 .show_ui(ui, |ui| {
@@ -6265,7 +6264,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
 
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Color Palette:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt("map_palette_select")
+                                            crate::widgets::ComboBox::from_id_salt("map_palette_select")
                                                 .selected_text(&card.map_color_palette)
                                                 .width(220.0)
                                                 .show_ui(ui, |ui| {
@@ -6286,7 +6285,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                         ui.label(RichText::new(crate::i18n::tr(lang, "Image & Illustration Settings:")).font(semibold(11.0)).color(t.text_strong));
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Placement Area:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt("image_area_select")
+                                            crate::widgets::ComboBox::from_id_salt("image_area_select")
                                                 .selected_text(&card.image_area)
                                                 .width(200.0)
                                                 .show_ui(ui, |ui| {
@@ -6304,7 +6303,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                         ui.label(RichText::new(crate::i18n::tr(lang, "Table of Contents (TOC) Settings:")).font(semibold(11.0)).color(t.text_strong));
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "TOC Style:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt(("toc_style_select", card.page, card.chapter_id.as_str()))
+                                            crate::widgets::ComboBox::from_id_salt(("toc_style_select", card.page, card.chapter_id.as_str()))
                                                 .selected_text(&card.toc_style)
                                                 .width(200.0)
                                                 .show_ui(ui, |ui| {
@@ -6339,7 +6338,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                                 ui.label(RichText::new(crate::i18n::tr(lang, "Tata Letak (Layout):")).font(semibold(11.0)));
                                                 let layouts = ["Standard", "TablePage (BPS Catalog)"];
                                                 let cur_layout = layouts.get(card.toc_layout_style).copied().unwrap_or(layouts[0]);
-                                                egui::ComboBox::from_id_salt(("toc_layout_style_select", card.page, card.chapter_id.as_str()))
+                                                crate::widgets::ComboBox::from_id_salt(("toc_layout_style_select", card.page, card.chapter_id.as_str()))
                                                     .selected_text(cur_layout)
                                                     .width(180.0)
                                                     .show_ui(ui, |ui| {
@@ -6445,7 +6444,7 @@ fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, state: &mut 
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Section Prefix:")).font(semibold(11.0)));
                                             ui.add(egui::TextEdit::singleline(&mut card.section_prefix).desired_width(80.0));
                                             ui.label(RichText::new(crate::i18n::tr(lang, "Numbering Style:")).font(semibold(11.0)));
-                                            egui::ComboBox::from_id_salt("num_style_select")
+                                            crate::widgets::ComboBox::from_id_salt("num_style_select")
                                                 .selected_text(&card.numbering_style)
                                                 .width(100.0)
                                                 .show_ui(ui, |ui| {

@@ -106,10 +106,7 @@ impl WorkbookSheet {
                 ColumnNode { label_id: "Nilai 1".into(), label_en: Some("Value 1".into()), children: vec![] },
                 ColumnNode { label_id: "Nilai 2".into(), label_en: Some("Value 2".into()), children: vec![] },
             ],
-            rows: vec![
-                vec!["Item A".into(), "100".into(), "120".into()],
-                vec!["Item B".into(), "85".into(), "95".into()],
-            ],
+            rows: vec![vec!["Item A".into(), "100".into(), "120".into()], vec!["Item B".into(), "85".into(), "95".into()]],
             footer_row_count: 0,
             notes: vec![TableNoteItem { kind: "Sumber".into(), text_id: "BPS".into(), text_en: Some("BPS-Statistics Indonesia".into()) }],
             theme_override: None,
@@ -289,17 +286,9 @@ impl Workbook {
         if trimmed.is_empty() {
             return None;
         }
-        let stem = trimmed
-            .rsplit('/')
-            .next()
-            .unwrap_or(trimmed)
-            .trim_end_matches(".csv")
-            .trim_end_matches(".rtf")
-            .trim_end_matches(".json");
+        let stem = trimmed.rsplit('/').next().unwrap_or(trimmed).trim_end_matches(".csv").trim_end_matches(".rtf").trim_end_matches(".json");
         self.sheets.iter().position(|s| {
-            s.id.eq_ignore_ascii_case(trimmed)
-                || s.id.eq_ignore_ascii_case(stem)
-                || s.virtual_source_path().eq_ignore_ascii_case(trimmed)
+            s.id.eq_ignore_ascii_case(trimmed) || s.id.eq_ignore_ascii_case(stem) || s.virtual_source_path().eq_ignore_ascii_case(trimmed)
         })
     }
 
@@ -595,11 +584,7 @@ pub fn starter_story(heading: &str, body: &str) -> designcraft_doc::Story {
 }
 
 pub fn sanitize_sheet_id(raw: &str) -> String {
-    let cleaned: String = raw
-        .trim()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
-        .collect();
+    let cleaned: String = raw.trim().chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
     if cleaned.is_empty() { "sheet".into() } else { cleaned }
 }
 

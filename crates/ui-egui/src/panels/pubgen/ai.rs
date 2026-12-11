@@ -535,7 +535,7 @@ fn groq_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDial
         if dialog.groq_models.is_empty() {
             ui.add(egui::TextEdit::singleline(&mut dialog.groq_model).hint_text("e.g. openai/gpt-oss-20b").desired_width(220.0));
         } else {
-            egui::ComboBox::from_id_salt("pubgen_ai_groq_model")
+            crate::widgets::ComboBox::from_id_salt("pubgen_ai_groq_model")
                 .selected_text(if dialog.groq_model.is_empty() { "Pick a model" } else { dialog.groq_model.as_str() })
                 .width(280.0)
                 .show_ui(ui, |ui| {
@@ -618,7 +618,7 @@ fn custom_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDi
         if dialog.custom_models.is_empty() {
             ui.add(egui::TextEdit::singleline(&mut dialog.custom_model).hint_text("e.g. gpt-4o-mini").desired_width(220.0));
         } else {
-            egui::ComboBox::from_id_salt("pubgen_ai_custom_model")
+            crate::widgets::ComboBox::from_id_salt("pubgen_ai_custom_model")
                 .selected_text(if dialog.custom_model.is_empty() { "Pick a model" } else { dialog.custom_model.as_str() })
                 .width(280.0)
                 .show_ui(ui, |ui| {
@@ -666,7 +666,7 @@ fn local_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDia
         if dialog.local_models.is_empty() {
             ui.add(egui::TextEdit::singleline(&mut dialog.local_model).hint_text("e.g. qwen2.5:7b (ollama pull …)").desired_width(220.0));
         } else {
-            egui::ComboBox::from_id_salt("pubgen_ai_local_model")
+            crate::widgets::ComboBox::from_id_salt("pubgen_ai_local_model")
                 .selected_text(if dialog.local_model.is_empty() { "Pick a model" } else { dialog.local_model.as_str() })
                 .width(280.0)
                 .show_ui(ui, |ui| {
@@ -2235,7 +2235,12 @@ pub fn backend_config_from_prefs(app: &DesignApp) -> Option<BackendConfig> {
         return None;
     }
     if cfg.model.is_empty() || cfg.base_url.is_empty() {
-        log::warn!("ai-translate: backend rejected (provider={} model_empty={} base_url_empty={})", cfg.provider, cfg.model.is_empty(), cfg.base_url.is_empty());
+        log::warn!(
+            "ai-translate: backend rejected (provider={} model_empty={} base_url_empty={})",
+            cfg.provider,
+            cfg.model.is_empty(),
+            cfg.base_url.is_empty()
+        );
         return None;
     }
     if !cfg.base_url.starts_with("http://") && !cfg.base_url.starts_with("https://") {
@@ -3089,11 +3094,7 @@ pub fn execute_translate_selected_page(app: &mut DesignApp, st: &mut PubgenState
     };
     let review_target = detect_page_target(app, page_idx);
     let table_target = detect_table_page_target(app, page_idx);
-    log::info!(
-        "ai-translate: selected page={page_idx} review_target={} table_target={}",
-        review_target.is_some(),
-        table_target.is_some()
-    );
+    log::info!("ai-translate: selected page={page_idx} review_target={} table_target={}", review_target.is_some(), table_target.is_some());
 
     if let Some(target) = table_target {
         let mut units = collect_table_page_units(app, &target, &st.glossary);

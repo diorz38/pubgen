@@ -265,7 +265,15 @@ pub fn ingest_workbook(path: &Path) -> Result<IngestReport, IngestError> {
             }
         }
 
-        metadata.cards.push(PublicationCard { id: file_name, kind, scope, source: card_source, card_source: None, title: card_title, settings: card_settings });
+        metadata.cards.push(PublicationCard {
+            id: file_name,
+            kind,
+            scope,
+            source: card_source,
+            card_source: None,
+            title: card_title,
+            settings: card_settings,
+        });
     }
 
     Ok(IngestReport { profile_id: profile_id.to_string(), metadata, csv, text: texts, assets, warnings })

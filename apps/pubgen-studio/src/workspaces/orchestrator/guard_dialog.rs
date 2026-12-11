@@ -24,11 +24,6 @@ impl RecompileGuardDialog {
         Self { open: false, existing_filename: "publication.designcraft".to_string() }
     }
 
-    pub fn prompt(&mut self, filename: impl Into<String>) {
-        self.existing_filename = filename.into();
-        self.open = true;
-    }
-
     pub fn show(&mut self, ctx: &egui::Context) -> GuardDialogAction {
         if !self.open {
             return GuardDialogAction::None;

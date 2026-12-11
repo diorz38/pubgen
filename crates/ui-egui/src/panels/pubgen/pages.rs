@@ -8058,9 +8058,7 @@ Tabel,01.02,Tabel Kedua,\"{}\"\n",
         app.run("layout.section", json!({"page": 1, "startNumber": 1, "style": "lowerRoman"})).unwrap();
         app.run("layout.section", json!({"page": 4, "startNumber": 1, "style": "arabic"})).unwrap();
 
-        let frame_res = app
-            .run("frame.create", json!({"spread": 0, "rect": [36.0, 36.0, 500.0, 400.0], "content": "text"}))
-            .unwrap();
+        let frame_res = app.run("frame.create", json!({"spread": 0, "rect": [36.0, 36.0, 500.0, 400.0], "content": "text"})).unwrap();
         let fid = frame_res.get("id").and_then(Value::as_u64).unwrap();
         app.run(
             "text.insert",

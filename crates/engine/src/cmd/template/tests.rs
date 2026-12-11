@@ -422,7 +422,7 @@ fn test_canonical_assets_catalog_discovery() {
     let catalog = scan_template_catalog(&path);
     assert!(!catalog.is_empty(), "Canonical templates should be discovered in {path:?}");
     let covers: Vec<_> = catalog.iter().filter(|t| t.category == "covers").collect();
-    assert_eq!(covers.len(), 14, "Should discover 14 canonical cover templates");
+    assert_eq!(covers.len(), 20, "Should discover 20 canonical cover templates");
 }
 
 #[test]
@@ -485,8 +485,9 @@ fn test_canonical_cover_templates_are_distinct_designs() {
         let mut shapes = Vec::new();
         let mut kicker_and_headline = Vec::new();
         for spread in &doc.spreads {
-            artwork(&spread.items, &mut shapes);
-            headline(&spread.items, &mut kicker_and_headline);
+            let spread_items: Vec<_> = spread.items.iter().cloned().collect();
+            artwork(&spread_items, &mut shapes);
+            headline(&spread_items, &mut kicker_and_headline);
         }
         shapes.sort();
         let signature = shapes.join("|");
@@ -535,7 +536,7 @@ fn test_canonical_cover_templates_carry_their_slots() {
         .filter(|p| p.extension().is_some_and(|x| x == "designcraft"))
         .collect();
     files.sort();
-    assert_eq!(files.len(), 14, "fourteen canonical covers: {files:?}");
+    assert_eq!(files.len(), 20, "twenty canonical covers: {files:?}");
 
     for path in &files {
         let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
@@ -559,7 +560,8 @@ fn test_canonical_cover_templates_carry_their_slots() {
         }
         let mut labels = Vec::new();
         for spread in &doc.spreads {
-            tags(&spread.items, &mut labels);
+            let spread_items: Vec<_> = spread.items.iter().cloned().collect();
+            tags(&spread_items, &mut labels);
         }
         let keys: Vec<(SlotType, String)> = labels.iter().filter_map(|l| parse_slot_tag(l)).map(|t| (t.kind, t.key.to_string())).collect();
         let parts: Vec<(SlotType, String, u32)> =
