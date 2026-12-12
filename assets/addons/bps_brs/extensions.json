@@ -29,6 +29,8 @@
     "heading_size_pt": 14.0,
     "body_font": "Lato",
     "body_size_pt": 9.5,
+    "table_font_size_pt": 8.0,
+    "table_gap_below_title_pt": 2.0,
     "space_after_pt": 4.0,
     "tight_wrap_images": false,
     "anchor_signature": false

@@ -143,12 +143,15 @@ pub(super) fn apply_row_section_and_styles(app: &mut DesignApp, tracker: &mut Se
     if tracker.is_dda && is_front_matter {
         if !tracker.front_matter_sec_created {
             let start_page = row.page_before + 1;
+            let pn = pubgen_core::addons::builtin_addon_extensions("bps_dda").and_then(|e| e.page_numbering);
+            let style = pn.as_ref().and_then(|p| p.front_matter_style.as_deref()).unwrap_or("lowerRoman");
+            let start_num = pn.as_ref().and_then(|p| p.front_matter_start).unwrap_or(1);
             let _ = app.run(
                 "layout.section",
                 serde_json::json!({
                     "page": start_page,
-                    "startNumber": 1,
-                    "style": "lowerRoman",
+                    "startNumber": start_num,
+                    "style": style,
                     "marker": "",
                 }),
             );
@@ -166,9 +169,12 @@ pub(super) fn apply_row_section_and_styles(app: &mut DesignApp, tracker: &mut Se
             });
             let mut params = serde_json::json!({ "page": start_page, "marker": marker });
             if tracker.is_dda {
-                params["style"] = serde_json::json!("arabic");
+                let pn = pubgen_core::addons::builtin_addon_extensions("bps_dda").and_then(|e| e.page_numbering);
+                let style = pn.as_ref().and_then(|p| p.body_style.as_deref()).unwrap_or("arabic");
+                let start_num = pn.as_ref().and_then(|p| p.body_start).unwrap_or(1);
+                params["style"] = serde_json::json!(style);
                 if !tracker.body_sec_created {
-                    params["startNumber"] = serde_json::json!(1);
+                    params["startNumber"] = serde_json::json!(start_num);
                     tracker.body_sec_created = true;
                 }
             }

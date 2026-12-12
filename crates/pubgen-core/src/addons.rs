@@ -206,6 +206,10 @@ pub struct ParagraphLayoutSpec {
     #[serde(default)]
     pub body_size_pt: Option<f64>,
     #[serde(default)]
+    pub table_font_size_pt: Option<f64>,
+    #[serde(default)]
+    pub table_gap_below_title_pt: Option<f64>,
+    #[serde(default)]
     pub space_after_pt: Option<f64>,
     #[serde(default)]
     pub tight_wrap_images: bool,

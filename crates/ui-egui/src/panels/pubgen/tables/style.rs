@@ -264,8 +264,12 @@ pub(super) fn apply_table_alignment_and_typography(
 
     let fam = st.body_font();
     let base_font_size = 9.0;
+    let profile_table_size =
+        pubgen_core::addons::builtin_addon_extensions(&st.active_profile().id).and_then(|e| e.paragraph_layout).and_then(|p| p.table_font_size_pt);
     let table_font_size = if let Some(delta) = active_theme.font_size_delta {
         (base_font_size + delta as f64).max(6.0)
+    } else if let Some(sz) = profile_table_size {
+        sz
     } else if is_brs {
         8.0
     } else {

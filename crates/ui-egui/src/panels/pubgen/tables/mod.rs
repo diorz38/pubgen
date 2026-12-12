@@ -143,7 +143,10 @@ fn resolve_table_target(
                 }
             }
 
-            let gap_below_title = if st.active_profile().id == "bps_brs" { 2.0 } else { 6.0 };
+            let gap_below_title = pubgen_core::addons::builtin_addon_extensions(&st.active_profile().id)
+                .and_then(|e| e.paragraph_layout)
+                .and_then(|p| p.table_gap_below_title_pt)
+                .unwrap_or(6.0);
             let table_y0 = if title_bottom > margin.y0 { title_bottom + gap_below_title } else { margin.y0 };
             let available_h = (margin.y1 - table_y0).max(60.0);
             let max_table_h = if has_footnote { (available_h - note_reserve_h).max(40.0) } else { available_h };
