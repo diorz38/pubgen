@@ -592,6 +592,33 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
         let _ = crate::dock::pubgen::toc::generate_toc(app, &toc_st, target_page, &plan, false);
     }
 
+    // Apply per-card Header & Footer overrides saved from the card edit modal.
+    for card in state.cards.iter().filter(|c| c.hf_enabled && c.kind != CardKind::Cover) {
+        let mut hf_st = st.clone();
+        hf_st.hf_scope = if card.hf_scope_forward { 4 } else { 3 };
+        hf_st.hf_scope_start = card.page.max(1);
+        hf_st.hf_scope_end = card.page.max(1);
+        if !card.hf_style.trim().is_empty() {
+            hf_st.hf_style = card.hf_style.clone();
+        }
+        hf_st.hf_sided = card.hf_sided;
+        hf_st.hf_header_single = card.hf_header_single.clone();
+        hf_st.hf_header_left = card.hf_header_left.clone();
+        hf_st.hf_header_right = card.hf_header_right.clone();
+        hf_st.hf_footer_single = card.hf_footer_single.clone();
+        hf_st.hf_footer_left = card.hf_footer_left.clone();
+        hf_st.hf_footer_right = card.hf_footer_right.clone();
+        hf_st.hf_header_rule = card.hf_header_rule;
+        hf_st.hf_footer_rule = card.hf_footer_rule;
+        if card.hf_header_offset > 0.0 {
+            hf_st.hf_header_offset = card.hf_header_offset;
+        }
+        if card.hf_footer_offset > 0.0 {
+            hf_st.hf_footer_offset = card.hf_footer_offset;
+        }
+        let _ = crate::dock::pubgen::header_footer::execute_apply_header_footer(app, &hf_st);
+    }
+
     // A translation job still in flight has not written any memory entry yet, so the pages above
     // rendered the previous memory and the English column keeps the Indonesian body — which looks
     // exactly like the bug being fixed. Say so instead of letting the user re-report it.
