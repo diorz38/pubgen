@@ -18,8 +18,11 @@ hero:
 
 features:
   - icon: 🔀
-    title: Mode Ganda — Orchestrator & DesignCraft
-    details: Satu aplikasi, dua ruang kerja. Orchestrator menyusun publikasi dari sumber data; DesignCraft membuka kanvas tata letak penuh untuk merapikan tipografi, tabel, dan halaman hasil generate. Beralih lewat pil mode di bilah atas.
+    title: Tiga Ruang Kerja — DesignCraft, Orchestrator & Workbook
+    details: Satu aplikasi, tiga ruang kerja. Orchestrator menyusun kartu publikasi dan menerbitkan PDF; Workbook menyunting tabel, grafik, metadata sampul, dan naskah WYSIWYG secara native di dalam paket .pubgen; DesignCraft membuka kanvas tata letak penuh. Beralih lewat pil mode di bilah atas.
+  - icon: 📗
+    title: Content Workbook Native
+    details: Pengganti berkas .xlsx dan .rtf eksternal yang tersimpan di workbook.json dalam paket .pubgen. Dilengkapi strip tab sheet bergaya Excel (CoverMeta, Table, Chart, RichDoc), editor naskah WYSIWYG (Body, Heading 1–3, toggle ID | EN, impor .rtf), serta Sync Workbook -> Cards non-destruktif.
   - icon: 🗂️
     title: Alur Kartu Publikasi
     details: Sumber diimpor menjadi kartu halaman — Sampul, Paragraf, Grafik, Peta Tematik, Tabel, Gambar, Daftar Isi, Pembatas — di tab Struktur Halaman, lengkap dengan QA Preflight, Visual Live Preview, dan Log Eksekusi.
@@ -28,7 +31,7 @@ features:
     details: Susun kartu, lalu tekan Generate Publikasi atau Generate & Rilis PDF. Bila kanvas sudah pernah diedit manual, Konfirmasi Kompilasi Ulang menawarkan simpan versi baru, timpa, atau batal — tidak ada perubahan yang hilang diam-diam.
   - icon: 📦
     title: Satu Berkas Proyek (.pubgen)
-    details: Metadata, sumber CSV/RTF, aset, glosarium, memori terjemahan, dan tata letak hasil kompilasi tersimpan dalam satu paket .pubgen yang portabel dan bisa dibuka kembali persis di titik terakhir.
+    details: Metadata, Content Workbook (workbook.json), sumber CSV/RTF, aset, glosarium, memori terjemahan, dan tata letak hasil kompilasi tersimpan dalam satu paket .pubgen yang portabel dan bisa dibuka kembali persis di titik terakhir.
   - icon: 📗
     title: Sampul Instan
     details: Sampul korporat eksekutif lengkap dengan geometri modern, bayangan lembut, foto terpotong rapi, dan tipografi resmi — depan, dalam, dan belakang, dengan 19 gaya vektor plus sampul AI Base.
@@ -48,7 +51,7 @@ features:
 
 ## Antarmuka PubGen Studio
 
-Satu jendela, dua mode. **Orchestrator** adalah beranda dan ruang kerja publikasi: impor buku kerja atau buka paket `.pubgen`, pilih profil, lalu periksa kartu halaman sebelum diterbitkan.
+Satu jendela, tiga mode. **Orchestrator** adalah beranda dan ruang kerja publikasi: impor buku kerja atau buka paket `.pubgen`, pilih profil, lalu periksa kartu halaman sebelum diterbitkan. Mode **Workbook** menyunting isi tabel, grafik, dan naskah secara native sebelum disinkronkan ke kartu. Lihat panduan [Content Workbook](/guide/16-workbook).
 
 ![Beranda Orchestrator PubGen Studio: pil mode, kartu profil publikasi, dan daftar dokumen terakhir](../images/pgs-orchestrator-home.png)
 

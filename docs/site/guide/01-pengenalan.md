@@ -2,7 +2,7 @@
 
 **PubGen Studio (PGS)** adalah aplikasi generator publikasi untuk Windows x64 yang berjalan di atas mesin tata letak DesignCraft. Satu jendela, dua mode: **Orchestrator** untuk menyusun publikasi dari sumber data, dan **DesignCraft** untuk merapikan halaman secara manual.
 
-Rilis terbaru adalah **v0.22.0-pgs.0.9.12** (`designcraft-0.22.0-pgs.0.9.12-windows-x64-portable.zip`), dipaketkan sebagai aplikasi portabel Windows x64 dengan berkas program **`pgs.exe`**. Di folder yang sama terdapat `pgs-cli.exe` (kompilasi dan terjemahan tanpa antarmuka), `pgs-export.exe` (paket `.pubgen`/XLSX menjadi manifest), dan `designcraft-cli.exe` (penjalan skrip mesin DesignCraft). Preferensi, log, dan pemulihan disimpan di folder `DesignCraftData/` persis di samping `pgs.exe`; tidak ada installer dan tidak ada tulisan ke `%APPDATA%`.
+Rilis terbaru adalah **v0.22.0-pgs.0.10.0** (`designcraft-0.22.0-pgs.0.10.0-windows-x64-portable.zip`), dipaketkan sebagai aplikasi portabel Windows x64 dengan berkas program **`pgs.exe`**, dan tersedia pula paket Microsoft Store (`pgs-0.10.0.0-windows-x64.msix`). Di folder yang sama terdapat `pgs-cli.exe` (kompilasi dan terjemahan tanpa antarmuka), `pgs-export.exe` (paket `.pubgen`/XLSX menjadi manifest), dan `designcraft-cli.exe` (penjalan skrip mesin DesignCraft). Preferensi, log, dan pemulihan disimpan di folder `DesignCraftData/` persis di samping `pgs.exe`; tidak ada installer dan tidak ada tulisan ke `%APPDATA%`.
 
 Dalam aplikasi tata letak konvensional (seperti Adobe InDesign atau QuarkXPress), pembuatan publikasi statistik setebal ratusan halaman (seperti buku *Kecamatan Dalam Angka*, *Kabupaten Dalam Angka*, atau Laporan Tahunan) menuntut ratusan langkah manual yang memakan waktu: menggambar kotak teks satu per satu, mengatur gaya judul, merapikan batas tabel, memasukkan logo, dan menyusun titik-titik daftar isi.
 
@@ -23,7 +23,7 @@ PGS mengotomatiskan seluruh alur kerja tersebut:
 
 ## 2. Mengenal PubGen Studio: dua mode dan bilah menunya
 
-Saat PGS dibuka tanpa berkas, aplikasi masuk ke **mode Orchestrator** — beranda tempat publikasi dimulai. Di kiri bilah atas, setelah ikon Home, ada dua **pil mode**: `DesignCraft | Orchestrator`. Pil yang aktif ditandai seleksi terisi dan bingkai aksen; arahkan kursor ke pil untuk melihat keterangannya (*Studio Tata Letak DesignCraft* / *Orkestrator Publikasi*). Memilih **Orchestrator** juga mengaktifkan panel PubGen.
+Saat PGS dibuka tanpa berkas, aplikasi masuk ke **mode Orchestrator** — beranda tempat publikasi dimulai. Di kiri bilah atas, setelah ikon Home, ada tiga **pil mode**: `DesignCraft | Orchestrator | Workbook`. Pil yang aktif ditandai seleksi terisi dan bingkai aksen; arahkan kursor ke pil untuk melihat keterangannya (*Studio Tata Letak DesignCraft* / *Orkestrator Publikasi* / *Content Workbook*). Memilih **Orchestrator** juga mengaktifkan panel PubGen, sedangkan memilih **Workbook** membuka editor isi native terpisah dari kartu publikasi (lihat [§17 Content Workbook](/guide/16-workbook)).
 
 Aturan peluncuran aplikasi:
 
@@ -103,7 +103,7 @@ Tiga tab: **Sumber & Konten**, **Profil & Eksekusi**, dan **Translation Review**
 
 **Paket `.pubgen`**
 
-Proyek 0.9 adalah paket portabel: berkas ZIP berisi `pubgen.json`, `metadata.json`, `glossary.json`, folder `csv/`, `md/` (atau `rtf/`), `assets/`, dan opsional `template.designcraft`. Tata letak hasil kompilasi dapat disimpan di samping paket. Gunakan **Berkas ▸ Save Publication (.pubgen)** untuk menyimpan workspace ke paketnya, **Open Publication (.pubgen)…** untuk membuka, serta **Import/Export Excel Workbook (.xlsx)** untuk bolak-balik data dengan Excel. Manifest `pubgen_project.json` tetap dipakai sebagai kontrak compiler/CLI (§10), bukan sebagai berkas proyek sehari-hari.
+Proyek `.pubgen` adalah paket portabel: berkas ZIP berisi `pubgen.json`, `metadata.json`, `workbook.json` (Content Workbook native mulai v0.10.0), `glossary.json`, folder `csv/`, `md/` (atau `rtf/`), `assets/`, dan opsional `template.designcraft`. Tata letak hasil kompilasi dapat disimpan di samping paket. Gunakan **Berkas ▸ Save Publication (.pubgen)** untuk menyimpan workspace ke paketnya, **Open Publication (.pubgen)…** untuk membuka, serta **Import/Export Excel Workbook (.xlsx)** (dialog file native non-blocking) untuk bolak-balik data dengan Excel. Manifest `pubgen_project.json` tetap dipakai sebagai kontrak compiler/CLI (§10), bukan sebagai berkas proyek sehari-hari.
 
 ### Mode DesignCraft
 
@@ -117,7 +117,7 @@ Semua yang dihasilkan generator adalah dokumen DesignCraft biasa yang bisa diedi
 
 ### Beralih mode
 
-- Cara utama: pil **DesignCraft | Orchestrator** di kiri bilah atas, atau baris mode di menu **Tampilan** (**Orkestrator Publikasi** / **Studio Tata Letak DesignCraft**).
+- Cara utama: pil **DesignCraft | Orchestrator | Workbook** di kiri bilah atas, atau baris mode di menu **Tampilan** (**Orkestrator Publikasi** / **Studio Tata Letak DesignCraft**).
 - **Bantuan ▸ Show DesignCraft Menus / Show PubGen Menus** masih ada, tetapi hanya menukar bilah menu dalam mode Orchestrator — bukan pengalih mode. Aplikasi yang baru dibuka selalu mulai di mode **Orchestrator**.
 
 ### Panel PubGen (mode DesignCraft)
