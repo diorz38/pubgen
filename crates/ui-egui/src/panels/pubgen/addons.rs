@@ -803,7 +803,9 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                     trigger_market_fetch(&ctx);
                 }
                 let filter_id = egui::Id::unique("pubgen_market_access_filter");
+                let cat_filter_id = egui::Id::unique("pubgen_market_category_filter");
                 let mut access_filter = ctx.data(|d| d.get_temp::<u8>(filter_id)).unwrap_or(0);
+                let mut category_filter = ctx.data(|d| d.get_temp::<String>(cat_filter_id)).unwrap_or_default();
                 let mut refresh_market = false;
                 let mut install_entry: Option<MarketAddonEntry> = None;
 
@@ -812,38 +814,81 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                     (guard.loading, guard.downloading_id.clone(), guard.registry.clone(), guard.error.clone())
                 };
 
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut access_filter, 0, "All");
-                    ui.selectable_value(&mut access_filter, 1, "Free");
-                    ui.selectable_value(&mut access_filter, 2, "Paid");
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!loading, egui::Button::new(if loading { "Refreshing…" } else { "Refresh Market" })).clicked() {
-                            refresh_market = true;
+                // Collect unique categories from the registry for the category filter dropdown.
+                let mut categories: Vec<String> = Vec::new();
+                if let Some(ref reg) = reg_opt {
+                    for e in &reg.addons {
+                        for p in &e.provides {
+                            let trimmed = p.trim();
+                            if !trimmed.is_empty() && !categories.iter().any(|c| c.eq_ignore_ascii_case(trimmed)) {
+                                categories.push(trimmed.to_string());
+                            }
                         }
-                        if ui.button("Install Local .pgsaddon…").clicked() {
-                            should_install = true;
-                        }
-                    });
-                });
-                ctx.data_mut(|d| d.insert_temp(filter_id, access_filter));
+                    }
+                    categories.sort();
+                }
 
+                // Filter bar (Access + Category + Actions)
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
+                    ui.label(egui::RichText::new("Access:").size(12.0).color(t.text_dim));
+                    ui.selectable_value(&mut access_filter, 0, egui::RichText::new("All").size(12.0));
+                    ui.selectable_value(&mut access_filter, 1, egui::RichText::new("Free").size(12.0));
+                    ui.selectable_value(&mut access_filter, 2, egui::RichText::new("Paid").size(12.0));
+
+                    ui.add_space(10.0);
+                    ui.label(egui::RichText::new("Category:").size(12.0).color(t.text_dim));
+                    let cat_label = if category_filter.is_empty() { "All Categories".to_string() } else { category_filter.clone() };
+                    crate::widgets::ComboBox::from_id_salt("pubgen_market_category_combo")
+                        .selected_text(cat_label)
+                        .width(150.0)
+                        .show_ui(ui, |ui| {
+                            if ui.selectable_label(category_filter.is_empty(), "All Categories").clicked() {
+                                category_filter.clear();
+                            }
+                            for cat in &categories {
+                                let is_sel = category_filter.eq_ignore_ascii_case(cat);
+                                if ui.selectable_label(is_sel, cat).clicked() {
+                                    category_filter = cat.clone();
+                                }
+                            }
+                        });
+
+                    ui.add_space(10.0);
+                    if ui
+                        .add_enabled(!loading, egui::Button::new(egui::RichText::new(if loading { "Refreshing…" } else { "Refresh Market" }).size(12.0)))
+                        .clicked()
+                    {
+                        refresh_market = true;
+                    }
+                    if ui.button(egui::RichText::new("Install Local .pgsaddon…").size(12.0)).clicked() {
+                        should_install = true;
+                    }
+                });
+                ctx.data_mut(|d| {
+                    d.insert_temp(filter_id, access_filter);
+                    d.insert_temp(cat_filter_id, category_filter.clone());
+                });
+
+                ui.add_space(6.0);
                 if let Some(ref err) = err_opt {
                     ui.label(
                         egui::RichText::new(format!("Could not refresh registry (showing cached list if available): {err}"))
-                            .size(10.0)
+                            .size(11.5)
                             .color(egui::Color32::from_rgb(220, 140, 60)),
                     );
+                    ui.add_space(4.0);
                 }
 
                 if let Some(ref reg) = reg_opt {
                     if !reg.updated_at.is_empty() {
                         ui.label(
-                            egui::RichText::new(format!("Registry: {} · {} add-on(s) · Updated {}", market_registry_url(), reg.addons.len(), reg.updated_at))
-                                .size(9.5)
+                            egui::RichText::new(format!("{} add-on(s) · Updated {} · {}", reg.addons.len(), reg.updated_at, market_registry_url()))
+                                .size(11.0)
                                 .color(t.text_dim),
                         );
                     }
-                    ui.add_space(4.0);
+                    ui.add_space(10.0);
                     let installed = installed_addons();
                     let cur_pgs = env!("CARGO_PKG_VERSION");
                     let items: Vec<&MarketAddonEntry> = reg
@@ -854,90 +899,168 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                             2 => e.is_paid(),
                             _ => true,
                         })
+                        .filter(|e| category_filter.is_empty() || e.provides.iter().any(|p| p.eq_ignore_ascii_case(&category_filter)))
                         .filter(|e| {
                             q.is_empty()
                                 || e.id.to_ascii_lowercase().contains(&q)
                                 || e.name.to_ascii_lowercase().contains(&q)
                                 || e.description.to_ascii_lowercase().contains(&q)
+                                || e.note.to_ascii_lowercase().contains(&q)
                         })
                         .collect();
 
                     if items.is_empty() {
-                        ui.label(egui::RichText::new("No matching add-ons found in the registry.").size(11.0).color(t.text_dim));
+                        ui.label(egui::RichText::new("No matching add-ons found in the registry.").size(12.5).color(t.text_dim));
                     } else {
-                        for entry in items {
-                            let is_downloading = downloading_id.as_deref() == Some(entry.id.as_str());
-                            let st_kind = addons_market::compare_status(entry, &installed, cur_pgs);
-                            ui.group(|ui| {
-                                ui.set_min_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    ui.label(egui::RichText::new(format!("{} v{}", entry.name, entry.version)).size(13.0).strong().color(t.text_strong));
-                                    ui.label(egui::RichText::new(format!("({})", entry.id)).size(10.0).color(t.text_dim));
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if entry.is_paid() {
-                                            let lbl = entry.price_label.as_deref().unwrap_or("Buy");
-                                            if let Some(ref url) = entry.buy_url
-                                                && ui.button(lbl).clicked()
-                                            {
-                                                ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
-                                            } else if entry.buy_url.is_none() {
-                                                ui.label(egui::RichText::new(lbl).size(10.5).color(t.text_dim));
+                        let avail_w = (ui.available_width() - 8.0).max(260.0);
+                        let gap = 12.0;
+                        let min_card_w = 290.0;
+                        let cols = ((avail_w + gap) / (min_card_w + gap)).floor().max(1.0) as usize;
+                        let card_w = ((avail_w - gap * (cols.saturating_sub(1) as f32)) / cols as f32).max(220.0);
+
+                        for chunk in items.chunks(cols) {
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = gap;
+                                for &entry in chunk {
+                                    let is_downloading = downloading_id.as_deref() == Some(entry.id.as_str());
+                                    let st_kind = addons_market::compare_status(entry, &installed, cur_pgs);
+                                    egui::Frame::NONE
+                                        .fill(t.panel)
+                                        .stroke(egui::Stroke::new(1.0, t.field_border))
+                                        .corner_radius(egui::CornerRadius::same(t.radius.max(6)))
+                                        .inner_margin(egui::Margin::same(14))
+                                        .show(ui, |ui| {
+                                            ui.set_width((card_w - 28.0).max(180.0));
+
+                                            // Title + access badge
+                                            ui.horizontal_wrapped(|ui| {
+                                                ui.label(egui::RichText::new(&entry.name).size(14.5).strong().color(t.text_strong));
+                                            });
+                                            ui.add_space(2.0);
+                                            let mut sub = format!("{} · v{}", entry.id, entry.version);
+                                            if let Some(sz) = entry.size_bytes {
+                                                sub.push_str(&format!(" · {}", format_bytes(sz)));
                                             }
-                                        } else {
-                                            match st_kind {
-                                                MarketStatus::Incompatible { ref min_pgs } => {
-                                                    ui.label(egui::RichText::new(format!("Requires PGS ≥ {min_pgs}")).size(10.0).color(t.text_dim));
+                                            if !entry.author.is_empty() {
+                                                sub.push_str(&format!(" · {}", entry.author));
+                                            }
+                                            ui.label(egui::RichText::new(sub).size(11.0).color(t.text_dim));
+
+                                            ui.add_space(6.0);
+                                            // Badges row (access + categories)
+                                            ui.horizontal_wrapped(|ui| {
+                                                ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
+                                                let (acc_text, acc_color) = if entry.is_paid() {
+                                                    (entry.price_label.as_deref().unwrap_or("Paid"), t.accent)
+                                                } else {
+                                                    ("Free", t.success)
+                                                };
+                                                egui::Frame::NONE
+                                                    .fill(acc_color.linear_multiply(0.18))
+                                                    .corner_radius(egui::CornerRadius::same(10))
+                                                    .inner_margin(egui::Margin::symmetric(8, 2))
+                                                    .show(ui, |ui| {
+                                                        ui.label(egui::RichText::new(acc_text).size(10.5).strong().color(acc_color));
+                                                    });
+                                                for cat in &entry.provides {
+                                                    egui::Frame::NONE
+                                                        .fill(t.accent.linear_multiply(0.15))
+                                                        .corner_radius(egui::CornerRadius::same(10))
+                                                        .inner_margin(egui::Margin::symmetric(8, 2))
+                                                        .show(ui, |ui| {
+                                                            ui.label(egui::RichText::new(cat).size(10.5).color(t.accent));
+                                                        });
                                                 }
-                                                MarketStatus::UpToDate => {
-                                                    ui.label(egui::RichText::new("Installed").size(10.5).color(t.success));
-                                                }
-                                                MarketStatus::UpdateAvailable { ref installed, ref latest } => {
-                                                    let lbl = if is_downloading {
-                                                        "Updating…".to_string()
-                                                    } else {
-                                                        format!("Update ({installed} → {latest})")
-                                                    };
-                                                    if ui.add_enabled(downloading_id.is_none(), egui::Button::new(lbl)).clicked() {
-                                                        install_entry = Some(entry.clone());
+                                            });
+
+                                            if !entry.description.is_empty() {
+                                                ui.add_space(8.0);
+                                                ui.add(egui::Label::new(egui::RichText::new(&entry.description).size(12.0).color(t.text)).wrap());
+                                            }
+                                            if !entry.note.trim().is_empty() {
+                                                ui.add_space(6.0);
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        egui::RichText::new(format!("Note: {}", entry.note.trim())).size(10.8).color(t.text_dim),
+                                                    )
+                                                    .wrap(),
+                                                );
+                                            }
+
+                                            ui.add_space(10.0);
+                                            ui.separator();
+                                            ui.add_space(6.0);
+
+                                            // Action row (always visible inside card)
+                                            ui.horizontal(|ui| {
+                                                if entry.is_paid() {
+                                                    let lbl = entry.price_label.as_deref().unwrap_or("Buy");
+                                                    if let Some(ref url) = entry.buy_url
+                                                        && ui.add_sized([ui.available_width(), 28.0], egui::Button::new(egui::RichText::new(lbl).size(12.0).strong())).clicked()
+                                                    {
+                                                        ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
+                                                    } else if entry.buy_url.is_none() {
+                                                        ui.label(egui::RichText::new(lbl).size(11.5).color(t.text_dim));
+                                                    }
+                                                } else {
+                                                    match st_kind {
+                                                        MarketStatus::Incompatible { ref min_pgs } => {
+                                                            ui.label(
+                                                                egui::RichText::new(format!("Requires PGS ≥ {min_pgs}"))
+                                                                    .size(11.5)
+                                                                    .color(t.text_dim),
+                                                            );
+                                                        }
+                                                        MarketStatus::UpToDate => {
+                                                            ui.label(egui::RichText::new("✓ Installed").size(12.0).strong().color(t.success));
+                                                        }
+                                                        MarketStatus::UpdateAvailable { ref installed, ref latest } => {
+                                                            let lbl = if is_downloading {
+                                                                "Updating…".to_string()
+                                                            } else {
+                                                                format!("Update ({installed} → {latest})")
+                                                            };
+                                                            if ui
+                                                                .add_enabled(
+                                                                    downloading_id.is_none(),
+                                                                    egui::Button::new(egui::RichText::new(lbl).size(12.0).strong())
+                                                                        .min_size(egui::vec2(ui.available_width(), 28.0)),
+                                                                )
+                                                                .clicked()
+                                                            {
+                                                                install_entry = Some(entry.clone());
+                                                            }
+                                                        }
+                                                        MarketStatus::NotInstalled => {
+                                                            let lbl = if is_downloading { "Downloading…" } else { "Install" };
+                                                            if ui
+                                                                .add_enabled(
+                                                                    downloading_id.is_none(),
+                                                                    egui::Button::new(egui::RichText::new(lbl).size(12.0).strong())
+                                                                        .min_size(egui::vec2(ui.available_width(), 28.0)),
+                                                                )
+                                                                .clicked()
+                                                            {
+                                                                install_entry = Some(entry.clone());
+                                                            }
+                                                        }
                                                     }
                                                 }
-                                                MarketStatus::NotInstalled => {
-                                                    let lbl = if is_downloading { "Downloading…" } else { "Install" };
-                                                    if ui.add_enabled(downloading_id.is_none(), egui::Button::new(lbl)).clicked() {
-                                                        install_entry = Some(entry.clone());
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    });
-                                });
-                                if !entry.description.is_empty() {
-                                    ui.label(egui::RichText::new(&entry.description).size(11.0));
-                                }
-                                let mut meta_parts = Vec::new();
-                                if !entry.provides.is_empty() {
-                                    meta_parts.push(format!("Provides: {}", entry.provides.join(" · ")));
-                                }
-                                if let Some(sz) = entry.size_bytes {
-                                    meta_parts.push(format_bytes(sz));
-                                }
-                                if !entry.author.is_empty() {
-                                    meta_parts.push(format!("by {}", entry.author));
-                                }
-                                if !meta_parts.is_empty() {
-                                    ui.label(egui::RichText::new(meta_parts.join("  ·  ")).size(9.5).color(t.text_dim));
-                                }
-                                if !entry.note.trim().is_empty() {
-                                    ui.label(egui::RichText::new(format!("Note: {}", entry.note.trim())).size(9.5).color(t.text_dim));
+                                            });
+                                        });
                                 }
                             });
-                            ui.add_space(6.0);
+                            ui.add_space(gap);
                         }
                     }
                 } else if loading {
-                    ui.label(egui::RichText::new("Loading add-ons catalog…").size(11.0).color(t.text_dim));
+                    ui.label(egui::RichText::new("Loading add-ons catalog…").size(12.5).color(t.text_dim));
                 } else {
-                    ui.label(egui::RichText::new("No catalog loaded yet. Click Refresh Market or install a local .pgsaddon file.").size(11.0).color(t.text_dim));
+                    ui.label(
+                        egui::RichText::new("No catalog loaded yet. Click Refresh Market or install a local .pgsaddon file.")
+                            .size(12.5)
+                            .color(t.text_dim),
+                    );
                 }
 
                 if refresh_market {
