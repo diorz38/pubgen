@@ -363,8 +363,14 @@ mod worker {
 
 #[cfg(feature = "pubgen")]
 pub(crate) fn prewarm_page_thumbnail(app: &mut DesignApp, ctx: &egui::Context, abs: usize) -> bool {
+    let Some(page_id) = app.session.active().and_then(|a| {
+        let (si, pi) = a.doc.page_loc(abs)?;
+        Some(a.doc.spreads.get(si)?.pages.get(pi)?.id)
+    }) else {
+        return false;
+    };
     let th = app.ui.pages_panel.page_size.page_h();
-    thumb(app, ctx, ThumbOf::Page(abs), th).is_some()
+    thumb(app, ctx, ThumbOf::Page(page_id), th).is_some()
 }
 
 /// Thumbnail sizes of the Pages panel (Panel Options › Size), InDesign's six.
