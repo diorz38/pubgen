@@ -170,9 +170,12 @@ pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
     out
 }
 
-/// Built-in cover maps merged with `*.geojson` (non-`_desa`) files from installed add-ons.
+/// Built-in cover maps merged with `*.geojson` files from installed add-ons.
+/// Non-`_desa` context maps take priority; if an add-on only ships `*_desa.geojson`,
+/// those are also exposed as cover maps so single-file map add-ons work seamlessly.
 pub fn list_stock_cover_maps_with_addons() -> Vec<StockMapEntry> {
     let mut out = stock_maps::list_stock_cover_maps();
+    let mut desa_fallbacks = Vec::new();
     for dir in addon_maps_dirs() {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
         for entry in entries.flatten() {
@@ -182,13 +185,24 @@ pub fn list_stock_cover_maps_with_addons() -> Vec<StockMapEntry> {
             }
             let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             let lower = fname.to_ascii_lowercase();
-            if lower.ends_with(".geojson") && !lower.ends_with("_desa.geojson") {
-                let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(fname);
+            if !lower.ends_with(".geojson") {
+                continue;
+            }
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(fname);
+            if lower.ends_with("_desa.geojson") {
+                let prefix = stem.get(..stem.len().saturating_sub(5)).unwrap_or(stem);
+                desa_fallbacks.push((prefix.to_uppercase(), format!("{} (Desa)", title_case_map_id(prefix)), path));
+            } else {
                 let id = stem.to_uppercase();
                 if !out.iter().any(|e| e.id == id) {
                     out.push(StockMapEntry { id, display_name: format!("{} (Kecamatan)", title_case_map_id(stem)), path });
                 }
             }
+        }
+    }
+    for (id, display_name, path) in desa_fallbacks {
+        if !out.iter().any(|e| e.id == id) {
+            out.push(StockMapEntry { id, display_name, path });
         }
     }
     out.sort_by(|a, b| a.display_name.cmp(&b.display_name));
