@@ -1,7 +1,7 @@
 //! Procedural divider art: command-by-command divider page generation when no
 //! `.designcraft` template is found on disk (e.g. portable app release).
 
-use super::add_cover_text_frame;
+use super::{CoverTextStyle, add_cover_text_frame};
 use crate::DesignApp;
 use serde_json::{Value, json};
 
@@ -105,13 +105,15 @@ pub(super) fn divider_style_batik_infographic(app: &mut DesignApp, v: DividerArt
             spread_idx,
             [ribbon_x0, 24.0, ribbon_x1, 116.0],
             chapter_num,
-            "#ffffff",
-            "Arial Black",
-            "Bold",
-            num_font_size,
-            Some(num_font_size * 1.1),
-            None,
-            "center",
+            CoverTextStyle {
+                color: "#ffffff",
+                font_family: "Arial Black",
+                font_style: "Bold",
+                size: num_font_size,
+                leading: Some(num_font_size * 1.1),
+                tracking: None,
+                align: "center",
+            },
         )?;
     }
 
@@ -120,7 +122,21 @@ pub(super) fn divider_style_batik_infographic(app: &mut DesignApp, v: DividerArt
     let fw = if first_word.is_empty() { "BAB" } else { first_word };
 
     // 5a. First word ("BAB" / "CHAPTER")
-    add_cover_text_frame(app, spread_idx, [36.0, 16.0, text_x1, 50.0], fw, "#ffffff", "Arial Black", "Bold", 20.0, Some(24.0), None, "left")?;
+    add_cover_text_frame(
+        app,
+        spread_idx,
+        [36.0, 16.0, text_x1, 50.0],
+        fw,
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Bold",
+            size: 20.0,
+            leading: Some(24.0),
+            tracking: None,
+            align: "left",
+        },
+    )?;
 
     // 5b. Chapter title ("Geografi")
     let title_font_size = if chapter_title.len() > 30 { 20.0 } else { 25.0 };
@@ -129,13 +145,15 @@ pub(super) fn divider_style_batik_infographic(app: &mut DesignApp, v: DividerArt
         spread_idx,
         [36.0, 48.0, text_x1, 96.0],
         chapter_title,
-        accent_color,
-        "Arial Black",
-        "Bold",
-        title_font_size,
-        Some(title_font_size * 1.15),
-        None,
-        "left",
+        CoverTextStyle {
+            color: accent_color,
+            font_family: "Arial Black",
+            font_style: "Bold",
+            size: title_font_size,
+            leading: Some(title_font_size * 1.15),
+            tracking: None,
+            align: "left",
+        },
     )?;
 
     // 5c. English subtitle if present
@@ -145,13 +163,15 @@ pub(super) fn divider_style_batik_infographic(app: &mut DesignApp, v: DividerArt
             spread_idx,
             [36.0, 96.0, text_x1, 130.0],
             title_en,
-            "#ffffff",
-            "Arial",
-            "Bold Italic",
-            14.0,
-            Some(18.0),
-            None,
-            "left",
+            CoverTextStyle {
+                color: "#ffffff",
+                font_family: "Arial",
+                font_style: "Bold Italic",
+                size: 14.0,
+                leading: Some(18.0),
+                tracking: None,
+                align: "left",
+            },
         )?;
     }
 
@@ -269,13 +289,15 @@ pub(super) fn divider_style_simple_chapter(app: &mut DesignApp, v: DividerArtVal
         spread_idx,
         [36.0, 38.0, 36.0 + badge_w, 64.0],
         &badge_text,
-        "#ffffff",
-        "Arial Black",
-        "Bold",
-        15.0,
-        Some(18.0),
-        None,
-        "center",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Bold",
+            size: 15.0,
+            leading: Some(18.0),
+            tracking: None,
+            align: "center",
+        },
     )?;
 
     // 4. Chapter title
@@ -285,13 +307,15 @@ pub(super) fn divider_style_simple_chapter(app: &mut DesignApp, v: DividerArtVal
         spread_idx,
         [36.0, 80.0, pw - 36.0, 130.0],
         chapter_title,
-        "#ffffff",
-        "Arial Black",
-        "Bold",
-        title_font_size,
-        Some(title_font_size * 1.15),
-        None,
-        "left",
+        CoverTextStyle {
+            color: "#ffffff",
+            font_family: "Arial Black",
+            font_style: "Bold",
+            size: title_font_size,
+            leading: Some(title_font_size * 1.15),
+            tracking: None,
+            align: "left",
+        },
     )?;
 
     // 5. English subtitle
@@ -301,13 +325,15 @@ pub(super) fn divider_style_simple_chapter(app: &mut DesignApp, v: DividerArtVal
             spread_idx,
             [36.0, 134.0, pw - 36.0, 168.0],
             title_en,
-            "#ffffff",
-            "Arial",
-            "Bold Italic",
-            15.0,
-            Some(19.0),
-            None,
-            "left",
+            CoverTextStyle {
+                color: "#ffffff",
+                font_family: "Arial",
+                font_style: "Bold Italic",
+                size: 15.0,
+                leading: Some(19.0),
+                tracking: None,
+                align: "left",
+            },
         )?;
     }
 

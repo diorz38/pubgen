@@ -1,7 +1,9 @@
 //! Portable `.pubgen` ZIP container.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+use crate::native_docs::{ChartData, FragmentDoc, NarrativeDoc, TableData};
 use crate::translation::TranslationMemory;
+use crate::workbook::Workbook;
 use crate::workspace::{Glossary, ProjectManifest, PublicationMetadata};
 use std::collections::HashSet;
 use std::io::{Read, Write};
@@ -30,7 +32,68 @@ pub struct ProjectContent {
     /// ones written before the narrative format went back to RTF.
     pub text: Vec<(String, Vec<u8>)>,
     pub assets: Vec<(String, Vec<u8>)>,
+    /// Native v3 structured narratives (`narratives/<card_id>.json`).
+    pub narratives: Vec<(String, Vec<u8>)>,
+    /// Native v3 structured tables (`tables/<card_id>.json`).
+    pub tables: Vec<(String, Vec<u8>)>,
+    /// Native v3 chart/map payloads (`charts/<card_id>.json`).
+    pub charts: Vec<(String, Vec<u8>)>,
+    /// Native v3 DesignCraft story fragments (`fragments/<card_id>.json`).
+    pub fragments: Vec<(String, Vec<u8>)>,
+    /// Native v3 project-level Content Workbook (`workbook.json`).
+    pub workbook: Option<Workbook>,
     pub template: Option<Vec<u8>>,
+}
+
+impl ProjectContent {
+    pub fn put_narrative(&mut self, card_id: &str, doc: &NarrativeDoc) -> Result<(), ContainerError> {
+        put_json_entry(&mut self.narratives, &format!("{card_id}.json"), doc)
+    }
+
+    pub fn get_narrative(&self, card_id: &str) -> Result<Option<NarrativeDoc>, ContainerError> {
+        get_json_entry(&self.narratives, &format!("{card_id}.json"))
+    }
+
+    pub fn put_table(&mut self, card_id: &str, table: &TableData) -> Result<(), ContainerError> {
+        put_json_entry(&mut self.tables, &format!("{card_id}.json"), table)
+    }
+
+    pub fn get_table(&self, card_id: &str) -> Result<Option<TableData>, ContainerError> {
+        get_json_entry(&self.tables, &format!("{card_id}.json"))
+    }
+
+    pub fn put_chart(&mut self, card_id: &str, chart: &ChartData) -> Result<(), ContainerError> {
+        put_json_entry(&mut self.charts, &format!("{card_id}.json"), chart)
+    }
+
+    pub fn get_chart(&self, card_id: &str) -> Result<Option<ChartData>, ContainerError> {
+        get_json_entry(&self.charts, &format!("{card_id}.json"))
+    }
+
+    pub fn put_fragment(&mut self, card_id: &str, fragment: &FragmentDoc) -> Result<(), ContainerError> {
+        put_json_entry(&mut self.fragments, &format!("{card_id}.json"), fragment)
+    }
+
+    pub fn get_fragment(&self, card_id: &str) -> Result<Option<FragmentDoc>, ContainerError> {
+        get_json_entry(&self.fragments, &format!("{card_id}.json"))
+    }
+}
+
+fn put_json_entry<T: serde::Serialize>(entries: &mut Vec<(String, Vec<u8>)>, key: &str, value: &T) -> Result<(), ContainerError> {
+    let bytes = serde_json::to_vec_pretty(value)?;
+    if let Some(existing) = entries.iter_mut().find(|(k, _)| k == key) {
+        existing.1 = bytes;
+    } else {
+        entries.push((key.to_string(), bytes));
+    }
+    Ok(())
+}
+
+fn get_json_entry<T: serde::de::DeserializeOwned>(entries: &[(String, Vec<u8>)], key: &str) -> Result<Option<T>, ContainerError> {
+    match entries.iter().find(|(k, _)| k == key) {
+        Some((_, bytes)) => Ok(Some(serde_json::from_slice(bytes)?)),
+        None => Ok(None),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -65,7 +128,15 @@ pub fn save_pubgen(
     write_json(&mut writer, "glossary.json", glossary, options)?;
     reserve_name(&mut names, "translation_memory.json")?;
     write_json(&mut writer, "translation_memory.json", tm, options)?;
-    for (prefix, entries) in [("csv", &content.csv), ("text", &content.text), ("assets", &content.assets)] {
+    for (prefix, entries) in [
+        ("csv", &content.csv),
+        ("text", &content.text),
+        ("assets", &content.assets),
+        ("narratives", &content.narratives),
+        ("tables", &content.tables),
+        ("charts", &content.charts),
+        ("fragments", &content.fragments),
+    ] {
         for (name, bytes) in entries {
             let path = internal_path(prefix, name)?;
             reserve_name(&mut names, &path)?;
@@ -75,6 +146,10 @@ pub fn save_pubgen(
             writer.start_file(path, options)?;
             writer.write_all(bytes)?;
         }
+    }
+    if let Some(wb) = &content.workbook {
+        reserve_name(&mut names, "workbook.json")?;
+        write_json(&mut writer, "workbook.json", wb, options)?;
     }
     if let Some(bytes) = &content.template {
         reserve_name(&mut names, "template.designcraft")?;
@@ -104,7 +179,7 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
     tm.truncate_to_cap();
     manifest.validate().map_err(ContainerError::Invalid)?;
     metadata.validate().map_err(ContainerError::Invalid)?;
-    let mut content = ProjectContent::default();
+    let mut content = ProjectContent { workbook: read_json_opt(&mut archive, "workbook.json")?, ..Default::default() };
     let mut names = HashSet::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
@@ -114,6 +189,7 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
             || name == "metadata.json"
             || name == "glossary.json"
             || name == "translation_memory.json"
+            || name == "workbook.json"
             || name == "template.designcraft"
         {
             continue;
@@ -135,6 +211,14 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
             content.text.push((name.to_string(), bytes));
         } else if let Some(name) = name.strip_prefix("assets/") {
             content.assets.push((name.to_string(), bytes));
+        } else if let Some(name) = name.strip_prefix("narratives/") {
+            content.narratives.push((name.to_string(), bytes));
+        } else if let Some(name) = name.strip_prefix("tables/") {
+            content.tables.push((name.to_string(), bytes));
+        } else if let Some(name) = name.strip_prefix("charts/") {
+            content.charts.push((name.to_string(), bytes));
+        } else if let Some(name) = name.strip_prefix("fragments/") {
+            content.fragments.push((name.to_string(), bytes));
         }
     }
     Ok(OpenedProject { manifest, metadata, glossary, tm, content })
@@ -208,7 +292,7 @@ fn replace_file(temp: &Path, target: &Path) -> Result<(), ContainerError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::workspace::{CardKind, CardScope, Language, PageLayout, PublicationCard};
+    use crate::workspace::{CardKind, CardScope, Language, PUBGEN_FORMAT_VERSION, PageLayout, PublicationCard};
     use std::collections::BTreeMap;
 
     #[test]
@@ -263,6 +347,7 @@ mod tests {
                 kind: CardKind::Table,
                 scope: CardScope::NewPage,
                 source: Some("T1.csv".into()),
+                card_source: None,
                 title: "T".into(),
                 settings: BTreeMap::new(),
             }],
@@ -399,5 +484,156 @@ mod tests {
         let opened = open_pubgen(&path).expect("old package still opens");
         assert!(opened.tm.entries.is_empty());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn container_v3_round_trip() {
+        use crate::native_docs::{
+            ChartData, ChartSeries, ColumnNode, FragmentDoc, NarrativeBlock, NarrativeDoc, TableData, TableNoteItem, TextAlign, TextSpan,
+        };
+        use crate::workspace::CardSource;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("v3.pubgen");
+        let manifest = ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "Native V3".into(), template: false, slots: Vec::new() };
+
+        let cards = vec![
+            PublicationCard {
+                id: "r01".into(),
+                kind: CardKind::Narrative,
+                scope: CardScope::NewPage,
+                source: None,
+                card_source: Some(CardSource::EmbeddedNarrative("r01.json".into())),
+                title: "Bab 1".into(),
+                settings: BTreeMap::new(),
+            },
+            PublicationCard {
+                id: "t01".into(),
+                kind: CardKind::Table,
+                scope: CardScope::NewPage,
+                source: None,
+                card_source: Some(CardSource::EmbeddedTable("t01.json".into())),
+                title: "Tabel 1".into(),
+                settings: BTreeMap::new(),
+            },
+            PublicationCard {
+                id: "c01".into(),
+                kind: CardKind::Chart,
+                scope: CardScope::NewPage,
+                source: None,
+                card_source: Some(CardSource::EmbeddedChart("c01.json".into())),
+                title: "Grafik 1".into(),
+                settings: BTreeMap::new(),
+            },
+            PublicationCard {
+                id: "a02".into(),
+                kind: CardKind::Narrative,
+                scope: CardScope::NewPage,
+                source: None,
+                card_source: Some(CardSource::EmbeddedFragment("a02.json".into())),
+                title: "Kata Pengantar".into(),
+                settings: BTreeMap::new(),
+            },
+        ];
+        let metadata = PublicationMetadata {
+            profile_id: "bps_dda".into(),
+            layout: PageLayout::Double,
+            language: Language::IdEn,
+            title: "Kabupaten Karawang Dalam Angka 2026".into(),
+            title_en: Some("Karawang Regency in Figures 2026".into()),
+            cards,
+            extra: BTreeMap::new(),
+        };
+
+        let mut content = ProjectContent::default();
+        let narrative = NarrativeDoc {
+            title_id: "Geografi".into(),
+            title_en: Some("Geography".into()),
+            blocks_id: vec![
+                NarrativeBlock::Heading { level: 1, spans: vec![TextSpan::plain("1.1 Luas Wilayah")] },
+                NarrativeBlock::Paragraph {
+                    align: TextAlign::Justify,
+                    spans: vec![TextSpan { text: "Kabupaten Karawang".into(), bold: true, italic: false }],
+                },
+            ],
+            blocks_en: vec![NarrativeBlock::Heading { level: 1, spans: vec![TextSpan::plain("1.1 Area")] }],
+        };
+        content.put_narrative("r01", &narrative).expect("put narrative");
+
+        let table = TableData {
+            title_id: "Penduduk".into(),
+            title_en: Some("Population".into()),
+            header_tree: vec![
+                ColumnNode { label_id: "Kecamatan".into(), label_en: Some("Subdistrict".into()), children: vec![] },
+                ColumnNode {
+                    label_id: "Penduduk".into(),
+                    label_en: Some("Population".into()),
+                    children: vec![
+                        ColumnNode { label_id: "Laki-laki".into(), label_en: Some("Male".into()), children: vec![] },
+                        ColumnNode { label_id: "Perempuan".into(), label_en: Some("Female".into()), children: vec![] },
+                    ],
+                },
+            ],
+            rows: vec![vec!["Karawang".into(), "100".into(), "102".into()]],
+            footer_row_count: 0,
+            notes: vec![TableNoteItem { kind: "Sumber".into(), text_id: "BPS".into(), text_en: Some("BPS-Statistics".into()) }],
+            theme_override: None,
+        };
+        assert_eq!(table.column_count(), 3);
+        assert_eq!(ColumnNode::max_depth(&table.header_tree), 2);
+        assert_eq!(table.stacked_leaf_headers_id(), vec!["Kecamatan", "Penduduk -- Laki-laki", "Penduduk -- Perempuan"]);
+        assert_eq!(table.stacked_leaf_headers_en(), vec!["Subdistrict", "Population -- Male", "Population -- Female"]);
+        content.put_table("t01", &table).expect("put table");
+
+        let chart = ChartData {
+            archetype: "bar".into(),
+            title_id: "Grafik Penduduk".into(),
+            title_en: Some("Population Chart".into()),
+            subtitle_id: None,
+            subtitle_en: None,
+            categories: vec!["2024".into(), "2025".into()],
+            series: vec![ChartSeries { name: "Total".into(), values: vec![10.0, 12.0] }],
+            map_geojson_id: None,
+        };
+        content.put_chart("c01", &chart).expect("put chart");
+
+        let fragment = FragmentDoc { story: designcraft_doc::Story::new(designcraft_doc::StoryId(1)), assets: vec!["sig_kepala.png".into()] };
+        content.put_fragment("a02", &fragment).expect("put fragment");
+        content.assets.push(("sig_kepala.png".into(), vec![0x89, b'P', b'N', b'G']));
+
+        save_pubgen(&path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content).expect("save v3");
+        let opened = open_pubgen(&path).expect("open v3");
+
+        assert_eq!(opened.manifest.format_version, PUBGEN_FORMAT_VERSION);
+        assert_eq!(opened.metadata.cards.len(), 4);
+        assert_eq!(opened.content.get_narrative("r01").expect("get narrative").as_ref(), Some(&narrative));
+        assert_eq!(opened.content.get_table("t01").expect("get table").as_ref(), Some(&table));
+        assert_eq!(opened.content.get_chart("c01").expect("get chart").as_ref(), Some(&chart));
+        assert_eq!(opened.content.get_fragment("a02").expect("get fragment").as_ref(), Some(&fragment));
+        assert_eq!(opened.content.assets.len(), 1);
+    }
+
+    #[test]
+    fn v1_v2_backward_compat_deserializes_cards_without_card_source() {
+        let legacy_json = r#"{
+            "profile_id": "bps_brs",
+            "layout": "single",
+            "language": "id",
+            "title": "Legacy BRS",
+            "cards": [
+                {
+                    "id": "t1",
+                    "kind": "table",
+                    "scope": "new_page",
+                    "source": "csv/T1.csv",
+                    "title": "Tabel 1",
+                    "settings": {}
+                }
+            ]
+        }"#;
+        let parsed: PublicationMetadata = serde_json::from_str(legacy_json).expect("legacy metadata parses");
+        assert_eq!(parsed.cards.len(), 1);
+        assert!(parsed.cards[0].card_source.is_none());
+        assert_eq!(parsed.cards[0].source.as_deref(), Some("csv/T1.csv"));
     }
 }

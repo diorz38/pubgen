@@ -7,6 +7,16 @@ use chrono::{Datelike, NaiveDate};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// Parsed worksheet data from an XLSX file.
+#[derive(Debug, Clone, Default)]
+pub struct ExcelSheetData {
+    pub name: String,
+    /// 2D cell values grid [row][col] (0-indexed)
+    pub grid: Vec<Vec<String>>,
+    /// Merged cell ranges: ((start_col, start_row), (end_col, end_row))
+    pub merges: Vec<((usize, usize), (usize, usize))>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum IngestError {
     #[error("cannot open workbook {path}: {message}")]
@@ -175,7 +185,8 @@ pub fn ingest_workbook(path: &Path) -> Result<IngestReport, IngestError> {
             card_title = t;
             card_source = s;
         } else if kind == CardKind::Narrative {
-            let (t, s) = process_narrative_sheet(base_dir, name, &file_name, &rows, &kv, card_title, &mut card_settings, &mut texts, &mut assets);
+            let input = NarrativeSheetInput { base_dir, name, file_name: &file_name, rows: &rows, kv: &kv };
+            let (t, s) = process_narrative_sheet(&input, card_title, &mut card_settings, &mut texts, &mut assets);
             card_title = t;
             card_source = s;
 
@@ -217,6 +228,7 @@ pub fn ingest_workbook(path: &Path) -> Result<IngestReport, IngestError> {
                     kind: CardKind::Divider,
                     scope: CardScope::NewPage,
                     source: div_source,
+                    card_source: None,
                     title: card_title.clone(),
                     settings: div_settings,
                 };
@@ -264,7 +276,15 @@ pub fn ingest_workbook(path: &Path) -> Result<IngestReport, IngestError> {
             }
         }
 
-        metadata.cards.push(PublicationCard { id: file_name, kind, scope, source: card_source, title: card_title, settings: card_settings });
+        metadata.cards.push(PublicationCard {
+            id: file_name,
+            kind,
+            scope,
+            source: card_source,
+            card_source: None,
+            title: card_title,
+            settings: card_settings,
+        });
     }
 
     Ok(IngestReport { profile_id: profile_id.to_string(), metadata, csv, text: texts, assets, warnings })
@@ -305,6 +325,7 @@ fn ingest_cover_sheet(
                 kind: CardKind::Cover,
                 scope: CardScope::NewPage,
                 source: Some(csv_path),
+                card_source: None,
                 title: if !metadata.title.is_empty() {
                     if metadata.profile_id == "bps_dda" { metadata.title.clone() } else { format!("Sampul Rilis: {}", metadata.title) }
                 } else if metadata.profile_id == "bps_dda" {
@@ -382,18 +403,22 @@ fn plain_text_rtf(text: &str) -> Vec<u8> {
     out.into_bytes()
 }
 
-#[allow(clippy::too_many_arguments)]
+struct NarrativeSheetInput<'a> {
+    base_dir: &'a Path,
+    name: &'a str,
+    file_name: &'a str,
+    rows: &'a [Vec<String>],
+    kv: &'a BTreeMap<String, String>,
+}
+
 fn process_narrative_sheet(
-    base_dir: &Path,
-    name: &str,
-    file_name: &str,
-    rows: &[Vec<String>],
-    kv: &BTreeMap<String, String>,
+    input: &NarrativeSheetInput<'_>,
     mut card_title: String,
     card_settings: &mut BTreeMap<String, serde_json::Value>,
     texts: &mut Vec<(String, Vec<u8>)>,
     assets: &mut Vec<(String, Vec<u8>)>,
 ) -> (String, Option<String>) {
+    let NarrativeSheetInput { base_dir, name, file_name, rows, kv } = *input;
     let explicit_file = kv.get("file").or_else(|| kv.get("berkas")).cloned();
     let candidate_name = explicit_file
         .unwrap_or_else(|| if name.starts_with('U') || name.starts_with('u') { format!("{name}.rtf") } else { format!("{file_name}.rtf") });
@@ -1989,7 +2014,8 @@ mod tests {
         let mut texts: Vec<(String, Vec<u8>)> = Vec::new();
         let mut settings = BTreeMap::new();
         let mut assets: Vec<(String, Vec<u8>)> = Vec::new();
-        let (title, source) = process_narrative_sheet(dir.path(), "U3", "U3", &[], &kv, "Ulasan".to_string(), &mut settings, &mut texts, &mut assets);
+        let input = NarrativeSheetInput { base_dir: dir.path(), name: "U3", file_name: "U3", rows: &[], kv: &kv };
+        let (title, source) = process_narrative_sheet(&input, "Ulasan".to_string(), &mut settings, &mut texts, &mut assets);
         assert_eq!(source.as_deref(), Some("rtf/U3.rtf"));
         assert!(title.contains("U3.rtf"), "{title}");
         assert_eq!(texts.len(), 1);
@@ -2011,8 +2037,8 @@ mod tests {
         let mut texts: Vec<(String, Vec<u8>)> = Vec::new();
         let mut settings = BTreeMap::new();
         let mut assets: Vec<(String, Vec<u8>)> = Vec::new();
-        let (_title, source) =
-            process_narrative_sheet(dir.path(), "U5", "U5", &[], &kv, "Ulasan".to_string(), &mut settings, &mut texts, &mut assets);
+        let input = NarrativeSheetInput { base_dir: dir.path(), name: "U5", file_name: "U5", rows: &[], kv: &kv };
+        let (_title, source) = process_narrative_sheet(&input, "Ulasan".to_string(), &mut settings, &mut texts, &mut assets);
         assert_eq!(source.as_deref(), Some("rtf/U5.rtf"));
         let out = String::from_utf8_lossy(&texts[0].1).into_owned();
         assert!(out.starts_with("{\\rtf"), "{out}");

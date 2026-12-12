@@ -1,5 +1,7 @@
 use designcraft_ui_egui::dock::pubgen::workspace::{self, OrchestratorView, OrchestratorWorkspaceState};
-use pubgen_core::{ProjectContent, WorkspaceDraft, export_workbook, open_pubgen, save_pubgen};
+#[cfg(test)]
+use pubgen_core::{ProjectContent, save_pubgen};
+use pubgen_core::{WorkspaceDraft, open_pubgen};
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -37,6 +39,7 @@ impl OrchestratorProject {
         self.status = "Project opened".into();
         Ok(())
     }
+    #[cfg(test)]
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
         let draft = self.draft.as_ref().ok_or_else(|| "No workspace loaded".to_string())?;
         let text = if !draft.text.is_empty() { draft.text.clone() } else { self.text.clone() };
@@ -46,12 +49,6 @@ impl OrchestratorProject {
         self.path = Some(path.to_path_buf());
         self.dirty = false;
         self.status = "Project saved".into();
-        Ok(())
-    }
-    pub fn export_xlsx(&mut self, path: &Path) -> Result<(), String> {
-        let draft = self.draft.as_ref().ok_or_else(|| "No workspace loaded".to_string())?;
-        export_workbook(draft, path).map_err(|error| error.to_string())?;
-        self.status = "Workbook exported".into();
         Ok(())
     }
     pub fn sync_ui(&mut self, ctx: &egui::Context) {
@@ -69,9 +66,6 @@ impl OrchestratorProject {
             );
             self.ui_synced = true;
         }
-    }
-    pub fn clear(&mut self) {
-        *self = Self::default();
     }
     pub fn title(&self) -> String {
         if let Some(draft) = &self.draft
@@ -100,14 +94,13 @@ pub struct OrchestratorTabs {
 }
 
 impl OrchestratorTabs {
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.tabs.is_empty()
     }
+    #[cfg(test)]
     pub fn active_project(&self) -> Option<&OrchestratorProject> {
         self.tabs.get(self.active).map(|tab| &tab.project)
-    }
-    pub fn active_project_mut(&mut self) -> Option<&mut OrchestratorProject> {
-        self.tabs.get_mut(self.active).map(|tab| &mut tab.project)
     }
     pub fn title(&self, index: usize) -> String {
         self.tabs.get(index).map(|tab| tab.project.title()).unwrap_or_else(|| "Untitled publication".into())

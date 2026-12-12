@@ -164,6 +164,66 @@ impl ProfileService {
             },
         }
     }
+
+    /// Generates an initial set of publication cards for a blank project using the given profile id,
+    /// allowing users to author publications without an external `.xlsx` catalog.
+    pub fn seed_cards(profile_id: &str) -> Vec<crate::workspace::PublicationCard> {
+        use crate::workspace::{CardKind, CardScope, PublicationCard};
+        use std::collections::BTreeMap;
+
+        let make = |id: &str, kind: CardKind, title: &str, extra: &[(&str, &str)]| -> PublicationCard {
+            let mut settings = BTreeMap::new();
+            for (k, v) in extra {
+                settings.insert((*k).to_string(), serde_json::Value::String((*v).to_string()));
+            }
+            PublicationCard {
+                id: id.to_string(),
+                kind,
+                scope: CardScope::NewPage,
+                source: None,
+                card_source: None,
+                title: title.to_string(),
+                settings,
+            }
+        };
+
+        match profile_id.to_ascii_lowercase().replace('-', "_").as_str() {
+            "bps_brs" | "brs" => vec![
+                make("COV", CardKind::Cover, "Sampul Berita Resmi Statistik (BRS)", &[("role", "front_cover")]),
+                make("R01", CardKind::Narrative, "Ringkasan Eksekutif & Ulasan", &[("section", "BRS")]),
+                make("T01", CardKind::Table, "Tabel Ringkasan Indikator", &[]),
+                make("G01", CardKind::Chart, "Grafik Perkembangan Utama", &[]),
+            ],
+            "bps_dda" | "dda" => vec![
+                make("COV", CardKind::Cover, "Sampul Publikasi Daerah Dalam Angka", &[("role", "front_cover")]),
+                make("A02", CardKind::Narrative, "Kata Pengantar", &[("template", "kata_pengantar")]),
+                make("A03", CardKind::Narrative, "Tim Penyusun", &[("template", "tim_penyusun")]),
+                make("TOC", CardKind::Toc, "Daftar Isi", &[]),
+                make("DIV_01", CardKind::Divider, "Bab 1: Geografi dan Iklim", &[("chapter", "01")]),
+                make("R01", CardKind::Narrative, "Ulasan Bab 1", &[("chapter", "01")]),
+                make("T01", CardKind::Table, "Tabel 1.1 Luas Daerah Menurut Kecamatan", &[("chapter", "01")]),
+                make("G01", CardKind::Chart, "Grafik 1.1 Persentase Luas Wilayah", &[("chapter", "01")]),
+                make("BCV", CardKind::Cover, "Sampul Belakang", &[("role", "back_cover")]),
+            ],
+            "bps_general_report" => vec![
+                make("COV", CardKind::Cover, "Sampul Laporan Publikasi BPS", &[("role", "front_cover")]),
+                make("A02", CardKind::Narrative, "Kata Pengantar", &[("template", "kata_pengantar")]),
+                make("TOC", CardKind::Toc, "Daftar Isi", &[]),
+                make("DIV_01", CardKind::Divider, "Bab 1: Pendahuluan", &[("chapter", "01")]),
+                make("R01", CardKind::Narrative, "Bab 1: Pendahuluan", &[("chapter", "01")]),
+                make("T01", CardKind::Table, "Tabel 1.1 Indikator Utama", &[("chapter", "01")]),
+                make("BCV", CardKind::Cover, "Sampul Belakang", &[("role", "back_cover")]),
+            ],
+            _ => vec![
+                make("COV", CardKind::Cover, "Sampul Publikasi", &[("role", "front_cover")]),
+                make("TOC", CardKind::Toc, "Daftar Isi", &[]),
+                make("R01", CardKind::Narrative, "Bab 1: Pendahuluan", &[("chapter", "01")]),
+                make("T01", CardKind::Table, "Tabel 1.1 Data Utama", &[("chapter", "01")]),
+                make("G01", CardKind::Chart, "Grafik 1.1 Ringkasan", &[("chapter", "01")]),
+                make("BCV", CardKind::Cover, "Sampul Belakang", &[("role", "back_cover")]),
+            ],
+        }
+    }
 }
 
 #[cfg(test)]
@@ -182,5 +242,26 @@ mod tests {
         assert_eq!(p.geometry.margin_left_mm, 19.0);
         assert_eq!(p.geometry.margin_right_mm, 15.0);
         assert!(p.geometry.facing_pages);
+    }
+
+    #[test]
+    fn seed_cards_produces_valid_unique_cards_per_profile() {
+        use crate::workspace::{Language, PageLayout, PublicationMetadata};
+        use std::collections::BTreeMap;
+
+        for profile_id in ["bps_brs", "bps_dda", "bps_general_report", "generic_report"] {
+            let cards = ProfileService::seed_cards(profile_id);
+            assert!(!cards.is_empty(), "{profile_id} must seed starter cards");
+            let meta = PublicationMetadata {
+                profile_id: profile_id.to_string(),
+                layout: PageLayout::Double,
+                language: Language::Id,
+                title: "Seeded".to_string(),
+                title_en: None,
+                cards,
+                extra: BTreeMap::new(),
+            };
+            assert!(meta.validate().is_ok(), "{profile_id} seeded cards must validate");
+        }
     }
 }

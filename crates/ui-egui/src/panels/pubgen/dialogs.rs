@@ -9,7 +9,10 @@ use egui::{Align2, RichText};
 use crate::DesignApp;
 use crate::theme::Tokens;
 
-use super::*;
+use super::{
+    PubgenState, about_pubgen_dialog, ai, ai_quota_popup_ui, card_cover_body_ui, card_header_footer_body_ui, card_toc_ui, card1_body_ui,
+    card2_body_ui, charts, master_excel_ui, page_utilities_ui, poll_active_jobs, with_state,
+};
 
 /// Shared popup dialog shell: a title band spanning the full window width with a
 /// thin ✕ hugging the corner, then the dialog body.
@@ -278,7 +281,7 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
 
     pubgen_dialog_modal(
         ctx,
-        &crate::i18n::tr(&app.ui.language, "Translate Table Pages (Batch)"),
+        crate::i18n::tr(&app.ui.language, "Translate Table Pages (Batch)"),
         crate::i18n::is_rtl(&app.ui.language),
         &mut open,
         440.0,
@@ -374,7 +377,7 @@ pub fn dialog_profile_customize_ui(_app: &mut DesignApp, ctx: &egui::Context, st
                 ui.label(RichText::new("1. Geometri & Tata Letak Halaman").strong());
                 ui.horizontal(|ui| {
                     ui.label("Ukuran Kertas:");
-                    egui::ComboBox::from_id_salt("profile_page_size").selected_text(&prof.geometry.page_size).show_ui(ui, |ui| {
+                    crate::widgets::ComboBox::from_id_salt("profile_page_size").selected_text(&prof.geometry.page_size).show_ui(ui, |ui| {
                         for sz in &["A4", "B5", "A5", "Letter"] {
                             ui.selectable_value(&mut prof.geometry.page_size, sz.to_string(), *sz);
                         }

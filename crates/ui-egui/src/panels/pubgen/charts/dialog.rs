@@ -102,20 +102,15 @@ pub struct AvailableTable {
 }
 
 /// Where a new chart page should be placed in the document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartPlacement {
     /// Insert a new page after the currently selected / active page (or right before back cover if on last page / back cover)
     SelectedPage,
     /// Insert a new page right after the source table's page
+    #[default]
     AfterTable,
     /// Place onto the current selected page without creating a new page
     CurrentPage,
-}
-
-impl Default for ChartPlacement {
-    fn default() -> Self {
-        Self::AfterTable
-    }
 }
 
 /// Form state for the Chart Options popup window.
@@ -580,7 +575,7 @@ impl ChartDialog {
             app.session.active().and_then(|a| a.doc.spreads.get(target_sp)).map(|s| s.items.iter().map(|it| it.id.0).collect()).unwrap_or_default();
 
         let layout = compute_layout(&spec, &categories, &series_values, margin, bilingual)?;
-        let count = super::emitter::emit_chart(app, target_sp, &spec, &layout, &[], bilingual, font)?;
+        let count = super::emitter::emit_chart(&mut app.session, target_sp, &spec, &layout, &[], bilingual, font)?;
 
         // `emit_chart` groups the emitted frames; keep that group so the title can join it and
         // a later edit clears the whole chart at once.
@@ -607,8 +602,8 @@ impl ChartDialog {
             let title_h = if is_bilingual_title { 56.0 } else { 44.0 };
             let title_rect = [margin.x0, margin.y0, margin.x1, margin.y0 + title_h];
 
-            let fid =
-                super::emitter::emit_text_with_font(app, target_sp, title_rect, &title_text, 11.0, true, "center", Some("#1A1A1A"), Some(font))?;
+            let title_style = super::emitter::TextStyle::new(11.0, true, "center", Some("#1A1A1A")).with_font(font);
+            let fid = super::emitter::emit_text_styled(&mut app.session, target_sp, title_rect, &title_text, &title_style)?;
             title_fid = Some(fid);
 
             // Format character runs:
@@ -828,7 +823,6 @@ impl ChartDialog {
     }
 
     /// Read table from the specified 1-based page number and auto-fill dialog fields.
-    #[allow(clippy::needless_range_loop, clippy::cognitive_complexity)]
     pub fn import_from_table_page(&mut self, app: &DesignApp, page_1_based: usize) -> Result<(), String> {
         let page_idx = page_1_based.saturating_sub(1);
         let target = super::super::ai::detect_table_page_target(app, page_idx).ok_or_else(|| format!("No table found on page {}", page_1_based))?;
@@ -838,22 +832,14 @@ impl ChartDialog {
         let table = story.tables.get(&target.table_id).ok_or("Table not found")?;
 
         // 1. Title recognition from title frame
-        let mut recognized_num = String::new();
-        let mut recognized_id = String::new();
-        let mut recognized_en: Option<String> = None;
+        let (mut recognized_num, mut recognized_id, recognized_en) = target
+            .title_fid
+            .and_then(|tfid| active.doc.item(designcraft_doc::ItemId(tfid)))
+            .and_then(|item| item.text_frame())
+            .and_then(|tf| active.doc.story(tf.story))
+            .map(|tstory| parse_table_source_title(&tstory.text))
+            .unwrap_or_default();
 
-        if let Some(tfid) = target.title_fid
-            && let Some(item) = active.doc.item(designcraft_doc::ItemId(tfid))
-            && let Some(tf) = item.text_frame()
-            && let Some(tstory) = active.doc.story(tf.story)
-        {
-            let (num, id_clean, en_clean) = parse_table_source_title(&tstory.text);
-            recognized_num = num;
-            recognized_id = id_clean;
-            recognized_en = en_clean;
-        }
-
-        // If table number wasn't found in title frame, fallback to page-based detection
         if recognized_num.is_empty() {
             let tables = self.find_available_tables(app, None);
             if let Some(tbl) = tables.iter().find(|t| t.page_1_based == page_1_based) {
@@ -867,183 +853,62 @@ impl ChartDialog {
             recognized_num = format!("{:02}.01", page_1_based);
         }
 
-        // Format Title (ID):
-        // [line#1] Grafik XX.XX
-        // [line#2] Judul Sumber Data (table)
         self.title_id =
             if !recognized_id.is_empty() { format!("Grafik {}\n{}", recognized_num, recognized_id) } else { format!("Grafik {}", recognized_num) };
-
-        // Format Title (EN):
-        // Figure XX.XX English Title
         if let Some(en) = recognized_en {
             self.title_en = format!("Figure {} {}", recognized_num, en);
         } else if !recognized_id.is_empty() {
             self.title_en = format!("Figure {} {}", recognized_num, recognized_id);
         }
 
-        // 2. Extract 2D cell text
-        let nrows = table.nrows();
-        let ncols = table.ncols();
-        if nrows < 2 || ncols < 2 {
-            return Err("Table must have at least 2 rows and 2 columns".into());
-        }
+        // 2. Extract 2D cell text & classify rows/columns
+        let (raw_cells, col_headers, numeric_cols) = extract_table_grid_and_numeric_cols(table)?;
+        let (valid_data_rows, summary_rows) = classify_imported_table_rows(&raw_cells, &numeric_cols)?;
 
-        let mut raw_cells: Vec<Vec<String>> = Vec::with_capacity(nrows);
-        for r in 0..nrows {
-            let mut row = Vec::with_capacity(ncols);
-            for c in 0..ncols {
-                let txt = table.cell(r, c).map(|cell| cell.text.text.trim().to_string()).unwrap_or_default();
-                row.push(txt);
-            }
-            raw_cells.push(row);
-        }
-
-        // 3. Helper to detect column numbering markers like "(1)", "1", "(2)", etc.
-        let is_col_header_marker = |s: &str| -> bool {
-            let t = s.trim();
-            if is_column_header(t) {
-                return true;
-            }
-            if t.starts_with('(') && t.ends_with(')') {
-                let inner = t[1..t.len() - 1].trim();
-                return !inner.is_empty() && inner.chars().all(|c| c.is_ascii_alphanumeric());
-            }
-            false
-        };
-
-        // 4. Header labels (ID and EN) for each column
-        let mut col_headers: Vec<(String, String)> = Vec::with_capacity(ncols);
-        for c in 0..ncols {
-            let header_text = &raw_cells[0][c];
-            let (h_id, h_en) = if let Some((p1, p2)) = header_text.split_once('\n') {
-                (p1.trim().to_string(), p2.trim().to_string())
-            } else if let Some((p1, p2)) = header_text.split_once(" / ") {
-                (p1.trim().to_string(), p2.trim().to_string())
-            } else {
-                (header_text.clone(), header_text.clone())
-            };
-            col_headers.push((h_id, h_en));
-        }
-
-        // 5. Detect numeric data columns (starting from col 1), skipping column header rows
-        let mut numeric_cols: Vec<usize> = Vec::new();
-        for c in 1..ncols {
-            let num_count = (1..nrows).filter(|&r| !is_col_header_marker(&raw_cells[r][0]) && parse_cell_number(&raw_cells[r][c]).is_some()).count();
-            if num_count > 0 {
-                numeric_cols.push(c);
-            }
-        }
-
-        if numeric_cols.is_empty() {
-            return Err("No numeric data columns detected in table".into());
-        }
-
-        // 6. Classify data rows vs summary rows vs empty/section rows
-        let is_summary_cat = |cat: &str| -> bool {
-            let l = cat.to_lowercase();
-            l.starts_with("jumlah")
-                || l.starts_with("total")
-                || l.starts_with("rata-rata")
-                || l.starts_with("average")
-                || l.starts_with("kec.")
-                || l.starts_with("kecamatan")
-                || l.starts_with("kab.")
-                || l.starts_with("kabupaten")
-                || l.starts_with("prov.")
-                || l.starts_with("provinsi")
-        };
-
-        let mut valid_data_rows: Vec<Vec<String>> = Vec::new();
-        let mut summary_rows: Vec<Vec<String>> = Vec::new();
-
-        for r in 1..nrows {
-            let cat_cell = &raw_cells[r][0];
-            let clean_cat = if let Some((id_p, _)) = cat_cell.split_once('\n') {
-                id_p.trim()
-            } else if let Some((id_p, _)) = cat_cell.split_once(" / ") {
-                id_p.trim()
-            } else {
-                cat_cell.as_str()
-            };
-
-            if clean_cat.is_empty() || is_col_header_marker(clean_cat) {
-                continue;
-            }
-
-            let has_num = numeric_cols.iter().any(|&c| parse_cell_number(&raw_cells[r][c]).is_some());
-            if !has_num {
-                // Section header row without numbers (e.g. "Desa" or "Kelurahan")
-                continue;
-            }
-
-            let mut clean_row: Vec<String> = Vec::with_capacity(ncols);
-            clean_row.push(clean_cat.replace(',', " "));
-            for c in 1..ncols {
-                let cell = &raw_cells[r][c];
-                if let Some(num) = parse_cell_number(cell) {
-                    if num.fract().abs() < 1e-6 {
-                        clean_row.push(format!("{}", num as i64));
-                    } else {
-                        clean_row.push(format!("{:.2}", num));
-                    }
-                } else {
-                    clean_row.push(cell.replace(',', " "));
-                }
-            }
-
-            if is_summary_cat(clean_cat) {
-                summary_rows.push(clean_row);
-            } else {
-                valid_data_rows.push(clean_row);
-            }
-        }
-
-        if valid_data_rows.is_empty() && !summary_rows.is_empty() {
-            valid_data_rows = summary_rows;
-            summary_rows = Vec::new();
-        }
-
-        if valid_data_rows.is_empty() {
-            return Err("No data rows found in table".into());
-        }
-
-        // 7. Assemble CSV in self.raw_data
+        // 3. Assemble CSV in self.raw_data
         let mut csv_lines: Vec<String> = Vec::new();
-        let header_line: Vec<String> = (0..ncols).map(|c| col_headers[c].0.replace(',', " ")).collect();
+        let header_line: Vec<String> = col_headers.iter().map(|(id, _)| id.replace(',', " ")).collect();
         csv_lines.push(header_line.join(","));
-
         for row in &valid_data_rows {
             csv_lines.push(row.join(","));
         }
-        let data_end_idx = csv_lines.len(); // 1-based row index for end of normal data rows
-
+        let data_end_idx = csv_lines.len();
         for row in &summary_rows {
             csv_lines.push(row.join(","));
         }
         self.raw_data = csv_lines.join("\n");
-
-        // 8. Populate row range
         self.data_start_row = 2;
         self.data_end_row = data_end_idx;
 
-        // 9. Populate columns and series based on chart type capacity
+        // 4. Populate columns, series, and ValueFormat based on chart type capacity
+        self.configure_imported_series(&col_headers, &numeric_cols, data_end_idx);
+
+        let type_note = if self.chart_type == ChartType::Donut {
+            let rings = if self.series_2_enabled { 2 } else { 1 };
+            format!("fitted to {rings} series, {} slices", self.data_end_row - self.data_start_row + 1)
+        } else {
+            format!("{} series columns: {}", numeric_cols.len(), numeric_cols.iter().map(|&c| index_to_col_letter(c)).collect::<Vec<_>>().join(", "))
+        };
+
+        self.status = Some((format!("✓ Imported table from page {} ({} data rows, {})", page_1_based, valid_data_rows.len(), type_note), true));
+
+        Ok(())
+    }
+
+    fn configure_imported_series(&mut self, col_headers: &[(String, String)], numeric_cols: &[usize], data_end_idx: usize) {
         self.category_col = "A".into();
         let max_series = match self.chart_type {
             ChartType::Gauge | ChartType::Map => 1,
             ChartType::Donut | ChartType::PopulationPyramid => 2,
             _ => 3,
         };
+        let is_pct_header = |c: usize| {
+            let h = col_headers[c].0.to_lowercase();
+            h.contains('%') || h.contains("persen") || h.contains("percentage")
+        };
 
-        // For Donut chart, prefer a percentage column if available
         let col1 = if self.chart_type == ChartType::Donut {
-            numeric_cols
-                .iter()
-                .find(|&&c| {
-                    let h = col_headers[c].0.to_lowercase();
-                    h.contains('%') || h.contains("persen") || h.contains("percentage")
-                })
-                .copied()
-                .unwrap_or(numeric_cols[0])
+            numeric_cols.iter().copied().find(|&c| is_pct_header(c)).unwrap_or(numeric_cols[0])
         } else {
             numeric_cols[0]
         };
@@ -1053,18 +918,9 @@ impl ChartDialog {
         self.series_1_label_en = col_headers[col1].1.clone();
 
         let remaining_cols: Vec<usize> = numeric_cols.iter().copied().filter(|&c| c != col1).collect();
-
         if max_series >= 2 && !remaining_cols.is_empty() {
-            // A second donut ring pairs best with the next percentage column (e.g. last year).
             let col2 = if self.chart_type == ChartType::Donut {
-                remaining_cols
-                    .iter()
-                    .copied()
-                    .find(|&c| {
-                        let h = col_headers[c].0.to_lowercase();
-                        h.contains('%') || h.contains("persen") || h.contains("percentage")
-                    })
-                    .unwrap_or(remaining_cols[0])
+                remaining_cols.iter().copied().find(|&c| is_pct_header(c)).unwrap_or(remaining_cols[0])
             } else {
                 remaining_cols[0]
             };
@@ -1086,7 +942,6 @@ impl ChartDialog {
             self.series_3_enabled = false;
         }
 
-        // For Donut chart, cap row count to at most 6 categories for slice readability
         if self.chart_type == ChartType::Donut && (self.data_end_row.saturating_sub(self.data_start_row) + 1) > 6 {
             self.data_end_row = (self.data_start_row + 5).min(data_end_idx);
         }
@@ -1102,7 +957,6 @@ impl ChartDialog {
             }
         }
 
-        // 10. Infer ValueFormat
         let h_lower = col_headers[col1].0.to_lowercase();
         if h_lower.contains('%') || h_lower.contains("persen") || h_lower.contains("percentage") {
             self.value_format = ValueFormat::Percent;
@@ -1111,18 +965,102 @@ impl ChartDialog {
         } else {
             self.value_format = ValueFormat::Number;
         }
-
-        let type_note = if self.chart_type == ChartType::Donut {
-            let rings = if self.series_2_enabled { 2 } else { 1 };
-            format!("fitted to {rings} series, {} slices", self.data_end_row - self.data_start_row + 1)
-        } else {
-            format!("{} series columns: {}", numeric_cols.len(), numeric_cols.iter().map(|&c| index_to_col_letter(c)).collect::<Vec<_>>().join(", "))
-        };
-
-        self.status = Some((format!("✓ Imported table from page {} ({} data rows, {})", page_1_based, valid_data_rows.len(), type_note), true));
-
-        Ok(())
     }
+}
+
+fn is_col_header_marker(s: &str) -> bool {
+    let t = s.trim();
+    if is_column_header(t) {
+        return true;
+    }
+    if t.starts_with('(') && t.ends_with(')') {
+        let inner = t[1..t.len() - 1].trim();
+        return !inner.is_empty() && inner.chars().all(|c| c.is_ascii_alphanumeric());
+    }
+    false
+}
+
+fn extract_table_grid_and_numeric_cols(table: &designcraft_doc::Table) -> Result<(Vec<Vec<String>>, Vec<(String, String)>, Vec<usize>), String> {
+    let nrows = table.nrows();
+    let ncols = table.ncols();
+    if nrows < 2 || ncols < 2 {
+        return Err("Table must have at least 2 rows and 2 columns".into());
+    }
+
+    let raw_cells: Vec<Vec<String>> = (0..nrows)
+        .map(|r| (0..ncols).map(|c| table.cell(r, c).map(|cell| cell.text.text.trim().to_string()).unwrap_or_default()).collect())
+        .collect();
+
+    let col_headers: Vec<(String, String)> = raw_cells[0]
+        .iter()
+        .map(|header_text| {
+            if let Some((p1, p2)) = header_text.split_once('\n') {
+                (p1.trim().to_string(), p2.trim().to_string())
+            } else if let Some((p1, p2)) = header_text.split_once(" / ") {
+                (p1.trim().to_string(), p2.trim().to_string())
+            } else {
+                (header_text.clone(), header_text.clone())
+            }
+        })
+        .collect();
+
+    let numeric_cols: Vec<usize> =
+        (1..ncols).filter(|&c| raw_cells.iter().skip(1).any(|row| !is_col_header_marker(&row[0]) && parse_cell_number(&row[c]).is_some())).collect();
+
+    if numeric_cols.is_empty() {
+        return Err("No numeric data columns detected in table".into());
+    }
+    Ok((raw_cells, col_headers, numeric_cols))
+}
+
+fn classify_imported_table_rows(raw_cells: &[Vec<String>], numeric_cols: &[usize]) -> Result<(Vec<Vec<String>>, Vec<Vec<String>>), String> {
+    let is_summary_cat = |cat: &str| {
+        let l = cat.to_lowercase();
+        ["jumlah", "total", "rata-rata", "average", "kec.", "kecamatan", "kab.", "kabupaten", "prov.", "provinsi"].iter().any(|p| l.starts_with(p))
+    };
+
+    let mut valid_data_rows = Vec::new();
+    let mut summary_rows = Vec::new();
+    for row in raw_cells.iter().skip(1) {
+        let cat_cell = &row[0];
+        let clean_cat = if let Some((id_p, _)) = cat_cell.split_once('\n') {
+            id_p.trim()
+        } else if let Some((id_p, _)) = cat_cell.split_once(" / ") {
+            id_p.trim()
+        } else {
+            cat_cell.as_str()
+        };
+        if clean_cat.is_empty() || is_col_header_marker(clean_cat) || !numeric_cols.iter().any(|&c| parse_cell_number(&row[c]).is_some()) {
+            continue;
+        }
+        let mut clean_row = Vec::with_capacity(row.len());
+        clean_row.push(clean_cat.replace(',', " "));
+        for cell in row.iter().skip(1) {
+            if let Some(num) = parse_cell_number(cell) {
+                if num.fract().abs() < 1e-6 {
+                    clean_row.push(format!("{}", num as i64));
+                } else {
+                    clean_row.push(format!("{:.2}", num));
+                }
+            } else {
+                clean_row.push(cell.replace(',', " "));
+            }
+        }
+        if is_summary_cat(clean_cat) {
+            summary_rows.push(clean_row);
+        } else {
+            valid_data_rows.push(clean_row);
+        }
+    }
+
+    if valid_data_rows.is_empty() && !summary_rows.is_empty() {
+        valid_data_rows = summary_rows;
+        summary_rows = Vec::new();
+    }
+    if valid_data_rows.is_empty() {
+        return Err("No data rows found in table".into());
+    }
+    Ok((valid_data_rows, summary_rows))
 }
 
 /// Render the Chart Options dialog window in egui.
@@ -1136,10 +1074,10 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
     let mut close = false;
     let mut apply = false;
 
-    if let Some(active) = app.session.active() {
-        if let Some(p) = active.selection.page {
-            dialog.selected_page = p;
-        }
+    if let Some(active) = app.session.active()
+        && let Some(p) = active.selection.page
+    {
+        dialog.selected_page = p;
     }
 
     let lang = app.ui.language.clone();
@@ -1168,14 +1106,17 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                         let combo_w = (ui.available_width() - 110.0).clamp(160.0, 310.0);
 
                         let mut selected_new = None;
-                        egui::ComboBox::from_id_salt("pubgen_chart_table_selector").selected_text(cur_label).width(combo_w).show_ui(ui, |ui| {
-                            for tbl in &available_tables {
-                                let is_sel = tbl.page_1_based == dialog.import_page;
-                                if ui.selectable_label(is_sel, &tbl.label).clicked() {
-                                    selected_new = Some(tbl.page_1_based);
+                        crate::widgets::ComboBox::from_id_salt("pubgen_chart_table_selector").selected_text(cur_label).width(combo_w).show_ui(
+                            ui,
+                            |ui| {
+                                for tbl in &available_tables {
+                                    let is_sel = tbl.page_1_based == dialog.import_page;
+                                    if ui.selectable_label(is_sel, &tbl.label).clicked() {
+                                        selected_new = Some(tbl.page_1_based);
+                                    }
                                 }
-                            }
-                        });
+                            },
+                        );
 
                         if let Some(pg) = selected_new {
                             dialog.import_page = pg;
@@ -1225,20 +1166,23 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                         };
 
                         let combo_w = (ui.available_width() - 10.0).clamp(200.0, 360.0);
-                        egui::ComboBox::from_id_salt("pubgen_chart_placement").selected_text(current_text).width(combo_w).show_ui(ui, |ui| {
-                            if ui.selectable_label(dialog.placement == ChartPlacement::SelectedPage, &opt_selected).clicked() {
-                                dialog.placement = ChartPlacement::SelectedPage;
-                                dialog.insert_on_new_page = true;
-                            }
-                            if ui.selectable_label(dialog.placement == ChartPlacement::AfterTable, &opt_table).clicked() {
-                                dialog.placement = ChartPlacement::AfterTable;
-                                dialog.insert_on_new_page = true;
-                            }
-                            if ui.selectable_label(dialog.placement == ChartPlacement::CurrentPage, &opt_current).clicked() {
-                                dialog.placement = ChartPlacement::CurrentPage;
-                                dialog.insert_on_new_page = false;
-                            }
-                        });
+                        crate::widgets::ComboBox::from_id_salt("pubgen_chart_placement").selected_text(current_text).width(combo_w).show_ui(
+                            ui,
+                            |ui| {
+                                if ui.selectable_label(dialog.placement == ChartPlacement::SelectedPage, &opt_selected).clicked() {
+                                    dialog.placement = ChartPlacement::SelectedPage;
+                                    dialog.insert_on_new_page = true;
+                                }
+                                if ui.selectable_label(dialog.placement == ChartPlacement::AfterTable, &opt_table).clicked() {
+                                    dialog.placement = ChartPlacement::AfterTable;
+                                    dialog.insert_on_new_page = true;
+                                }
+                                if ui.selectable_label(dialog.placement == ChartPlacement::CurrentPage, &opt_current).clicked() {
+                                    dialog.placement = ChartPlacement::CurrentPage;
+                                    dialog.insert_on_new_page = false;
+                                }
+                            },
+                        );
                     });
                 }
             });
@@ -1263,7 +1207,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     ChartType::Gauge => "Gauge / Speedometer Chart",
                     ChartType::Map => "Map / Choropleth (Peta Tematik)",
                 };
-                egui::ComboBox::from_id_salt("pubgen_chart_archetype").selected_text(cur_type_name).width(200.0).show_ui(ui, |ui| {
+                crate::widgets::ComboBox::from_id_salt("pubgen_chart_archetype").selected_text(cur_type_name).width(200.0).show_ui(ui, |ui| {
                     for (ct, name) in [
                         (ChartType::BarClustered, "Vertical Clustered Bar"),
                         (ChartType::BarStacked, "Vertical Stacked Bar"),
@@ -1361,7 +1305,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                         stock_maps.first().map(|m| m.display_name.clone()).unwrap_or_else(|| "Pangkalan (Desa)".to_string())
                     };
 
-                    egui::ComboBox::from_id_salt("pubgen_chart_map_stock").selected_text(cur_map_label).width(220.0).show_ui(ui, |ui| {
+                    crate::widgets::ComboBox::from_id_salt("pubgen_chart_map_stock").selected_text(cur_map_label).width(220.0).show_ui(ui, |ui| {
                         for (idx, m) in stock_maps.iter().enumerate() {
                             ui.selectable_value(&mut dialog.map_stock_idx, idx, &m.display_name);
                         }
@@ -1381,7 +1325,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     ui.label(RichText::new(crate::i18n::tr(&lang, "Color Theme:")).size(11.0).color(t.text));
                     let cur_pal_name =
                         super::palette::MAP_COLOR_PRESETS.get(dialog.map_palette_idx).map(|(n, _, _)| *n).unwrap_or("BPS Blue (Default)");
-                    egui::ComboBox::from_id_salt("pubgen_chart_map_palette").selected_text(cur_pal_name).width(180.0).show_ui(ui, |ui| {
+                    crate::widgets::ComboBox::from_id_salt("pubgen_chart_map_palette").selected_text(cur_pal_name).width(180.0).show_ui(ui, |ui| {
                         for (idx, (pname, _, _)) in super::palette::MAP_COLOR_PRESETS.iter().enumerate() {
                             ui.selectable_value(&mut dialog.map_palette_idx, idx, *pname);
                         }
@@ -1451,7 +1395,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     ValueFormat::Percent => "Percentage (%)",
                     ValueFormat::CurrencyIdr => "Currency IDR (Rp)",
                 };
-                egui::ComboBox::from_id_salt("pubgen_chart_fmt").selected_text(fmt_str).width(160.0).show_ui(ui, |ui| {
+                crate::widgets::ComboBox::from_id_salt("pubgen_chart_fmt").selected_text(fmt_str).width(160.0).show_ui(ui, |ui| {
                     if ui.selectable_label(dialog.value_format == ValueFormat::Number, "Number (1.234,5)").clicked() {
                         dialog.value_format = ValueFormat::Number;
                     }

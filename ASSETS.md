@@ -354,3 +354,19 @@ backend keeps the same files; hashes and upstream licence notices are retained h
 | `assets/pubgen/icons/gb.svg` | PubGen contributors (authored) | original language-flag icon (English) | CC0-1.0 | PubGen translation picker |
 | `assets/pubgen/icons/id.svg` | PubGen contributors (authored) | original language-flag icon (Indonesian) | CC0-1.0 | PubGen translation picker |
 | `assets/pubgen/icons/us.svg` | PubGen contributors (authored) | original language-flag icon (US English) | CC0-1.0 | PubGen translation picker |
+| `ai_cover_generation/test_cover_20261204_193137.png` | DesignCraft contributor (AI-generated) | generated with DesignCraft's AI Cover feature (Cloudflare Workers AI Flux) from the app's own prompts | CC0-1.0 — **confirm** (AI-generated) | AI cover generation test output |
+| `assets/templates/image_theme/image.jpg` | PubGen contributors | PubGen cover template placeholder image | CC0-1.0 | Built-in template placeholder |
+| `assets/templates/image_theme/image_lanscape.jpg` | PubGen contributors | PubGen cover template landscape placeholder image | CC0-1.0 | Built-in template placeholder |
+| `docs/images/format_xlsx_file.png` | PubGen contributors (authored) | screenshot of PubGen Studio / XLSX format documentation | CC0-1.0 | Documentation screenshot |
+| `docs/images/menu-designcraft.png` | PubGen contributors (authored) | screenshot of DesignCraft menu bar | CC0-1.0 | Documentation screenshot |
+| `docs/images/menu-orchestrstor.png` | PubGen contributors (authored) | screenshot of PubGen Orchestrator menu | CC0-1.0 | Documentation screenshot |
+| `docs/images/narasi_bab.png` | PubGen contributors (authored) | screenshot of chapter narrative page | CC0-1.0 | Documentation screenshot |
+| `docs/images/page_a02.png` | PubGen contributors (authored) | screenshot of front-matter page A02 | CC0-1.0 | Documentation screenshot |
+| `docs/images/page_kata_pengantar.png` | PubGen contributors (authored) | screenshot of Kata Pengantar page | CC0-1.0 | Documentation screenshot |
+| `docs/images/sheet_b01.png` | PubGen contributors (authored) | screenshot of workbook sheet B01 | CC0-1.0 | Documentation screenshot |
+| `docs/images/tabel_data.png` | PubGen contributors (authored) | screenshot of data table layout | CC0-1.0 | Documentation screenshot |
+| `docs/images/wellcome-page.png` | PubGen contributors (authored) | screenshot of PubGen Studio welcome page | CC0-1.0 | Documentation screenshot |
+| `packaging/windows/msix/Assets/Square150x150Logo.png` | PubGen contributors (authored) | rendered from `assets/app-icon/pgs_icon.svg` | CC0-1.0 | Windows MSIX package tile icon (150x150) |
+| `packaging/windows/msix/Assets/Square44x44Logo.png` | PubGen contributors (authored) | rendered from `assets/app-icon/pgs_icon.svg` | CC0-1.0 | Windows MSIX package app list icon (44x44) |
+| `packaging/windows/msix/Assets/StoreLogo.png` | PubGen contributors (authored) | rendered from `assets/app-icon/pgs_icon.svg` | CC0-1.0 | Windows MSIX Store logo |
+| `packaging/windows/msix/Assets/Wide310x150Logo.png` | PubGen contributors (authored) | rendered from `assets/app-icon/pgs_icon.svg` | CC0-1.0 | Windows MSIX wide tile icon (310x150) |

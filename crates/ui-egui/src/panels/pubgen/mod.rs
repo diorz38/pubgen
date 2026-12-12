@@ -4,16 +4,15 @@
 //! 1. "Page from CSV": Ingests CSV (columns `type`, `number`, `title`) and synthesizes
 //!    multi-page layouts using geometric templates.
 //! 2. "Table from CSV": Ingests tabular CSV matrix data and constructs native styled tables.
+#![cfg_attr(test, allow(clippy::field_reassign_with_default, clippy::cognitive_complexity))]
 
 use egui::{Color32, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::DesignApp;
 use crate::theme::Tokens;
 use crate::widgets::{divider, full_width, outline_button, rule, section, selection_band};
 
-#[path = "excel.rs"]
 pub mod excel;
 
 #[path = "locale.rs"]
@@ -33,6 +32,7 @@ pub mod ai_cover_job;
 pub mod audit;
 pub mod charts;
 pub mod translate_stage;
+pub mod workbook;
 pub mod workspace;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -53,7 +53,7 @@ mod pages;
 mod state;
 mod tables;
 mod testutil;
-mod themes;
+pub(crate) use pubgen_core::themes;
 mod thumbnails;
 mod toc;
 mod vocab;
@@ -69,7 +69,7 @@ pub(crate) use page_utils::*;
 pub(crate) use pages::*;
 pub use state::PubgenState;
 pub(crate) use tables::*;
-pub(crate) use themes::*;
+pub(crate) use themes::{TABLE_COLOR_THEMES, TableColorTheme, ensure_swatch, parse_table_color_theme};
 pub(crate) use thumbnails::*;
 pub(crate) use toc::*;
 pub(crate) use widgets::*;

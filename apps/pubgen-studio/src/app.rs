@@ -8,8 +8,6 @@ use std::path::PathBuf;
 pub struct PubgenStudioApp {
     pub mode: StudioMode,
     pub app: DesignApp,
-    pub project_path: Option<PathBuf>,
-    pub container: Option<PubgenContainer>,
     /// AI translation provider config, loaded from settings.json on start;
     /// saved when the setup dialog is accepted (Task 6).
     pub settings: crate::settings::ProviderSettings,
@@ -23,7 +21,7 @@ impl PubgenStudioApp {
         app: DesignApp,
         initial_mode: StudioMode,
         project_path: Option<PathBuf>,
-        container: Option<PubgenContainer>,
+        _container: Option<PubgenContainer>,
         settings: crate::settings::ProviderSettings,
     ) -> Self {
         let pending_open =
@@ -31,8 +29,6 @@ impl PubgenStudioApp {
         Self {
             mode: initial_mode,
             app,
-            project_path,
-            container,
             settings,
             guard_dialog: RecompileGuardDialog::new(),
             orchestrator_tabs: OrchestratorTabs::default(),
@@ -84,30 +80,30 @@ impl eframe::App for PubgenStudioApp {
                     HostTabAction::Close(index) => self.orchestrator_tabs.request_close(&ctx, index),
                     HostTabAction::New => self.orchestrator_tabs.new_tab(&ctx),
                     HostTabAction::Open => {
-                        if let Some(path) = rfd::FileDialog::new().add_filter("Pubgen Project", &["pubgen"]).pick_file() {
-                            let _ = self.orchestrator_tabs.open(&ctx, &path);
-                        }
+                        let _ = self.app.run("pubgen.openProject", serde_json::Value::Null);
                     }
                     HostTabAction::OpenPath(path) => {
-                        let _ = self.orchestrator_tabs.open(&ctx, &path);
-                    }
-                    HostTabAction::Import => {
-                        if let Some(path) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx", "xlsm"]).pick_file() {
-                            let _ = self.orchestrator_tabs.import(&ctx, &path);
+                        if let Err(err) = self.orchestrator_tabs.open(&ctx, &path) {
+                            let mut st = designcraft_ui_egui::dock::pubgen::workspace::get_state(&ctx);
+                            st.status_message = Some((format!("Gagal membuka berkas: {err}"), false));
+                            designcraft_ui_egui::dock::pubgen::workspace::set_state(&ctx, st);
                         }
                     }
+                    HostTabAction::Import => {
+                        let _ = self.app.run("pubgen.importXlsx", serde_json::Value::Null);
+                    }
                     HostTabAction::ImportPath(path) => {
-                        let _ = self.orchestrator_tabs.import(&ctx, &path);
+                        if let Err(err) = self.orchestrator_tabs.import(&ctx, &path) {
+                            let mut st = designcraft_ui_egui::dock::pubgen::workspace::get_state(&ctx);
+                            st.status_message = Some((format!("Gagal mengimpor XLSX: {err}"), false));
+                            designcraft_ui_egui::dock::pubgen::workspace::set_state(&ctx, st);
+                        }
                     }
                     HostTabAction::Save => {
                         let _ = self.app.run("pubgen.saveProject", serde_json::Value::Null);
                     }
                     HostTabAction::ExportXlsx => {
-                        if let Some(path) = rfd::FileDialog::new().add_filter("Excel Workbook", &["xlsx"]).save_file()
-                            && let Some(project) = self.orchestrator_tabs.active_project_mut()
-                        {
-                            let _ = project.export_xlsx(&path);
-                        }
+                        let _ = self.app.run("pubgen.exportXlsx", serde_json::Value::Null);
                     }
                 }
             }

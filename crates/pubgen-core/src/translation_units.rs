@@ -631,6 +631,7 @@ mod tests {
             kind: CardKind::Narrative,
             scope: CardScope::NewPage,
             source: Some(source.into()),
+            card_source: None,
             title: title.into(),
             settings: Default::default(),
         }
@@ -642,6 +643,7 @@ mod tests {
             kind,
             scope: CardScope::NewPage,
             source: None,
+            card_source: None,
             title: title.into(),
             settings: settings.iter().map(|(k, v)| ((*k).to_string(), serde_json::json!(v))).collect(),
         }

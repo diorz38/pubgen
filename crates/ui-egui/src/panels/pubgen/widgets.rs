@@ -1,6 +1,11 @@
 //! PubGen panel chrome: header band, buttons, badges, logo and the About dialog.
 
-use super::*;
+use super::{
+    BUSINESS_STYLE, Color32, DesignApp, PRISM_STYLE, PubgenState, QUARTER_STYLE, Response, RichText, Sense, Stroke, TABLE_COLOR_THEMES, TOC_KINDS,
+    TRICOLOR_STYLE, Tokens, URBAN_STYLE, Ui, ai, audit, card_header_footer_body_ui, covers, delimiter_name, detect_condition_rows,
+    detect_footnote_row, divider, execute_add_toc, execute_generate_pages, execute_insert_table, execute_rebuild_toc, execute_set_page_margins,
+    full_width, load_card2_csv, outline_button, pos2, rule, section, show_style_thumbnail_tooltip, target_page_index, toc_kind_title, vec2,
+};
 
 /// Toggle button for Language Mode: Dual Lang (active: blue accent fill) / Single Lang (inactive: outline).
 fn toggle_lang_button(ui: &mut Ui, t: &Tokens, bilingual: bool) -> Option<bool> {
@@ -160,6 +165,126 @@ pub(crate) fn badge(ui: &mut Ui, t: &Tokens, role: &str, col_name: &str) {
     ui.painter().galley(rect.min + vec2(4.0, 2.0), galley, Color32::WHITE);
 }
 
+fn render_profile_switcher_row(ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(24.0);
+        let cur_prof = st.active_profile();
+        ui.label(RichText::new("Profil:").size(11.0).color(t.text_dim));
+
+        let mut changed_profile_id: Option<String> = None;
+        crate::widgets::ComboBox::from_id_salt("pubgen_profile_select").selected_text(RichText::new(&cur_prof.name).size(11.0)).show_ui(ui, |ui| {
+            for p in super::profiles::ProfileManager::builtin_profiles() {
+                let is_sel = st.active_profile_id == p.id;
+                if ui.selectable_label(is_sel, &p.name).clicked() {
+                    changed_profile_id = Some(p.id.clone());
+                }
+            }
+            if let Some(ref cust) = st.profile_custom {
+                let is_sel = st.active_profile_id == "custom";
+                if ui.selectable_label(is_sel, &cust.name).clicked() {
+                    changed_profile_id = Some("custom".to_string());
+                }
+            }
+        });
+
+        if let Some(new_id) = changed_profile_id {
+            if new_id == "custom" {
+                if let Some(ref c) = st.profile_custom.clone() {
+                    st.apply_profile(c.clone(), true);
+                }
+            } else {
+                let p = super::profiles::ProfileManager::get_profile(&new_id);
+                st.apply_profile(p, true);
+            }
+        }
+
+        if let Some(ref det) = st.profile_detected_id
+            && !st.profile_user_locked
+            && det == &st.active_profile_id
+        {
+            ui.label(RichText::new("⚡ Auto-detect").size(10.0).color(Color32::from_rgb(0, 150, 136)));
+        }
+
+        if outline_button(ui, "⚙ Sesuaikan…", 80.0).clicked() {
+            st.dialog_profile_customize_open = true;
+        }
+    });
+}
+
+fn render_translate_page_button(
+    app: &mut DesignApp,
+    ui: &mut Ui,
+    st: &mut PubgenState,
+    backend_ready: bool,
+    table_target: &Option<ai::TablePageTarget>,
+    review_target: &Option<ai::PageTarget>,
+) {
+    let is_review = review_target.is_some();
+    let is_table = table_target.is_some();
+    let can_page_ai = (is_review || is_table) && backend_ready && st.bilingual_output;
+
+    let btn_label = if is_table {
+        "Translate Table on this Page"
+    } else if is_review {
+        "Translate Review on this Page"
+    } else {
+        "Translate this Page"
+    };
+
+    let page_btn = ui
+        .add_enabled(can_page_ai, egui::Button::new(btn_label))
+        .on_hover_text(if is_table {
+            "Translate the selected Table page in place: title (new line Italic), header/footer cells (in same cell new line [italic]), and notes/source box (next row [italic])."
+        } else {
+            "Translate the selected RXX review page in place: the chapter title (textbox 3) and the right-column body are replaced with English while preserving all paragraph styles."
+        })
+        .on_disabled_hover_text(if !backend_ready {
+            "Configure AI Provider first: click 'AI Translator' button above to set up your Groq key and model."
+        } else if !st.bilingual_output {
+            "Switch to Dual Lang mode first (button above)."
+        } else {
+            "Select a generated RXX review page or Table page to translate in place."
+        });
+    if page_btn.clicked()
+        && let Some(target) = table_target.clone()
+    {
+        let mut units = ai::collect_table_page_units(app, &target, &st.glossary);
+        units.retain(|(k, _)| !st.translations.contains_key(k));
+        if let Some(config) = ai::backend_config_from_prefs(app) {
+            if !units.is_empty() {
+                st.ai_table_target = Some(target);
+                let terms = st.glossary.prompt_pairs();
+                st.translate_job = Some(ai::TranslateJob::spawn(&config, units, terms, ui.ctx().clone()));
+                st.header_status = Some(("Translating table page with AI…".into(), true));
+            } else {
+                ai::apply_table_page_result(app, st, &target);
+                st.header_status = Some(("Table page translated from cache.".into(), true));
+            }
+        } else if units.is_empty() {
+            ai::apply_table_page_result(app, st, &target);
+            st.header_status = Some(("Table page translated from cache.".into(), true));
+        } else {
+            st.header_status = Some(("AI translation: no backend configured — click 'AI Translator' to set up.".into(), false));
+        }
+    } else if page_btn.clicked()
+        && let Some(target) = review_target.as_ref()
+    {
+        let mut units = ai::collect_page_units(app, target);
+        units.retain(|(k, _)| !st.translations.contains_key(k));
+        if let Some(config) = ai::backend_config_from_prefs(app) {
+            st.ai_page_target = Some(target.clone());
+            let terms = st.glossary.prompt_pairs();
+            st.translate_job = Some(ai::TranslateJob::spawn(&config, units, terms, ui.ctx().clone()));
+            st.header_status = Some(("Translating page with AI…".into(), true));
+        } else if units.is_empty() {
+            ai::apply_page_result(app, st, target);
+            st.header_status = Some(("Page translated from cache.".into(), true));
+        } else {
+            st.header_status = Some(("AI translation: no backend configured — click 'AI Translator' to set up.".into(), false));
+        }
+    }
+}
+
 pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
     ui.horizontal(|ui| {
         ui.set_min_height(28.0);
@@ -224,53 +349,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         let lang = app.ui.language.clone();
         let backend_ready = ai::backend_config_from_prefs(app).is_some();
 
-    // Profile Switcher & Metadata Preview (Pillar 7)
-    ui.horizontal(|ui| {
-        ui.set_min_height(24.0);
-        let cur_prof = st.active_profile();
-        ui.label(RichText::new("Profil:").size(11.0).color(t.text_dim));
-
-        let mut changed_profile_id: Option<String> = None;
-        egui::ComboBox::from_id_salt("pubgen_profile_select")
-            .selected_text(RichText::new(&cur_prof.name).size(11.0))
-            .show_ui(ui, |ui| {
-                for p in super::profiles::ProfileManager::builtin_profiles() {
-                    let is_sel = st.active_profile_id == p.id;
-                    if ui.selectable_label(is_sel, &p.name).clicked() {
-                        changed_profile_id = Some(p.id.clone());
-                    }
-                }
-                if let Some(ref cust) = st.profile_custom {
-                    let is_sel = st.active_profile_id == "custom";
-                    if ui.selectable_label(is_sel, &cust.name).clicked() {
-                        changed_profile_id = Some("custom".to_string());
-                    }
-                }
-            });
-
-        if let Some(new_id) = changed_profile_id {
-            if new_id == "custom" {
-                if let Some(ref c) = st.profile_custom.clone() {
-                    st.apply_profile(c.clone(), true);
-                }
-            } else {
-                let p = super::profiles::ProfileManager::get_profile(&new_id);
-                st.apply_profile(p, true);
-            }
-        }
-
-        // Auto-detect badge if detected
-        if let Some(ref det) = st.profile_detected_id {
-            if !st.profile_user_locked && det == &st.active_profile_id {
-                ui.label(RichText::new("⚡ Auto-detect").size(10.0).color(Color32::from_rgb(0, 150, 136)));
-            }
-        }
-
-        // Quick customize button
-        if outline_button(ui, "⚙ Sesuaikan…", 80.0).clicked() {
-            st.dialog_profile_customize_open = true;
-        }
-    });
+    render_profile_switcher_row(ui, st, t);
 
     // 1-line metadata preview
     {
@@ -294,65 +373,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         let table_target = page_idx.and_then(|p| ai::detect_table_page_target(app, p));
         let is_review = review_target.is_some();
         let is_table = table_target.is_some();
-        let can_page_ai = (is_review || is_table) && backend_ready && st.bilingual_output;
-
-        let btn_label = if is_table {
-            "Translate Table on this Page"
-        } else if is_review {
-            "Translate Review on this Page"
-        } else {
-            "Translate this Page"
-        };
-
-        let page_btn = ui
-            .add_enabled(can_page_ai, egui::Button::new(btn_label))
-            .on_hover_text(if is_table {
-                "Translate the selected Table page in place: title (new line Italic), header/footer cells (in same cell new line [italic]), and notes/source box (next row [italic])."
-            } else {
-                "Translate the selected RXX review page in place: the chapter title (textbox 3) and the right-column body are replaced with English while preserving all paragraph styles."
-            })
-            .on_disabled_hover_text(if !backend_ready {
-                "Configure AI Provider first: click 'AI Translator' button above to set up your Groq key and model."
-            } else if !st.bilingual_output {
-                "Switch to Dual Lang mode first (button above)."
-            } else {
-                "Select a generated RXX review page or Table page to translate in place."
-            });
-        if page_btn.clicked() && let Some(target) = table_target.clone() {
-            let mut units = ai::collect_table_page_units(app, &target, &st.glossary);
-            units.retain(|(k, _)| !st.translations.contains_key(k));
-            if let Some(config) = ai::backend_config_from_prefs(app) {
-                if !units.is_empty() {
-                    st.ai_table_target = Some(target);
-                    let terms = st.glossary.prompt_pairs();
-                    st.translate_job = Some(ai::TranslateJob::spawn(&config, units, terms, ui.ctx().clone()));
-                    st.header_status = Some(("Translating table page with AI…".into(), true));
-                } else {
-                    ai::apply_table_page_result(app, st, &target);
-                    st.header_status = Some(("Table page translated from cache.".into(), true));
-                }
-            } else if units.is_empty() {
-                ai::apply_table_page_result(app, st, &target);
-                st.header_status = Some(("Table page translated from cache.".into(), true));
-            } else {
-                st.header_status = Some(("AI translation: no backend configured — click 'AI Translator' to set up.".into(), false));
-            }
-        } else if page_btn.clicked() && let Some(target) = review_target.as_ref() {
-            let mut units = ai::collect_page_units(app, target);
-            units.retain(|(k, _)| !st.translations.contains_key(k));
-            if let Some(config) = ai::backend_config_from_prefs(app) {
-                st.ai_page_target = Some(target.clone());
-                let terms = st.glossary.prompt_pairs();
-                st.translate_job = Some(ai::TranslateJob::spawn(&config, units, terms, ui.ctx().clone()));
-                st.header_status = Some(("Translating page with AI…".into(), true));
-            } else if units.is_empty() {
-                // Everything cached: re-apply from the map.
-                ai::apply_page_result(app, st, target);
-                st.header_status = Some(("Page translated from cache.".into(), true));
-            } else {
-                st.header_status = Some(("AI translation: no backend configured — click 'AI Translator' to set up.".into(), false));
-            }
-        }
+        render_translate_page_button(app, ui, st, backend_ready, &table_target, &review_target);
 
         // "Fix Terms": enforce the glossary on this page's existing translations — the
         // correction pass for AI text written before (or against) the current glossary.
@@ -599,7 +620,7 @@ pub(crate) fn card1_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenSta
         ];
         let cur = presets.get(st.card1_preset).copied().unwrap_or("1 Row · 3 Columns");
         let combo_w = (ui.available_width() - 4.0).clamp(80.0, 180.0);
-        egui::ComboBox::from_id_salt("pubgen_card1_preset").selected_text(cur).width(combo_w).show_ui(ui, |ui| {
+        crate::widgets::ComboBox::from_id_salt("pubgen_card1_preset").selected_text(cur).width(combo_w).show_ui(ui, |ui| {
             for (i, p) in presets.iter().enumerate() {
                 ui.selectable_value(&mut st.card1_preset, i, *p);
             }
@@ -675,7 +696,7 @@ pub(crate) fn card2_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenSta
                 .and_then(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()))
                 .unwrap_or_else(|| "Select sheet".into());
             let combo_w = (ui.available_width() - 4.0).clamp(100.0, 240.0);
-            egui::ComboBox::from_id_salt("pubgen_card2_sheet_selector").selected_text(cur_name).width(combo_w).show_ui(ui, |ui| {
+            crate::widgets::ComboBox::from_id_salt("pubgen_card2_sheet_selector").selected_text(cur_name).width(combo_w).show_ui(ui, |ui| {
                 for (idx, p) in st.card2_sheet_tables.iter().enumerate() {
                     let name = std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| p.clone());
                     let is_sel = idx == st.card2_sheet_idx;
@@ -755,7 +776,7 @@ pub(crate) fn card2_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenSta
         let styles = ["Basic Grid", "Corporate Navy", "Minimalist", "Horizontal Rules", "BRS6"];
         let cur = styles.get(st.card2_style).copied().unwrap_or("Basic Grid");
         let combo_w = (ui.available_width() - 4.0).clamp(80.0, 180.0);
-        egui::ComboBox::from_id_salt("pubgen_card2_style").selected_text(cur).width(combo_w).show_ui(ui, |ui| {
+        crate::widgets::ComboBox::from_id_salt("pubgen_card2_style").selected_text(cur).width(combo_w).show_ui(ui, |ui| {
             for (i, s) in styles.iter().enumerate() {
                 ui.selectable_value(&mut st.card2_style, i, *s);
             }
@@ -768,7 +789,7 @@ pub(crate) fn card2_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenSta
         let cur = TABLE_COLOR_THEMES.get(st.card2_color_theme).map(|(name, _, _)| *name).unwrap_or("#FFCB56 - #FFE9A9");
         let combo_w = (ui.available_width() - 4.0).clamp(80.0, 200.0);
         let prev_theme = st.card2_color_theme;
-        egui::ComboBox::from_id_salt("pubgen_card2_theme").selected_text(cur).width(combo_w).show_ui(ui, |ui| {
+        crate::widgets::ComboBox::from_id_salt("pubgen_card2_theme").selected_text(cur).width(combo_w).show_ui(ui, |ui| {
             for (i, (name, _, _)) in TABLE_COLOR_THEMES.iter().enumerate() {
                 ui.selectable_value(&mut st.card2_color_theme, i, *name);
             }
@@ -851,7 +872,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         // The dock can be as narrow as 220 pt: the dropdown takes what the row has left.
         let combo_w = (ui.available_width() - 80.0).clamp(110.0, 200.0);
         let prev_style = st.cover_style;
-        let combo = egui::ComboBox::from_id_salt("pubgen_cover_style").selected_text(cur_style.as_str()).width(combo_w).show_ui(ui, |ui| {
+        let combo = crate::widgets::ComboBox::from_id_salt("pubgen_cover_style").selected_text(cur_style.as_str()).width(combo_w).show_ui(ui, |ui| {
             for &(idx, s) in styles {
                 let resp = ui.selectable_value(&mut st.cover_style, idx, s);
                 resp.on_hover_ui(|ui| {
@@ -910,7 +931,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 };
 
                 let combo_w = (ui.available_width() - 50.0).clamp(110.0, 220.0);
-                egui::ComboBox::from_id_salt("pubgen_cover_map_picker").selected_text(cur_label).width(combo_w).show_ui(ui, |ui| {
+                crate::widgets::ComboBox::from_id_salt("pubgen_cover_map_picker").selected_text(cur_label).width(combo_w).show_ui(ui, |ui| {
                     for (idx, m) in stock_maps.iter().enumerate() {
                         ui.selectable_value(&mut st.cover_map_stock_idx, idx, &m.display_name);
                     }
@@ -952,7 +973,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         let cur_theme = themes.get(st.cover_theme_preset).copied().unwrap_or(themes[0]);
         let prev_theme = st.cover_theme_preset;
         let combo_w = (ui.available_width() - 56.0).clamp(110.0, 220.0);
-        egui::ComboBox::from_id_salt("pubgen_cover_theme").selected_text(cur_theme).width(combo_w).show_ui(ui, |ui| {
+        crate::widgets::ComboBox::from_id_salt("pubgen_cover_theme").selected_text(cur_theme).width(combo_w).show_ui(ui, |ui| {
             for (idx, th) in themes.iter().enumerate() {
                 ui.selectable_value(&mut st.cover_theme_preset, idx, *th);
             }
@@ -1034,7 +1055,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
     ui.horizontal(|ui| {
         let code_types = ["ISSN", "ISBN"];
         let cur_ct = code_types.get(st.cover_code_type).copied().unwrap_or("ISSN");
-        egui::ComboBox::from_id_salt("pubgen_cover_code_type").selected_text(cur_ct).width(70.0).show_ui(ui, |ui| {
+        crate::widgets::ComboBox::from_id_salt("pubgen_cover_code_type").selected_text(cur_ct).width(70.0).show_ui(ui, |ui| {
             for (idx, ct) in code_types.iter().enumerate() {
                 ui.selectable_value(&mut st.cover_code_type, idx, *ct);
             }
@@ -1421,7 +1442,7 @@ pub(crate) fn card_toc_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState
         let cur = TOC_KINDS.get(st.toc_kind).copied().unwrap_or(TOC_KINDS[0]);
         let tip = "TOC Entry: every page whose title carries the TOC tag style, plus the narrative pages\nTOC Table: only pages whose first text box starts with \"Tabel\" or \"Table\"\nTOC Chart: only pages whose first text box starts with \"Grafik\" or \"Chart\"\nTOC Paragraph: the narrative pages (the GXX and RXX sheets) with their Heading 1 and Heading 2 paragraphs nested under them";
         let before = st.toc_kind;
-        egui::ComboBox::from_id_salt("pubgen_toc_kind")
+        crate::widgets::ComboBox::from_id_salt("pubgen_toc_kind")
             .selected_text(cur)
             .width(110.0)
             .show_ui(ui, |ui| {
@@ -1444,7 +1465,7 @@ pub(crate) fn card_toc_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState
         let layouts = ["Standard", "TablePage"];
         let cur_layout = layouts.get(st.toc_layout_style).copied().unwrap_or("Standard");
         let tip_layout = "Standard: 'Tabel 4.2.1 Title ......... 36'\nTablePage: BPS statistical catalog layout with 'Tabel / halaman' header, standalone number column, and hanging indent";
-        egui::ComboBox::from_id_salt("pubgen_toc_layout_style")
+        crate::widgets::ComboBox::from_id_salt("pubgen_toc_layout_style")
             .selected_text(cur_layout)
             .width(110.0)
             .show_ui(ui, |ui| {

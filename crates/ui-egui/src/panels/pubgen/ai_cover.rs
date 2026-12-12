@@ -340,7 +340,7 @@ pub(crate) fn ai_cover_options_pane(app: &mut DesignApp, ui: &mut egui::Ui, st: 
         let palettes = preset.palettes;
         let cur = palettes.get(st.cover_ai_palette).map(|p| p.name).unwrap_or(palettes[0].name);
         let prev = st.cover_ai_palette;
-        egui::ComboBox::from_id_salt("pubgen_cover_ai_palette").selected_text(cur).width(150.0).show_ui(ui, |ui| {
+        crate::widgets::ComboBox::from_id_salt("pubgen_cover_ai_palette").selected_text(cur).width(150.0).show_ui(ui, |ui| {
             for (idx, p) in palettes.iter().enumerate() {
                 ui.selectable_value(&mut st.cover_ai_palette, idx, p.name);
             }
@@ -638,20 +638,20 @@ mod tests {
         fn credentials(repo: &std::path::Path) -> (String, String) {
             let mut acct = std::env::var("CLOUDFLARE_ACCOUNT_ID").unwrap_or_default().trim().to_string();
             let mut tok = std::env::var("CLOUDFLARE_API_TOKEN").unwrap_or_default().trim().to_string();
-            if acct.is_empty() || tok.is_empty() {
-                if let Ok(content) = std::fs::read_to_string(repo.join(".env")) {
-                    for line in content.lines() {
-                        let line = line.trim();
-                        if line.starts_with('#') || line.is_empty() {
-                            continue;
-                        }
-                        if let Some((k, v)) = line.split_once('=') {
-                            let v = v.trim().trim_matches('"').trim_matches('\'').trim().to_string();
-                            if acct.is_empty() && k.trim().eq_ignore_ascii_case("CLOUDFLARE_ACCOUNT_ID") {
-                                acct = v;
-                            } else if tok.is_empty() && k.trim().eq_ignore_ascii_case("CLOUDFLARE_API_TOKEN") {
-                                tok = v;
-                            }
+            if (acct.is_empty() || tok.is_empty())
+                && let Ok(content) = std::fs::read_to_string(repo.join(".env"))
+            {
+                for line in content.lines() {
+                    let line = line.trim();
+                    if line.starts_with('#') || line.is_empty() {
+                        continue;
+                    }
+                    if let Some((k, v)) = line.split_once('=') {
+                        let v = v.trim().trim_matches('"').trim_matches('\'').trim().to_string();
+                        if acct.is_empty() && k.trim().eq_ignore_ascii_case("CLOUDFLARE_ACCOUNT_ID") {
+                            acct = v;
+                        } else if tok.is_empty() && k.trim().eq_ignore_ascii_case("CLOUDFLARE_API_TOKEN") {
+                            tok = v;
                         }
                     }
                 }

@@ -1,6 +1,6 @@
 //! Cross-domain document/frame/story helpers shared by the Pubgen engines.
 
-use super::*;
+use super::{DesignApp, PubgenState, Value, json, resolve_image_file};
 
 pub(crate) fn target_page_index(app: &DesignApp) -> usize {
     if let Some(cur) = crate::canvas::current_page(app) {
@@ -137,17 +137,17 @@ pub(crate) fn frame_with_style(app: &mut DesignApp, spread_idx: usize, rect: [f6
     frame_with_style_info(app, spread_idx, rect, text, style).map(|(story, _)| story)
 }
 
+/// Font & paragraph styling for [`frame_with_font_full`].
+pub(crate) struct FrameFontSpec<'a> {
+    pub family: &'a str,
+    pub style: Option<&'a str>,
+    pub size: f64,
+    pub para_style: Option<&'a str>,
+}
+
 /// Create a text frame with specific font family, optional font style, font size, and optional paragraph style.
-pub(crate) fn frame_with_font_full(
-    app: &mut DesignApp,
-    spread_idx: usize,
-    rect: [f64; 4],
-    text: &str,
-    font_family: &str,
-    font_style: Option<&str>,
-    font_size: f64,
-    style_opt: Option<&str>,
-) -> Option<u64> {
+pub(crate) fn frame_with_font_full(app: &mut DesignApp, spread_idx: usize, rect: [f64; 4], text: &str, font: FrameFontSpec<'_>) -> Option<u64> {
+    let FrameFontSpec { family: font_family, style: font_style, size: font_size, para_style: style_opt } = font;
     let res = app.run("frame.create", json!({"spread": spread_idx, "rect": rect, "content": "text", "text": text, "caret": false})).ok()?;
     let story = res.get("story").and_then(Value::as_u64)?;
     let end = text.len().max(1) as u64;
@@ -174,7 +174,7 @@ pub(crate) fn frame_with_font_and_style(
     font_size: f64,
     style_opt: Option<&str>,
 ) -> Option<u64> {
-    frame_with_font_full(app, spread_idx, rect, text, font_family, None, font_size, style_opt)
+    frame_with_font_full(app, spread_idx, rect, text, FrameFontSpec { family: font_family, style: None, size: font_size, para_style: style_opt })
 }
 
 /// Check if a story is overset.

@@ -665,15 +665,7 @@ pub const MENUS: &[(&str, &[&str])] = &[
         ],
     ),
     #[cfg(feature = "store")]
-    (
-        "Help",
-        &[
-            "cmd:file.newSample",
-            "-",
-            "ui:help.checkForUpdates",
-            "ui:help.about",
-        ],
-    ),
+    ("Help", &["cmd:file.newSample", "-", "ui:help.checkForUpdates", "ui:help.about"]),
 ];
 
 /// The built-in workspaces, in InDesign's order.

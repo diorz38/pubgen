@@ -126,6 +126,7 @@ mod tests {
                     kind: CardKind::Table,
                     scope: CardScope::NewPage,
                     source: card_source.map(str::to_owned),
+                    card_source: None,
                     title: "C".into(),
                     settings: BTreeMap::new(),
                 }],
