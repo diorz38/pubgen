@@ -208,6 +208,10 @@ pub struct HeaderFooterSpec {
     pub font_size_pt: Option<f64>,
     #[serde(default)]
     pub folio_outside_inner_margin: bool,
+    /// Optional section/heading markers (case-insensitive substrings). Every page before
+    /// the first matching page is left without a running header/footer master.
+    #[serde(default)]
+    pub blank_before_markers: Vec<String>,
 }
 
 /// Declarative page numbering & section marker rules for a publication add-on.

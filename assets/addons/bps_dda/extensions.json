@@ -13,7 +13,8 @@
     "top_accent_bar": false,
     "font_family": "Arial",
     "font_size_pt": 9.0,
-    "folio_outside_inner_margin": false
+    "folio_outside_inner_margin": false,
+    "blank_before_markers": ["kata pengantar", "preface", "foreword"]
   },
   "page_numbering": {
     "front_matter_style": "lowerRoman",

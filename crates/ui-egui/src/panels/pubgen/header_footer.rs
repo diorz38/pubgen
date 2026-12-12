@@ -791,6 +791,125 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
     }
 }
 
+fn matches_any_marker(text: &str, markers: &[String]) -> bool {
+    let lower = text.trim().to_ascii_lowercase();
+    !lower.is_empty()
+        && markers.iter().any(|m| {
+            let needle = m.trim().to_ascii_lowercase();
+            !needle.is_empty() && lower.contains(&needle)
+        })
+}
+
+/// Resolve declarative `blank_before_markers` for the active header/footer style from installed
+/// add-ons first, then built-in default add-ons (`bps_dda` / `bps_brs`).
+fn blank_before_markers_for_style(hf_style: &str, is_dda: bool) -> Vec<String> {
+    let style_clean = hf_style.trim();
+    for addon in super::addons::installed_addons() {
+        if let Some(ref hf) = addon.extensions.header_footer
+            && hf.style.eq_ignore_ascii_case(style_clean)
+            && !hf.blank_before_markers.is_empty()
+        {
+            return hf.blank_before_markers.clone();
+        }
+    }
+    if is_dda && let Some(hf) = pubgen_core::addons::builtin_addon_extensions("bps_dda").and_then(|e| e.header_footer) {
+        return hf.blank_before_markers;
+    }
+    Vec::new()
+}
+
+/// Find the 0-based page index of the first page matching any declarative marker from the add-on.
+fn find_blank_before_page(doc: &designcraft_doc::Document, markers: &[String]) -> Option<usize> {
+    if markers.is_empty() {
+        return None;
+    }
+    if let Some(sec) = doc.sections.iter().find(|s| matches_any_marker(&s.marker, markers)) {
+        return Some(sec.start);
+    }
+    let total = doc.page_count();
+    for p in 0..total {
+        let Some((si, pi)) = doc.page_loc(p) else { continue };
+        let sp = &doc.spreads[si];
+        let pg = &sp.pages[pi];
+        let (pg_x0, pg_x1) = (pg.x, pg.x + pg.width);
+        for item in &sp.items {
+            let b = item.bounds();
+            let item_cx = (b.x0 + b.x1) * 0.5;
+            if item_cx < pg_x0 || item_cx > pg_x1 {
+                continue;
+            }
+            if let designcraft_doc::Content::Text(tf) = &item.content
+                && let Some(story) = doc.story(tf.story)
+                && let Some(first_line) = story.text.lines().map(str::trim).find(|l| !l.is_empty())
+                && matches_any_marker(first_line, markers)
+            {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn compute_hf_scope(app: &DesignApp, st: &PubgenState, is_brs: bool, is_dda: bool, is_general: bool, blank_markers: &[String]) -> Value {
+    match st.hf_scope {
+        1 => json!({ "section": st.hf_scope_section }),
+        2 => {
+            let start = st.hf_scope_start.max(1) as u64;
+            let end = (st.hf_scope_end as u64).max(start);
+            json!({ "range": [start, end] })
+        }
+        3 => {
+            let p = st.hf_scope_start.max(1) as u64;
+            json!({ "range": [p, p] })
+        }
+        4 => {
+            let start = st.hf_scope_start.max(1) as u64;
+            let total = app.session.active().map(|s| s.doc.page_count()).unwrap_or(start as usize);
+            let mut last = (total as u64).max(start);
+            if (is_brs || is_dda || is_general)
+                && let Some(active) = app.session.active()
+                && let Some(b) = super::covers::find_existing_covers(&active.doc).2
+                && b > 0
+            {
+                last = (b as u64).min(last);
+            }
+            if start <= last { json!({ "range": [start, last] }) } else { json!({ "range": [start, start] }) }
+        }
+        _ => {
+            if !(is_brs || is_dda || is_general) {
+                return json!("all");
+            }
+            let Some(active) = app.session.active() else {
+                return json!("all");
+            };
+            let total = active.doc.page_count();
+            if total <= 1 {
+                return json!("all");
+            }
+            let (front, inside, back) = super::covers::find_existing_covers(&active.doc);
+            let mut start = 1u64;
+            if let Some(preface_page) = find_blank_before_page(&active.doc, blank_markers) {
+                // Add-on rule (`blank_before_markers`): every page before this marker has no running header.
+                start = (preface_page + 1) as u64;
+            } else if is_dda && (front.is_some() || inside.is_some()) {
+                // DDA fallback: page cover (1), 2nd cover (2), A02 (3) [none]
+                start = 4;
+            } else if inside.is_some() {
+                start = 3;
+            } else if front.is_some() || is_brs || is_general {
+                start = 2;
+            }
+            let mut last = total as u64;
+            if let Some(b) = back
+                && b > 0
+            {
+                last = b as u64;
+            }
+            if start <= last { json!({ "range": [start, last] }) } else { json!("all") }
+        }
+    }
+}
+
 pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Result<String, String> {
     // If double-sided is requested and facingPages is currently false, ensure facingPages is true
     if st.hf_sided == 0 && app.session.active().is_some_and(|s| !s.doc.settings.facing_pages) {
@@ -801,71 +920,10 @@ pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Res
     let is_general = st.hf_style.eq_ignore_ascii_case("hf-bps-general") || st.hf_style.eq_ignore_ascii_case("bps-general");
     let is_dda = st.hf_style.eq_ignore_ascii_case("hf-dda") || st.hf_style.eq_ignore_ascii_case("dda") || st.hf_style.eq_ignore_ascii_case("bps-dda");
 
+    let blank_markers = blank_before_markers_for_style(&st.hf_style, is_dda);
+
     // Same shapes the Header/Footer… dialog sends: "all", {"section": 0-based index}, {"range": [first, last]}.
-    let scope = match st.hf_scope {
-        1 => json!({ "section": st.hf_scope_section }),
-        2 => {
-            let start = st.hf_scope_start.max(1) as u64;
-            let end = (st.hf_scope_end as u64).max(start);
-            json!({ "range": [start, end] })
-        }
-        3 => {
-            // Apply for this page only
-            let p = st.hf_scope_start.max(1) as u64;
-            json!({ "range": [p, p] })
-        }
-        4 => {
-            // Apply from this page forward
-            let start = st.hf_scope_start.max(1) as u64;
-            let total = app.session.active().map(|s| s.doc.page_count()).unwrap_or(start as usize);
-            let mut last = (total as u64).max(start);
-            if (is_brs || is_dda || is_general)
-                && let Some(active) = app.session.active()
-            {
-                let (_, _, back) = super::covers::find_existing_covers(&active.doc);
-                if let Some(b) = back
-                    && b > 0
-                {
-                    last = (b as u64).min(last);
-                }
-            }
-            if start <= last { json!({ "range": [start, last] }) } else { json!({ "range": [start, start] }) }
-        }
-        _ => {
-            // For BRS, DDA and the general report, running headers should not land on cover
-            // (page 1) or back cover (last page)
-            if is_brs || is_dda || is_general {
-                if let Some(active) = app.session.active() {
-                    let total = active.doc.page_count();
-                    if total > 1 {
-                        let (front, inside, back) = super::covers::find_existing_covers(&active.doc);
-                        let mut start = 1u64;
-                        if is_dda && (front.is_some() || inside.is_some()) {
-                            // DDA rule: page cover (1), 2nd cover (2), A02 (3) [none]
-                            start = 4;
-                        } else if inside.is_some() {
-                            start = 3;
-                        } else if front.is_some() || is_brs || is_general {
-                            start = 2;
-                        }
-                        let mut last = total as u64;
-                        if let Some(b) = back
-                            && b > 0
-                        {
-                            last = b as u64;
-                        }
-                        if start <= last { json!({ "range": [start, last] }) } else { json!("all") }
-                    } else {
-                        json!("all")
-                    }
-                } else {
-                    json!("all")
-                }
-            } else {
-                json!("all")
-            }
-        }
-    };
+    let scope = compute_hf_scope(app, st, is_brs, is_dda, is_general, &blank_markers);
 
     let (brs_title, brs_nopub) = resolve_brs_header_texts(st);
     let general_footer = resolve_general_report_footer_text(st);
@@ -1054,40 +1112,45 @@ pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Res
     applied?;
 
     if is_dda {
-        let _ = app.session.edit(|doc, _| {
-            let total = doc.page_count();
-            // Pages 0, 1, 2 (Cover, 2nd Cover, A02) always have [none]
-            for p in 0..3.min(total) {
-                if let Some((si, pi)) = doc.page_loc(p) {
-                    let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
-                    sp.pages[pi].parent = None;
-                }
-            }
-            // Back cover -> [none]
-            if let Some(b) = super::covers::find_back_cover_page(doc)
-                && let Some((si, pi)) = doc.page_loc(b)
-            {
-                let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
-                sp.pages[pi].parent = None;
-            }
-            // Inserted blank pages (0 margins and no items) -> [none]
-            for p in 0..total {
-                if let Some(pg) = doc.page(p)
-                    && pg.margins.top == 0.0
-                    && pg.margins.bottom == 0.0
-                    && !doc.page_has_items(p)
-                    && let Some((si, pi)) = doc.page_loc(p)
-                {
-                    let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
-                    sp.pages[pi].parent = None;
-                }
-            }
-            Ok(serde_json::Value::Null)
-        });
+        clear_blank_dda_pages(app, &blank_markers);
     }
 
     super::pages::substitute_a02_placeholders(app, st);
     Ok(format!("Header & footer template '{}' applied successfully", st.hf_style))
+}
+
+fn clear_blank_dda_pages(app: &mut DesignApp, blank_markers: &[String]) {
+    let _ = app.session.edit(|doc, _| {
+        let total = doc.page_count();
+        // Every page before the add-on's `blank_before_markers` match (or default Cover/2nd Cover/A02: 0..3) has [none].
+        let blank_until = find_blank_before_page(doc, blank_markers).unwrap_or(3).min(total);
+        for p in 0..blank_until {
+            if let Some((si, pi)) = doc.page_loc(p) {
+                let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
+                sp.pages[pi].parent = None;
+            }
+        }
+        // Back cover -> [none]
+        if let Some(b) = super::covers::find_back_cover_page(doc)
+            && let Some((si, pi)) = doc.page_loc(b)
+        {
+            let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
+            sp.pages[pi].parent = None;
+        }
+        // Inserted blank pages (0 margins and no items) -> [none]
+        for p in 0..total {
+            if let Some(pg) = doc.page(p)
+                && pg.margins.top == 0.0
+                && pg.margins.bottom == 0.0
+                && !doc.page_has_items(p)
+                && let Some((si, pi)) = doc.page_loc(p)
+            {
+                let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
+                sp.pages[pi].parent = None;
+            }
+        }
+        Ok(serde_json::Value::Null)
+    });
 }
 
 pub fn execute_remove_header_footer(app: &mut DesignApp) -> Result<String, String> {
@@ -1552,5 +1615,35 @@ pub(crate) mod tests {
         let templates = designcraft_engine::cmd::header_footer::all_templates(&app.session);
         assert!(templates.iter().any(|t| t.get("name").and_then(Value::as_str) == Some("hf-brs")), "hf-brs template must be available");
         assert!(templates.iter().any(|t| t.get("name").and_then(Value::as_str) == Some("hf-dda")), "hf-dda template must be available");
+    }
+
+    #[test]
+    fn test_dda_blank_header_before_kata_pengantar() {
+        let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+        let _ = app.run("file.new", json!({ "pages": 6, "facingPages": true }));
+        let _ = app.session.edit(|doc, _| {
+            doc.sections.push(designcraft_doc::Section {
+                start: 4, // 0-based page 4 (1-based page 5) = Kata Pengantar
+                start_number: Some(5),
+                style: designcraft_doc::NumberStyle::LowerRoman,
+                prefix: String::new(),
+                marker: "Kata Pengantar".into(),
+                include_prefix: false,
+                layout: None,
+            });
+            Ok(serde_json::Value::Null)
+        });
+        let mut st = PubgenState { hf_style: "hf-dda".into(), hf_sided: 0, hf_scope: 0, ..Default::default() };
+        load_hf_template_to_state(&mut st, &json!({ "name": "hf-dda" }));
+        let res = execute_apply_header_footer(&mut app, &st);
+        assert!(res.is_ok(), "apply hf-dda should succeed: {res:?}");
+
+        let doc = &app.session.active().unwrap().doc;
+        for p in 0..4 {
+            let (si, pi) = doc.page_loc(p).unwrap();
+            assert!(doc.spreads[si].pages[pi].parent.is_none(), "page {} before Kata Pengantar must have blank header/master", p + 1);
+        }
+        let (si, pi) = doc.page_loc(4).unwrap();
+        assert!(doc.spreads[si].pages[pi].parent.is_some(), "Kata Pengantar page (5) must keep the DDA header/master");
     }
 }
