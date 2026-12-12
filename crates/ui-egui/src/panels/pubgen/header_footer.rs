@@ -1119,13 +1119,51 @@ pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Res
     Ok(format!("Header & footer template '{}' applied successfully", st.hf_style))
 }
 
+fn is_a02_publication_note_page(doc: &designcraft_doc::Document, page_idx: usize) -> bool {
+    let Some((si, pi)) = doc.page_loc(page_idx) else { return false };
+    let sp = &doc.spreads[si];
+    let pg = &sp.pages[pi];
+    let (pg_x0, pg_x1) = (pg.x, pg.x + pg.width);
+    let mut has_catalogue = false;
+    let mut has_issn_or_pubno = false;
+    for item in &sp.items {
+        let b = item.bounds();
+        let item_cx = (b.x0 + b.x1) * 0.5;
+        if item_cx < pg_x0 || item_cx > pg_x1 {
+            continue;
+        }
+        if let designcraft_doc::Content::Text(tf) = &item.content
+            && let Some(story) = doc.story(tf.story)
+        {
+            let lower = story.text.to_ascii_lowercase();
+            if lower.contains("katalog/catalogue") || lower.contains("katalog:") {
+                has_catalogue = true;
+            }
+            if lower.contains("issn:") || lower.contains("isbn:") || lower.contains("nomor publikasi") {
+                has_issn_or_pubno = true;
+            }
+        }
+    }
+    has_catalogue && has_issn_or_pubno
+}
+
 fn clear_blank_dda_pages(app: &mut DesignApp, blank_markers: &[String]) {
     let _ = app.session.edit(|doc, _| {
         let total = doc.page_count();
-        // Every page before the add-on's `blank_before_markers` match (or default Cover/2nd Cover/A02: 0..3) has [none].
-        let blank_until = find_blank_before_page(doc, blank_markers).unwrap_or(3).min(total);
+        // Cover (0), 2nd Cover (1), A02 (2), and every page before the add-on's
+        // `blank_before_markers` match have [none].
+        let blank_until = find_blank_before_page(doc, blank_markers).unwrap_or(3).max(3).min(total);
         for p in 0..blank_until {
             if let Some((si, pi)) = doc.page_loc(p) {
+                let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
+                sp.pages[pi].parent = None;
+            }
+        }
+        // Any A02 / Catatan Publikasi page anywhere in front matter -> [none].
+        for p in 0..total.min(12) {
+            if is_a02_publication_note_page(doc, p)
+                && let Some((si, pi)) = doc.page_loc(p)
+            {
                 let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
                 sp.pages[pi].parent = None;
             }
