@@ -207,6 +207,7 @@ fn try_emit_vector_map_sheet(
     titles: (&str, &str, &str),
 ) -> bool {
     let (eff_id_title, eff_title_en_val, theme_val) = titles;
+    let resolved_map = crate::dock::pubgen::addons::resolve_chart_map_spec(&map_info.map_name_or_path);
     let parsed_data = if let Some(csv_p) = resolve_map_data_csv(&st.card1_path, dir, &map_info.data_csv_path)
         && let Ok(csv_text) = std::fs::read_to_string(&csv_p)
         && let Ok(pd) = crate::dock::pubgen::charts::spec::parse_map_data_csv(&csv_text)
@@ -214,7 +215,6 @@ fn try_emit_vector_map_sheet(
         pd
     } else {
         let mut pd = crate::dock::pubgen::charts::spec::MapCsvData::default();
-        let resolved_map = crate::dock::pubgen::addons::resolve_chart_map_spec(&map_info.map_name_or_path);
         if let Ok(geo) = crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&resolved_map) {
             for (i, feat) in geo.features.iter().enumerate() {
                 let name = feat.nmdesa().or_else(|| feat.nmkec()).map(str::to_string).unwrap_or_else(|| format!("Area {}", i + 1));
@@ -249,7 +249,7 @@ fn try_emit_vector_map_sheet(
     } else {
         eff_title_en_val.to_string()
     };
-    let map_spec = build_map_spec(title_id, title_en, parsed_data.categories.len(), map_info.map_name_or_path.clone(), pal_idx);
+    let map_spec = build_map_spec(title_id, title_en, parsed_data.categories.len(), resolved_map, pal_idx);
     let chart_margin = designcraft_geom::Rect { x0: target.margin.x0, y0: target.margin.y0, x1: target.margin.x1, y1: target.margin.y1 };
     let layout = match crate::dock::pubgen::charts::layout::compute_layout(
         &map_spec,
@@ -371,10 +371,12 @@ fn try_emit_fallback_stock_map(
     };
     let resolved_target = crate::dock::pubgen::addons::resolve_chart_map_spec(map_target);
     let resolved_fallback = crate::dock::pubgen::addons::resolve_chart_map_spec("CILAMAYA_WETAN");
-    let Ok(geo) = crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&resolved_target)
-        .or_else(|_| crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&resolved_fallback))
-    else {
-        return false;
+    let (resolved_geo_path, geo) = match crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&resolved_target) {
+        Ok(g) => (resolved_target, g),
+        Err(_) => match crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&resolved_fallback) {
+            Ok(g) => (resolved_fallback, g),
+            Err(_) => return false,
+        },
     };
 
     let mut cats = Vec::new();
@@ -388,7 +390,7 @@ fn try_emit_fallback_stock_map(
         return false;
     }
     let pal_idx = if !row.theme_val.is_empty() { crate::dock::pubgen::charts::palette::find_map_palette_idx(row.theme_val) } else { 0 };
-    let map_spec = build_map_spec(titles.0.to_string(), titles.1.to_string(), cats.len(), map_target.to_string(), pal_idx);
+    let map_spec = build_map_spec(titles.0.to_string(), titles.1.to_string(), cats.len(), resolved_geo_path, pal_idx);
     let chart_margin = designcraft_geom::Rect { x0: target.margin.x0, y0: target.margin.y0, x1: target.margin.x1, y1: target.margin.y1 };
     let Ok(layout) = crate::dock::pubgen::charts::layout::compute_layout(&map_spec, &cats, &[vals], chart_margin, st.bilingual_output) else {
         return false;
