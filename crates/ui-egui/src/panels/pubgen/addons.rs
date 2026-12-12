@@ -397,7 +397,7 @@ pub fn cmd_list_addons() -> Result<serde_json::Value, String> {
                 "id": a.manifest.id,
                 "name": a.manifest.name,
                 "version": a.manifest.version,
-                "source": a.manifest.source,
+                "note": a.manifest.note,
                 "has_profile": a.profile.is_some(),
                 "has_templates": a.manifest.templates_dir.is_some(),
                 "cover_templates": a.list_cover_templates().len(),
@@ -752,10 +752,8 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                             if !addon.manifest.description.is_empty() {
                                 ui.label(egui::RichText::new(&addon.manifest.description).size(11.0));
                             }
-                            if let Some(ref src) = addon.manifest.source
-                                && !src.trim().is_empty()
-                            {
-                                ui.label(egui::RichText::new(format!("Source: {}", src.trim())).size(9.5).color(t.text_dim));
+                            if !addon.manifest.note.trim().is_empty() {
+                                ui.label(egui::RichText::new(format!("Note: {}", addon.manifest.note.trim())).size(9.5).color(t.text_dim));
                             }
                             let caps = addons_capability_labels(addon);
                             if !caps.is_empty() {
@@ -929,10 +927,8 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                                 if !meta_parts.is_empty() {
                                     ui.label(egui::RichText::new(meta_parts.join("  ·  ")).size(9.5).color(t.text_dim));
                                 }
-                                if let Some(ref src) = entry.source
-                                    && !src.trim().is_empty()
-                                {
-                                    ui.label(egui::RichText::new(format!("Source: {}", src.trim())).size(9.5).color(t.text_dim));
+                                if !entry.note.trim().is_empty() {
+                                    ui.label(egui::RichText::new(format!("Note: {}", entry.note.trim())).size(9.5).color(t.text_dim));
                                 }
                             });
                             ui.add_space(6.0);

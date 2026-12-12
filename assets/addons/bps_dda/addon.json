@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "min_pgs_version": "0.10.0",
   "description": "Default built-in add-on defining DDA header/footer, Roman/Arabic numbering, bilingual paragraph layout, slot budgets, profile, templates, thumbnails, and glossary.",
+  "note": "Add-on bawaan PubGen Studio untuk publikasi Daerah Dalam Angka (DDA).",
   "profile": "extensions.json",
   "templates_dir": "templates",
   "thumbs_dir": "thumbs",

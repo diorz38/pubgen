@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "min_pgs_version": "0.10.0",
   "description": "Default built-in add-on defining BRS header/footer, numbering, paragraph layout, slot budgets, profile, and cover template.",
+  "note": "Add-on bawaan PubGen Studio untuk publikasi Berita Resmi Statistik (BRS).",
   "profile": "extensions.json",
   "templates_dir": "templates"
 }

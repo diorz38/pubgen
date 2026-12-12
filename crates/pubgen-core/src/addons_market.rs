@@ -51,8 +51,7 @@ pub struct MarketAddonEntry {
     pub author: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
-    pub source: Option<String>,
+    pub note: String,
     #[serde(default)]
     pub provides: Vec<String>,
     #[serde(default = "default_access")]
@@ -110,6 +109,9 @@ pub fn parse_registry_json(bytes: &[u8]) -> Result<MarketRegistry, AddonError> {
         validate_addon_id(&entry.id, false)?;
         if entry.name.trim().is_empty() || entry.version.trim().is_empty() {
             return Err(AddonError::InvalidManifest(format!("add-on '{}' must have non-empty name and version", entry.id)));
+        }
+        if entry.note.trim().is_empty() {
+            return Err(AddonError::InvalidManifest(format!("add-on '{}' must have non-empty note", entry.id)));
         }
         if let Some(ref url) = entry.download_url {
             validate_https_url(url, "download_url")?;
@@ -275,7 +277,7 @@ mod tests {
                 version: version.into(),
                 min_pgs_version: None,
                 description: String::new(),
-                source: None,
+                note: "Test note".into(),
                 profile: None,
                 templates_dir: None,
                 themes: None,
@@ -305,6 +307,7 @@ mod tests {
                 "name": "Peta Wilayah Kabupaten Karawang",
                 "version": "1.0.0",
                 "min_pgs_version": "0.10.0",
+                "note": "Data geojson berasal dari data publik di web https://geoservices.big.go.id dengan tingkat akurasi yang disesuaikan menjadi 20 persen",
                 "provides": ["Maps"],
                 "access": "free",
                 "download_url": "https://diorz38.github.io/pgs-addons-market/addons/peta-karawang.pgsaddon",
@@ -316,14 +319,18 @@ mod tests {
         assert_eq!(parsed.addons.len(), 1);
         assert_eq!(parsed.addons[0].id, "peta-karawang");
 
-        let http_bad = br#"{"schema_version":1,"addons":[{"id":"x","name":"X","version":"1.0.0","download_url":"http://insecure/x.pgsaddon"}]}"#;
+        let http_bad =
+            br#"{"schema_version":1,"addons":[{"id":"x","name":"X","version":"1.0.0","note":"Test","download_url":"http://insecure/x.pgsaddon"}]}"#;
         assert!(parse_registry_json(http_bad).is_err());
 
-        let reserved_bad = br#"{"schema_version":1,"addons":[{"id":"bps_dda","name":"Fake","version":"1.0.0"}]}"#;
+        let reserved_bad = br#"{"schema_version":1,"addons":[{"id":"bps_dda","name":"Fake","version":"1.0.0","note":"Test"}]}"#;
         assert!(matches!(parse_registry_json(reserved_bad), Err(AddonError::ReservedId(_))));
 
-        let sha_bad = br#"{"schema_version":1,"addons":[{"id":"x","name":"X","version":"1.0.0","sha256":"short"}]}"#;
+        let sha_bad = br#"{"schema_version":1,"addons":[{"id":"x","name":"X","version":"1.0.0","note":"Test","sha256":"short"}]}"#;
         assert!(parse_registry_json(sha_bad).is_err());
+
+        let note_bad = br#"{"schema_version":1,"addons":[{"id":"x","name":"X","version":"1.0.0","note":"  "}]}"#;
+        assert!(parse_registry_json(note_bad).is_err());
     }
 
     #[test]
@@ -335,7 +342,7 @@ mod tests {
             min_pgs_version: Some("0.10.0".into()),
             author: String::new(),
             description: String::new(),
-            source: None,
+            note: "Test note".into(),
             provides: vec!["Maps".into()],
             access: "free".into(),
             price_label: None,

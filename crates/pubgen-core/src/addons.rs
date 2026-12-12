@@ -63,8 +63,7 @@ pub struct AddonManifest {
     pub min_pgs_version: Option<String>,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
-    pub source: Option<String>,
+    pub note: String,
     #[serde(default)]
     pub profile: Option<String>,
     #[serde(default)]
@@ -101,6 +100,9 @@ impl AddonManifest {
         }
         if self.version.trim().is_empty() {
             return Err(AddonError::InvalidManifest("version must not be empty".into()));
+        }
+        if self.note.trim().is_empty() {
+            return Err(AddonError::InvalidManifest("note must not be empty".into()));
         }
         for rel in [
             &self.profile,
@@ -779,6 +781,7 @@ mod tests {
             "name": "Template LPPD Jawa Barat",
             "version": "1.0.0",
             "min_pgs_version": "0.10.0",
+            "note": "Paket contoh untuk pengujian add-on.",
             "profile": "profile.json",
             "templates_dir": "templates",
             "themes": "themes.json",
@@ -879,11 +882,14 @@ mod tests {
         let addons_dir = tmp.path().join("Addons");
 
         let bad_zip = tmp.path().join("slip.pgsaddon");
-        make_zip(&bad_zip, &[("addon.json", br#"{"schema_version":1,"id":"ok-id","name":"X","version":"1.0.0"}"#), ("../escape.txt", b"nope")]);
+        make_zip(
+            &bad_zip,
+            &[("addon.json", br#"{"schema_version":1,"id":"ok-id","name":"X","version":"1.0.0","note":"Test"}"#), ("../escape.txt", b"nope")],
+        );
         assert!(matches!(install_addon_zip(&bad_zip, &addons_dir), Err(AddonError::UnsafePath(_))));
 
         let reserved_zip = tmp.path().join("reserved.pgsaddon");
-        make_zip(&reserved_zip, &[("addon.json", br#"{"schema_version":1,"id":"bps_brs","name":"Fake BRS","version":"1.0.0"}"#)]);
+        make_zip(&reserved_zip, &[("addon.json", br#"{"schema_version":1,"id":"bps_brs","name":"Fake BRS","version":"1.0.0","note":"Test"}"#)]);
         assert!(matches!(install_addon_zip(&reserved_zip, &addons_dir), Err(AddonError::ReservedId(_))));
     }
 
