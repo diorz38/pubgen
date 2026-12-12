@@ -924,6 +924,7 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                                 for &entry in chunk {
                                     let is_downloading = downloading_id.as_deref() == Some(entry.id.as_str());
                                     let st_kind = addons_market::compare_status(entry, &installed, cur_pgs);
+                                    ui.allocate_ui_with_layout(egui::vec2(card_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                                     egui::Frame::NONE
                                         .fill(t.panel)
                                         .stroke(egui::Stroke::new(1.0, t.field_border))
@@ -1048,6 +1049,7 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                                                 }
                                             });
                                         });
+                                    });
                                 }
                             });
                             ui.add_space(gap);
