@@ -14,209 +14,31 @@ Di mode Orchestrator, sampul adalah kartu **Sampul** pertama pada daftar konten 
 
 ### 19 Gaya Sampul Eksekutif
 
-PGS menyediakan 19 pilihan desain sampul siap pakai:
+PGS menyediakan 19 desain sampul siap pakai. Anda bisa melihat pratinjau langsungnya cukup dengan **mengarahkan kursor** ke tombol pilihan gaya di dialog **Sampul Publikasi** (atau klik ikon mata `👁`). Semua gaya sudah otomatis menempatkan judul, tahun, nomor katalog, ISSN/ISBN, logo, dan nama instansi dengan rapi.
 
-#### 1. Wave Curves
-- **Karakter Visual**: Mengalir dinamis, modern, dan luwes.
-- **Elemen Desain**:
-  - Dua lengkungan gelombang besar asimetris (gelombang bawah biru tua elegan dan gelombang atas putih bersih).
-  - Garis kurva konsentris berwarna emas (*amber gold*).
-  - Bingkai medali bulat di tengah untuk menempatkan foto pemandangan kota/daerah.
-  - Penempatan blok judul dan nomor katalog yang tegas dan kontras.
-- **Paling Cocok Untuk**: Laporan statistik sosial, profil daerah, lingkungan hidup, dan publikasi umum.
+| No | Nama Gaya | Nuansa Visual | Paling Cocok Untuk |
+|---|---|---|---|
+| 1 | **Wave Curves** | Gelombang modern biru tua & putih dengan bingkai foto bulat dan aksen emas. | Statistik sosial, profil daerah, lingkungan, publikasi umum. |
+| 2 | **Geometric & Medallion** | Bidang diagonal tegas dengan foto bulat bercincin emas. | Sensus ekonomi, industri, tata kota, laporan tahunan. |
+| 3 | **Folded Origami** | Potongan poligon bergaya lipatan kertas dengan foto lanskap di atas. | Perdagangan, transportasi, inovasi daerah, direktori bisnis. |
+| 4 | **Chevron & Medallion** | Latar putih bersih, panah biru besar ke bawah, foto bulat, dan angka tahun menonjol. | Publikasi resmi pemerintah dan buku rujukan utama. |
+| 5 | **Honeycomb Hexagon** | Latar biru malam gelap dengan bingkai foto segi enam berbingkai emas. | Publikasi unggulan, rilis tahunan, ringkasan eksekutif. |
+| 6 | **Corporate Headline** | Latar putih bersih, aksen ungu modern, foto gedung vertikal, dan blok judul di kiri bawah. | Laporan bisnis tahunan, profil wilayah, ekonomi perkotaan. |
+| 7 | **Diagonal Arrow** | Foto gedung penuh di sisi kanan dengan pita panah biru dan aksen jingga. | Laporan korporat, tinjauan bisnis, investasi dan industri. |
+| 8 | **Modern Horizon** | Foto pemandangan kota lebar di atas lengkung biru navy dan jingga. | Buku tahunan statistik dan profil daerah dalam angka. |
+| 9 | **Business Report** | Foto gedung berbentuk panah di atas kanvas putih dengan lingkaran tahun di kiri bawah. | Laporan bisnis, industri, dan profil kota kontras tinggi. |
+| 10 | **Urban Angle** | Susunan bidang diagonal navy dan jingga dengan tahun miring dan foto kota di kanan. | Profil kota/daerah dan laporan pembangunan perkotaan. |
+| 11 | **Tri-Color Bands** | Garis tiga warna (biru, hijau, jingga) yang rapi dan kelembagaan. | Publikasi statistik pemerintah dengan palet warna formal. |
+| 12 | **Prism Diamonds** | Latar malam gelap dengan rangkaian bentuk belah ketupat dan foto utama di tengah.* | Buku tahunan unggulan yang ingin tampil modern dan mencolok. |
+| 13 | **Quarter Stack** | Latar kertas hangat krem dengan tumpukan kartu bersudut membulat dan warna lembut.* | Laporan sosial, budaya, dan publikasi bergaya editorial hangat. |
+| 14 | **Azure Facets** | Kepala putih bersih di atas lengkungan biru berlapis dan foto panorama di tengah. | Laporan statistik daerah, profil kota, dan ekonomi. |
+| 15 | **Amber Slash** | Foto penuh di atas yang dibelah garis diagonal navy dan kuning amber. | Laporan tahunan dan publikasi pemerintah bergaya tegas. |
+| 16 | **Hex Frame** | Latar navy gelap dengan judul di pita biru dan foto berbentuk segi enam. | Buku tahunan resmi bernuansa gelap. |
+| 17 | **Orbital Rings** | Terang, geometris, simetris dengan dua lingkaran foto dan aksen busur navy/amber. | Laporan statistik dan profil daerah yang ringan. |
+| 18 | **Angled Mosaic** | Pita foto diagonal yang diapit bidang geometris navy, biru, dan amber. | Publikasi pembangunan dan laporan korporat modern. |
+| 19 | **Navy Crown** | Kepala sampul navy pekat dengan aksen panah amber dan judul di bawah. | Buku tahunan statistik dan publikasi kelembagaan utama. |
 
-#### 2. Geometric & Medallion
-- **Karakter Visual**: Kokoh, arsitektural, dan terstruktur.
-- **Elemen Desain**:
-  - Bidang pembagi diagonal bersudut tegas.
-  - Potongan foto berbentuk lingkaran dengan cincin ganda emas dan biru gelap serta bayangan lembut (*ambient drop shadow*).
-  - Pita aksen diagonal di bagian atas dan bawah.
-- **Paling Cocok Untuk**: Sensus ekonomi, statistik industri, tata kota, dan laporan tahunan institusi.
-
-#### 3. Folded Origami
-- **Karakter Visual**: Futuristik, berdimensi faset lipatan kertas (*low-poly*), dan dinamis.
-- **Elemen Desain**:
-  - Poligon geometris bersudut dengan pencahayaan faset lipatan origami.
-  - Foto panorama lanskap lebar yang terpasang di separuh atas halaman sampul.
-  - Potongan faset emas dan biru tua di bagian kiri bawah yang menciptakan kesan arah maju.
-  - Blok tipografi judul yang berani dan kontras.
-- **Paling Cocok Untuk**: Publikasi perdagangan, data transportasi, inovasi daerah, dan direktori bisnis.
-
-#### 4. Chevron & Medallion
-- **Karakter Visual**: Berwibawa, klasik, dan mencerminkan kelembagaan resmi.
-- **Elemen Desain**:
-  - Latar belakang kanvas putih bersih yang sangat elegan.
-  - Pita panah (*chevron*) biru safir besar mengarah ke bawah, membingkai judul utama publikasi.
-  - Medali bulat besar berisi foto lanskap kota yang dilingkari cincin emas.
-  - Angka tahun raksasa (`2026`) menggunakan font **Arial Black** tepat di titik fokus medali.
-  - Bilah branding instansi di bagian bawah dengan lambang resmi.
-- **Paling Cocok Untuk**: Publikasi resmi pemerintah, buku rujukan statistik utama, dan edisi khusus.
-
-#### 5. Honeycomb Hexagon
-- **Karakter Visual**: Premium, korporat, berkelas tinggi, dan mutakhir.
-- **Elemen Desain**:
-  - Latar belakang biru malam pekat (*Midnight Slate / Navy* `#111827`) yang memberikan kedalaman visual yang mewah.
-  - Tiga garis vertikal arsitektural di sisi kanan dengan warna emas bertingkat (*opacity 85%*, *60%*, *35%*).
-  - Pita panah biru safir horizontal di sisi kiri yang diberi garis aksen emas di bawahnya.
-  - **Klaster Bingkai Honeycomb 12-Sudut**: Poligon tiga segi enam (*tri-hexagon*) yang menyatu, diberi bingkai tepi putih tebal 10pt, bayangan lembut, memotong foto lanskap secara presisi, serta dihiasi garis kontur emas di dalamnya.
-  - Angka tahun 60pt tebal (**Arial Black**) di kiri bawah dengan garis tebal emas.
-- **Paling Cocok Untuk**: Publikasi unggulan (*flagship*), rilis tahunan bergengsi, dan ringkasan eksekutif.
-
-#### 6. Corporate Headline
-- **Karakter Visual**: Modern korporat, arsitektural, bersih, dan berwibawa.
-- **Elemen Desain**:
-  - Kanvas putih bersih dengan garis bilah horizontal atas warna ungu (*purple* `#6c5ce7`).
-  - **Position Lock**: Metadata publikasi di kanan atas (Baris 1: `Katalog BPS: <nomor>`, Baris 2: `ISSN/ISBN <nomor>` dengan font **Arial Bold** rapi rata kanan).
-  - Kotak aksen ungu di kanan atas dengan bayangan halus elegan.
-  - Bingkai foto gedung/arsitektur vertikal di sisi tengah-kanan dengan siku aksen ungu (*L-bracket*) di sudut kiri atas foto.
-  - Tampilan angka tahun dwi-warna di tengah-kiri (`20` berwarna abu gelap `#1e293b`, `26` berwarna ungu `#6c5ce7`) dengan **Volume** (`Volume 23 2026`) tepat di bawahnya dan garis bawah tebal.
-  - Blok judul utama warna ungu semi-transparan (opasitas 85%) di kiri bawah dengan sudut kanan-atas melengkung halus (*rounded corner*), memperlihatkan siluet foto gedung perkotaan di baliknya sambil membingkai teks judul putih tebal (**Arial Black**).
-  - **Position Lock**: Logo instansi resmi di kiri bawah bersanding dengan teks nama instansi resmi (**Arial Bold Italic**).
-  - Blok aksen sudut kanan bawah dan tab sisi kanan.
-- **Paling Cocok Untuk**: Laporan bisnis tahunan, profil wilayah, publikasi statistik ekonomi kota/daerah modern.
-
-#### 7. Diagonal Arrow
-- **Karakter Visual**: Dinamis, berarah maju (*forward motion*), dan korporat modern.
-- **Elemen Desain**:
-  - Kanvas putih bersih dengan panel foto gedung perkotaan setinggi penuh di sisi kanan hingga tepi halaman (`[286, 0, 595, 842]`).
-  - Pita diagonal biru navy pekat yang melintang miring di bagian atas (`[113, 0, 400, 0, 287, 256, 0, 256]`), tepi bawahnya memotong foto.
-  - Segitiga aksen jingga di sudut kiri atas (`[0, 0, 87, 0, 0, 196]`), terpisah dari pita diagonal oleh saluran tipis berwarna putih.
-  - **Position Lock**: metadata publikasi (Baris 1: `Katalog BPS: <nomor>`, Baris 2: `ISSN/ISBN <nomor>` dengan font **Arial Bold**) berada di kanan atas, di atas foto.
-  - Pita panah biru navy yang melintas dari area putih menembus masuk ke dalam foto (`[0, 519, 352, 591, 0, 663]`), dilengkapi bayangan halus.
-  - Tahun publikasi dicetak 44pt **Arial Black** dan dipusatkan di dalam pita panah tersebut, dengan baris **Volume** (`Volume 23 2026`) tepat di bawahnya.
-  - Tumpukan judul di tengah-kiri dengan **Arial Black**: jenjang wilayah, judul publikasi berwarna aksen dalam satu baris selebar halaman, dan `DALAM ANGKA` di bawahnya.
-  - **Position Lock**: logo instansi resmi di kiri bawah bersanding dengan teks nama instansi resmi (**Arial Bold Italic**).
-- **Paling Cocok Untuk**: Laporan tahunan korporat, tinjauan bisnis, profil kota, dan publikasi industri/investasi.
-
-#### 8. Modern Horizon
-- **Karakter Visual**: Editorial, institusional, dan khas sampul laporan tahunan modern.
-- **Elemen Desain**:
-  - **Foto pemandangan kota penuh (*full-bleed*)** di bagian atas, terpotong oleh lengkung lebar yang membentang dari separuh bawah tepi kiri ke tengah tepi kanan (geometri jiplakan `design-5.designcraft`).
-  - **Bidang aksen jingga** yang mengikuti sisi bawah lengkung tersebut: tebal di tepi kiri lalu menipis dan menyatu dengan blok aksen di sisi kanan, sehingga keduanya terbaca sebagai satu bidang.
-  - **Blok institusional gelap** memenuhi bagian bawah halaman dengan sudut kiri atas membulat besar; sambungan putih tipis memisahkan foto, bidang aksen, dan blok gelap.
-  - **Blok aksen kanan** memuat angka tahun publikasi besar dengan **Arial Black**, dan baris **Volume** tepat di bawahnya.
-  - **Position Lock**: metadata publikasi (Baris 1: `Katalog BPS: <nomor>`, Baris 2: `ISSN/ISBN <nomor>` dengan font **Arial Bold**) berada di kanan atas, di atas foto.
-  - Tumpukan judul di tengah-kiri dengan **Arial Black** di dalam blok gelap: jenjang wilayah, judul publikasi berwarna aksen (satu kata per baris), dan `DALAM ANGKA` di bawahnya.
-  - **Position Lock**: logo instansi resmi di kiri bawah bersanding dengan teks nama instansi resmi (**Arial Bold Italic**).
-  - Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`) mengikuti warna sampul referensi; memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
-- **Paling Cocok Untuk**: Buku tahunan statistik, profil daerah dalam angka, laporan institusional, dan publikasi pemerintah.
-
-#### 9. Business Report
-- **Karakter Visual**: Tegas, korporat, dan kontras tinggi bergaya bisnis-ke-bisnis.
-- **Elemen Desain**:
-  - Kanvas putih bersih; **foto pencakar langit berbentuk panah** (ditelusuri dari `design-10.designcraft`) dengan bayangan lembut — ditambah **serpihan chevron**-nya, dipisahkan celah putih tipis namun membawa gambar yang sama, sehingga bangunan berlanjut melintasi celah.
-  - **Pita jingga di sepanjang tepi atas** dan **sudut jingga** di kanan bawah membingkai komposisi.
-  - **Bidang navy memotong di kiri bawah, terselip di belakang foto**, dengan **medali lingkaran putih** berisi tahun dwi-warna (setengah pertama gelap, setengah kedua aksen) dalam **Arial Black** raksasa dan baris **Volume** tepat di bawahnya.
-  - Tumpukan judul kiri-atas dengan **Arial Black**: jenjang wilayah (navy), judul publikasi (jingga) dalam satu baris penuh, dan `DALAM ANGKA` (navy).
-  - **Position Lock**: metadata publikasi (Baris 1: `Katalog BPS: <nomor>`, Baris 2: `ISSN/ISBN <nomor>` dengan font **Arial Bold**, putih) berada di kanan atas, di atas pita jingga.
-  - Angka tahun dwi-warna dalam **Arial Black** di dalam medali, dengan baris **Volume** tepat di bawahnya.
-  - **Position Lock**: logo instansi resmi bersanding dengan teks nama instansi resmi (**Arial Bold Italic**, putih) pada bidang navy di kiri bawah.
-  - Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
-- **Paling Cocok Untuk**: Laporan bisnis, tinjauan tahunan korporat, publikasi investasi dan industri, serta profil kota.
-
-#### 10. Urban Angle
-- **Karakter Visual**: Bersudut, perkotaan, dan editorial — susunan bidang warna datar yang diagonal.
-- **Elemen Desain**:
-  - **Baji jingga** mengisi sudut kiri atas dan memotong secara diagonal ke tepi kiri.
-  - **Pita diagonal navy** dari tepi atas ke margin kiri, membawa angka tahun.
-  - **Foto panorama kota** mengisi panel-panel kanan, terpotong oleh pita dan baji bawah.
-  - **Baji navy** naik dari sudut kanan bawah.
-  - **Tahun raksasa Arial Black** dwi-warna (putih + jingga) yang **diputar** mengikuti arah pita, dengan baris **Volume** di sampingnya.
-  - Tumpukan judul pada panel putih: tingkat wilayah, judul publikasi dengan warna aksen (satu kata per baris), dan `DALAM ANGKA`.
-  - **Position Lock**: metadata publikasi (Baris 1: `Katalog BPS: <nomor>`, Baris 2: `ISSN/ISBN <nomor>`) berada di kanan atas di atas foto.
-  - **Position Lock**: logo instansi resmi di kiri atas bersanding dengan teks nama instansi resmi (**Arial Bold Italic**) di atas baji jingga.
-  - Palet bawaannya (navy petrol + marigold, `#034460` + `#fcb91e`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
-- **Paling Cocok Untuk**: Profil kota dan daerah, laporan pembangunan perkotaan, sampul korporat modern.
-
-#### 11. Tri-Color Bands
-- **Karakter Visual**: Eksekutif, tertata, kelembagaan — sistem warna datar alih-alih ilustrasi.
-- **Elemen Desain**:
-  - **Garis masthead tiga warna** di tepi atas: biru (`#0088D2`), hijau (`#74BF45`), dan jingga (`#F38B1E`), diulang sebagai garis di atas pita instansi.
-  - **Panel panorama kota** di sisi kanan yang melewati tepi kanan-atas, digarisbawahi batang biru/hijau/jingga.
-  - Batang aksen biru di atas judul; judul dalam **Arial Black** warna tinta, baris judul kedua berwarna jingga.
-  - **Tahun dwi-warna** (biru + tinta) dalam **Arial Black** raksasa, dengan baris **Volume** di bawahnya dan garis hijau.
-  - **Position Lock**: metadata publikasi (Baris 1: `Katalog BPS: <nomor>`, Baris 2: `ISSN/ISBN <nomor>` dengan **Arial Bold**) berada di kanan atas pada area masthead putih.
-  - **Position Lock**: pita instansi biru solid di bagian bawah, berisi logo di atas pelat putih dan teks instansi (**Arial Bold Italic**, putih).
-- **Paling Cocok Untuk**: Publikasi statistik pemerintah, laporan tahunan, profil korporat, dan sampul yang harus memakai palet kelembagaan yang ketat.
-
-#### 12. Prism Diamonds
-- **Karakter Visual**: Seperti permata, modern, dramatis — sampul malam yang dibangun dari satu bentuk berulang.
-- **Elemen Desain**:
-  - **Bidang malam pekat** (`#0A2233`) dengan massa belah ketupat teal gelap di belakang foto.
-  - **Rangkaian bentuk belah ketupat** dalam sebelas ukuran, dari serpihan 12 pt hingga foto 300 pt: biru, hijau, dan jingga solid, warna-warna pucat, serta dua garis tepi tipis, bergerak dari kiri atas ke kanan bawah dan melewati tepi kanan.
-  - **Foto panorama kota dipotong sebagai belah ketupat terbesar**, sudut kiri bawahnya ditumpuk belah ketupat biru muda dan satu serpihan putih.
-  - Judul dalam **Arial Black** putih es, baris judul kedua berwarna jingga dengan jarak huruf lebar, dan tanda tiga belah ketupat di sudut kiri atas.
-  - **Tahun dwi-warna** (biru + putih) dalam **Arial Black** raksasa dengan baris **Volume** di bawahnya dan garis hijau.
-  - **Position Lock**: metadata publikasi (Baris 1: `Katalog BPS: <nomor>`, Baris 2: `ISSN/ISBN <nomor>` dengan **Arial Bold**) berada di kanan atas di atas bidang malam.
-  - **Position Lock**: sambungan hijau di atas pita instansi biru solid di bagian bawah, berisi logo di atas pelat putih, teks instansi (**Arial Bold Italic**, putih), dan tiga belah ketupat penutup.
-  - Templat membawa swatch-nya sendiri (`Prism Night`, `Prism Deep`, `Prism Blue`, `Prism Green`, `Prism Orange`, `Prism Mint`, `Prism Ice`, `Prism Sky`), sehingga menu Theme tidak mewarnai ulang sampul ini.
-- **Paling Cocok Untuk**: Buku tahunan statistik unggulan, laporan tahunan, profil korporat, dan sampul yang membutuhkan tampilan kontemporer yang mencolok.
-
-#### 13. Quarter Stack
-- **Karakter Visual**: Hangat, taktil, editorial — seperti setumpuk kartu di atas meja kertas.
-- **Elemen Desain**:
-  - **Bidang kertas hangat** (`#F6F1E7`) alih-alih putih, dengan metadata dan tiga chip kecil bersudut satu di sudut kiri atas.
-  - **Tumpukan empat kartu terkembang** dengan selisih 30 pt, masing-masing membulatkan tepat **satu** sudut (kanan-bawah, kiri-atas, kanan-atas, lalu kartu foto dengan kiri-bawah beradius 110 pt) dalam warna blush `#E7C7B3`, sage `#93A98C`, clay `#C75B39` dan foto, melewati tepi kanan.
-  - **Gugusan chip bertingkat** di bawah tumpukan — chip teal `#2F6F6B`, marigold `#E8A33D`, blush dan clay dengan empat ukuran berbeda — menggemakan kartu dalam skala kecil.
-  - Judul dalam **Arial Black** warna tinta `#1F2A44`, baris judul kedua clay dengan jarak huruf lebar, dan **tahun dwi-warna** (clay + tinta) dalam **Arial Black** raksasa dengan baris **Volume** di bawahnya serta garis sage.
-  - **Position Lock**: metadata publikasi (Baris 1: `Katalog BPS: <nomor>`, Baris 2: `ISSN/ISBN <nomor>` dengan **Arial Bold**) berada di kiri atas pada bidang kertas.
-  - **Position Lock**: pita instansi tinta solid di bagian bawah, berisi logo di atas pelat kertas dengan satu sudut membulat, teks instansi (**Arial Bold Italic**, kertas), dan tiga chip penutup.
-  - Templat membawa swatch hangatnya sendiri (`Stack Paper`, `Stack Ink`, `Stack Clay`, `Stack Marigold`, `Stack Sage`, `Stack Blush`, `Stack Teal`), sehingga menu Theme tidak mewarnai ulang sampul ini.
-- **Paling Cocok Untuk**: Buku tahunan, profil kelembagaan, laporan sosial dan budaya, serta sampul yang sebaiknya terasa seperti cetakan alih-alih korporat.
-
-#### 14. Azure Facets
-- **Karakter Visual**: Sejuk, berlapis, dan bersih — kepala putih di atas faset biru.
-- **Elemen Desain**:
-  - **Header putih** berisi judul dan metadata di atas faset melengkung berlapis warna cerulean, teal, dan navy.
-  - **Gelombang panorama kota** melintasi bagian tengah halaman, terbaca sebagai lanjutan faset.
-  - Slot teks, foto, dan logo yang sama seperti gaya templat lain.
-- **Paling Cocok Untuk**: Laporan statistik daerah, profil kota, dan publikasi ekonomi.
-- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
-
-#### 15. Amber Slash
-- **Karakter Visual**: Tegas dan berarah — garis diagonal membelah foto dan tipografi.
-- **Elemen Desain**:
-  - **Panorama kota full-bleed** di bagian atas halaman.
-  - **Garis diagonal navy dan amber** yang membingkai foto dan memisahkannya dari panel di bawah.
-  - **Panel judul putih** dan panel instansi di bagian bawah.
-- **Paling Cocok Untuk**: Laporan tahunan, profil daerah, dan publikasi pemerintah yang butuh tampilan tegas.
-- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
-
-#### 16. Hex Frame
-- **Karakter Visual**: Institusional gelap dengan satu jendela bersudut sebagai fokus.
-- **Elemen Desain**:
-  - **Bidang navy pekat** sebagai latar halaman.
-  - **Banner kobalt** membawa judul publikasi.
-  - **Jendela panorama kota berbentuk heksagon** bergaris emas dan cyan di sisi kanan.
-- **Paling Cocok Untuk**: Buku tahunan, laporan institusi, dan sampul resmi bernuansa malam.
-- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
-
-#### 17. Orbital Rings
-- **Karakter Visual**: Terang, geometris, dan simetris.
-- **Elemen Desain**:
-  - **Bidang putih** dengan **busur samping navy dan amber** yang menyapu tepi halaman.
-  - **Cincin orbital konsentris** sebagai kerangka tata letak.
-  - **Dua medali bulat** berisi panorama kota.
-- **Paling Cocok Untuk**: Laporan statistik, profil daerah, dan publikasi resmi yang ringan.
-- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
-
-#### 18. Angled Mosaic
-- **Karakter Visual**: Dinamis dan berlapis, dibangun dari pita bidang warna.
-- **Elemen Desain**:
-  - **Pita panorama kota diagonal** selebar halaman.
-  - **Pita geometris navy, biru, dan amber** yang membingkai pita foto.
-  - **Inset heksagon** di bagian tengah sebagai penyeimbang.
-- **Paling Cocok Untuk**: Publikasi pembangunan, profil kota, dan laporan korporat modern.
-- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
-
-#### 19. Navy Crown
-- **Karakter Visual**: Formal dan berwibawa, dengan kepala halaman yang berat di atas.
-- **Elemen Desain**:
-  - **Mahkota header navy pekat** yang membawa logo dan metadata publikasi.
-  - **Chevron amber dan putih** yang membingkai jendela panorama kota di sisi kanan.
-  - **Panel judul putih** di bagian bawah halaman.
-- **Paling Cocok Untuk**: Buku tahunan statistik, laporan resmi, dan publikasi kelembagaan unggulan.
-- Palet bawaannya (**Report Navy & Orange**, `#082641` + `#f5871f`); memilih gaya ini otomatis memilih tema tersebut, dan tema lain tetap dapat dipakai.
+> *Catatan warna:* Sebagian besar gaya mengikuti pilihan tema warna Anda (bawaannya **Report Navy & Orange** untuk gaya 8–10 dan 14–19). Khusus **Prism Diamonds** dan **Quarter Stack** membawa palet warnanya sendiri agar tampilannya tetap serasi dan tidak berubah saat Anda mengganti menu *Theme*.
 
 ---
 
@@ -275,13 +97,12 @@ Sampul AI Base ditenagai oleh **Cloudflare Workers AI** menggunakan model **`@cf
 3. Klik **Verify & Use**: PGS melakukan uji coba kecil untuk memverifikasi kredensial tanpa memboroskan kuota. Kredensial disimpan secara lokal di preferensi pengguna Anda, tidak pernah disisipkan ke dalam dokumen, dan tidak pernah diunggah ke repositori.
 4. **Catatan Privasi**: Hanya templat deskripsi gaya seni abstrak yang dikirim ke layanan gambar yang dipilih. Judul publikasi, nama instansi, dan data rahasia daerah tetap berada 100% di komputer lokal Anda dan ditata sebagai bingkai teks vektor asli.
 
-#### Ekonomi Kuota & Pengecekan Awal (*Pre-Flight*)
-- **Konsumsi Neuron**: Setiap sampul flux-1-schnell 1024×1024 dengan 8 langkah mengonsumsi **96 Neuron** (4 petak × 4,80 + 8 langkah × 9,60). Cloudflare memberikan alokasi gratis sebesar **10.000 Neuron per hari** (diperbarui setiap pukul 00:00 UTC).
-- **Kapasitas Batch Aman**: PGS memakai ambang konservatif **45 sampul** per hari untuk peringatan awal sebelum kuota gratis habis.
-- **Peringatan Pre-Flight**: Ketika Anda memulai pembuatan batch lebih dari 45 sampul dari buku kerja Excel, PGS akan menampilkan konfirmasi: *"45 of N fit today's free quota; the rest will fail after ~45 — continue?"*.
-- **Seed Judul Deterministik**: PGS menghasilkan *seed* acak 32-bit yang stabil dari *hash* judul publikasi (`hash(title)`). Publikasi dalam seri yang sama menghasilkan latar belakang seni yang konsisten dan serasi saat dibuat ulang.
-- **Stop-on-429 & Pelaporan**: Jika kuota harian habis di tengah jalan (HTTP 429), PGS berhenti secara rapi tanpa *crash*, mempertahankan semua sampul yang telah selesai dibuat, dan melaporkan daftar publikasi yang belum memiliki sampul.
-- **Otomatisasi Lanjutan (Skip Existing)**: Menjalankan ulang proses batch akan secara otomatis mengenali halaman sampul yang telah ada (melalui label `#ai_preset:` pada bingkai latar belakang) dan hanya memproses publikasi yang belum selesai.
+#### Kuota Gratis & Peringatan Otomatis
+- **Pemakaian kuota harian**: Setiap gambar sampul AI memakai **96 neuron** dari kuota gratis Cloudflare sebesar **10.000 neuron per hari** (direset setiap pukul 00:00 UTC atau 07:00 WIB).
+- **Batas aman harian**: PGS memakai batas pengingat **45 sampul per hari**. Bila Anda membuat lebih dari 45 sampul sekaligus dari Excel, aplikasi akan menampilkan konfirmasi lebih dulu agar Anda tahu perkiraan batas kuota gratis hari itu.
+- **Gaya konsisten untuk judul yang sama**: PGS menggunakan kode pengacak tetap yang diturunkan dari judul publikasi, sehingga publikasi yang sama menghasilkan gaya latar yang seragam bila dibuat ulang.
+- **Berhenti aman saat kuota habis**: Bila kuota harian habis di tengah proses, aplikasi berhenti dengan rapi tanpa menutup paksa (*crash*), tetap menyimpan sampul yang sudah jadi, dan melaporkan daftar publikasi yang belum selesai.
+- **Lewati yang sudah ada**: Saat proses diulang, PGS otomatis mengenali sampul AI yang sudah dibuat dan hanya memproses publikasi yang belum punya sampul.
 
 #### Integrasi Excel (Lembar `COVER` / `COVERS`)
 Anda dapat menentukan gaya dan palet AI langsung pada lembar Excel:

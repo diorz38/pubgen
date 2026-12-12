@@ -1,7 +1,10 @@
 ## 14. Tutorial Praktis Langkah demi Langkah
 
-Tutorial akan lebih mudah dengan memanfaatkan sample bahan publikasi dan file *.pubgen serta file *.designcraft [samples.rar](https://github.com/diorz38/pubgen/raw/pgs-0.9.X/plan/pubgen/samples/samples.rar), untuk itu dalam tutorial ini kita akan menggunakan bahan dan file sample Kecamatan dalam angka, tutorial ini dimulai dari pekerjaan yang paling sering menahan orang: menyiapkan isi publikasi di Excel. Setelah bahan siap, alurnya berlanjut ke impor ke Orchestrator, pemeriksaan kartu, penerbitan halaman, dan penyimpanan paket **`.pubgen`**.
-Perlu diingat bahwa penggunaan aplikasi ini membutuhkan anda merubah kebiasaan dalam menyiapkan bahan publikasi, biasanya pembuatan publikasi menjadi 1 file utuh berisi semua halaman publikasi, untuk penggunaan aplikasi ini, anda akan membuat halaman-halaman tertentu menjadi file terpisah, seperti halaman keterangan publikasi,daftar isi,daftar istilah dan sejenisnya.
+Tutorial ini lebih mudah diikuti jika Anda mengunduh contoh bahan publikasi, file `.pubgen`, dan file `.designcraft` di [samples.rar](https://github.com/diorz38/pubgen/raw/pgs-0.9.X/plan/pubgen/samples/samples.rar). Di sini kita menggunakan contoh publikasi *Kecamatan Dalam Angka*.
+
+Tutorial dimulai dari langkah yang paling sering membuat pengguna baru bingung: menyiapkan bahan publikasi di Excel. Setelah bahan siap, alurnya berlanjut ke impor ke **Orchestrator**, pemeriksaan kartu halaman, penerbitan PDF, dan penyimpanan proyek **`.pubgen`**.
+
+> **Perubahan kebiasaan:** Jika biasanya Anda membuat seluruh publikasi dalam satu file dokumen besar, di PGS bagian tertentu seperti *Keterangan Publikasi*, *Kata Pengantar*, dan *Ulasan Bab* disiapkan sebagai file teks terpisah (RTF) yang kemudian digabungkan otomatis oleh aplikasi.
 
 ---
 
@@ -19,15 +22,15 @@ KCDA_KARAWANG_TIMUR_2026/
 ├── images/        city_skyline.jpg, bps_logo.png, infografik_01.png …
 └── rtf/           R01.rtf, B01.rtf, A02.rtf …
 ```
-isi file xlsx (sample: KCDA_KARTIM_2026.xlsx)
+Contoh isi file Excel (`KCDA_KARTIM_2026.xlsx`):
 ![Isi file xlsx](../../images/format_xlsx_file.png)
 
-cek setiap sheet didalam file tersebut untuk lebih memahami format setiap sheet yang dibutuhkan
+Periksa setiap sheet di dalam file contoh tersebut agar lebih mudah memahami format yang dibutuhkan.
 
 
 - Nama berkas workbook bebas. Yang menentukan isi adalah **nama sheet di dalamnya**.
-- Semua path di dalam sel (foto, logo, RTF, GeoJSON) ditulis relatif terhadap folder workbook, misalnya `images/bps_logo.png`. Pencarian berkas juga mencoba folder workbook itu sendiri; naskah teks juga dicari di `rtf/`, `docx/`, dan `md/`, sedangkan gambar dan GeoJSON juga di `images/`, `assets/`, dan `img/`.
-- Hindari path absolut seperti `F:\GitHub\...`: path itu hanya berlaku di komputer tersebut dan membuat workbook tidak portabel. Buku kerja contoh di repositori (`plan/pubgen/samples/DUAL_LANG/KCDA_KARTIM_2026.xlsx`) masih memuat beberapa path absolut dari komputer penyusunnya.
+- Gunakan alamat file (*path*) relatif terhadap folder workbook, misalnya `images/bps_logo.png`. Aplikasi juga otomatis mencari file naskah di folder `rtf/`, `docx/`, dan `md/`, serta gambar/peta di `images/`, `assets/`, dan `img/`.
+- Hindari alamat lengkap seperti `F:\GitHub\...` karena alamat tersebut hanya berfungsi di satu komputer sehingga file tidak bisa dibuka dengan benar di komputer lain.
 
 #### 2. Tentukan sheet apa saja yang dipakai
 
@@ -63,7 +66,7 @@ Tulis pasangan kunci–nilai di kolom A dan B, satu pasangan per baris:
 |---|---|
 | `style` | `HONEYCOMB HEXAGON` (nama gaya sampul, §3) |
 | `title` | `KECAMATAN KARAWANG TIMUR DALAM ANGKA` |
-| `title_end` | `EAST KARAWANG DISTRICT IN FIGURES` |
+| `title_en` | `EAST KARAWANG DISTRICT IN FIGURES` |
 | `year` | `2026` |
 | `volume` | `13 2026` |
 | `no_catalogue` | `110200.10547` |
@@ -98,8 +101,7 @@ Naskah panjang tidak ditulis di sel; naskah disimpan sebagai berkas RTF (atau DO
 
 ![Contoh halaman keterangan publikasi](../../images/tabel_data.png)
 
-buatlah tabel dengan sederhana tetapi rapi, set merge-column dan merge-row jika diperlukan
-dan untuk catatan di bawah tabel, pisahkan ":" dalam 1 cell terisah, agar generated page publikasinya menjadi lebih rapi.
+Susun tabel sederhana dan rapi. Gunakan penggabungan sel (*merge cell*) hanya bila perlu untuk header bertingkat. Untuk catatan/sumber di bawah tabel, pisahkan tanda titik dua (`:`) di satu kolom tersendiri agar hasil halaman yang dibuat lebih rapi.
 
 Susun satu tabel per sheet dengan urutan berikut:
 
@@ -143,12 +145,12 @@ Sheet peta menulis `type: choropleth` (atau `chart_type: map`) dan wajib menunju
 #### 8. Periksa sebelum impor
 
 - Buku kerja disimpan sebagai **`.xlsx`** (atau `.xlsm`), bukan `.xls` lama.
-- Ada satu sheet `COVER` dengan `title1`.
+- Ada satu sheet `COVER` dengan baris `title`.
 - Semua nama sheet mengikuti pola di langkah 2; sheet bantu tak terpakai dinamai `NOTE`/`CATATAN` atau dihapus.
 - Semua berkas RTF, DOCX, gambar, dan GeoJSON benar-benar ada di folder kerja, dan path di sel cocok dengan lokasinya. Berkas yang tidak ditemukan tidak menggagalkan impor: halaman narasi memakai teks cadangan, dan gambar yang hilang tidak ditempatkan.
 - Setiap tabel punya baris judul dan header; baris `Sumber`/`Catatan` memakai format kolom A–B–C di langkah 5.
 - Setiap sheet grafik punya `chart_type` (dan `data` bila angkanya diambil dari tabel); setiap peta punya `map`/`geojson` dan `data`.
-- Tidak ada path absolut yang menunjuk folder pribadi.
+- Tidak ada alamat file lengkap (*path absolut*) yang menunjuk ke folder pribadi komputer Anda.
 
 ---
 
@@ -163,16 +165,15 @@ Beberapa file rtf dibutuhkan dalam penyusunan publikasi kecamatan dalam angka in
 
 ![Contoh halaman kata pengantar](../../images/page_kata_pengantar.png)
 
-halaman kata pengantar buatlah hanya memuat text saja tanpa menambahkan imange apapun
-sedangkan image di simpan dalam bentuk link di sheet xlsx nya:
+Halaman Kata Pengantar cukup berisi teks saja tanpa gambar di dalam file RTF. Gambar pendukung disimpan sebagai tautan (*path*) di sheet Excel-nya:
 
 ![sheet kata pengantar (B01)](../../images/sheet_b01.png)
 
-3. Halaman narasi bab (RXX)
+3. Halaman narasi bab (`RXX`):
 
-![sheet kata pengantar (B01)](../../images/narasi_bab.png)
+![Contoh narasi bab](../../images/narasi_bab.png)
 
-halaman ini dibuat sederhana hanya dalam bahasa indonesia (terjemahan bahasa Inggrisnya akan dilakukan dengan bantuan AI), ketika akan menambahkan sub-judul narasi, pilihlah format yang sudah disediakan oleh MS Word, seperti Heading1,Heading2 agar design format yang digenerate di publikasinya menjadi seragam untuk jenis format yang sama.
+Tulis naskah ini cukup dalam bahasa Indonesia saja (versi bahasa Inggrisnya bisa dibantu dengan fitur Terjemahan AI). Bila membuat subjudul, gunakan gaya judul bawaan Microsoft Word seperti **Heading 1** dan **Heading 2** agar format seluruh bab yang dihasilkan PGS menjadi seragam.
 
 
 ### Tutorial 3: Mengimpor Excel ke Orchestrator dan Menyimpan Paket `.pubgen`

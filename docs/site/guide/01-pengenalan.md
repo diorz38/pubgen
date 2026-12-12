@@ -1,8 +1,8 @@
 ## 1. Apa itu PubGen Studio (PGS)?
 
-**PubGen Studio (PGS)** adalah aplikasi generator publikasi untuk Windows x64 yang berjalan di atas mesin tata letak DesignCraft. Satu jendela, dua mode: **Orchestrator** untuk menyusun publikasi dari sumber data, dan **DesignCraft** untuk merapikan halaman secara manual.
+**PubGen Studio (PGS)** adalah aplikasi pembuat publikasi untuk Windows yang berjalan di atas mesin tata letak DesignCraft. Satu jendela, tiga ruang kerja: **Orchestrator** untuk menyusun publikasi dari data, **Workbook** untuk mengedit tabel, grafik, dan naskah langsung di dalam proyek, serta **DesignCraft** untuk merapikan halaman secara manual di kanvas.
 
-Rilis terbaru adalah **v0.22.0-pgs.0.10.0** (`designcraft-0.22.0-pgs.0.10.0-windows-x64-portable.zip`), dipaketkan sebagai aplikasi portabel Windows x64 dengan berkas program **`pgs.exe`**, dan tersedia pula paket Microsoft Store (`pgs-0.10.0.0-windows-x64.msix`). Di folder yang sama terdapat `pgs-cli.exe` (kompilasi dan terjemahan tanpa antarmuka), `pgs-export.exe` (paket `.pubgen`/XLSX menjadi manifest), dan `designcraft-cli.exe` (penjalan skrip mesin DesignCraft). Preferensi, log, dan pemulihan disimpan di folder `DesignCraftData/` persis di samping `pgs.exe`; tidak ada installer dan tidak ada tulisan ke `%APPDATA%`.
+Rilis terbaru adalah **v0.22.0-pgs.0.10.0** (`designcraft-0.22.0-pgs.0.10.0-windows-x64-portable.zip`), tersedia sebagai aplikasi portabel Windows dengan file utama **`pgs.exe`**, dan juga lewat Microsoft Store (`pgs-0.10.0.0-windows-x64.msix`). Di folder versi portabel juga terdapat alat bantu baris perintah (`pgs-cli.exe`, `pgs-export.exe`, dan `designcraft-cli.exe`) untuk kebutuhan otomatis/lanjutan — pengguna sehari-hari cukup membuka `pgs.exe`. Pada versi portabel, seluruh pengaturan dan riwayat disimpan di folder `DesignCraftData/` persis di samping `pgs.exe` tanpa perlu instalasi.
 
 Dalam aplikasi tata letak konvensional (seperti Adobe InDesign atau QuarkXPress), pembuatan publikasi statistik setebal ratusan halaman (seperti buku *Kecamatan Dalam Angka*, *Kabupaten Dalam Angka*, atau Laporan Tahunan) menuntut ratusan langkah manual yang memakan waktu: menggambar kotak teks satu per satu, mengatur gaya judul, merapikan batas tabel, memasukkan logo, dan menyusun titik-titik daftar isi.
 
@@ -21,9 +21,9 @@ PGS mengotomatiskan seluruh alur kerja tersebut:
 
 ---
 
-## 2. Mengenal PubGen Studio: dua mode dan bilah menunya
+## 2. Mengenal PubGen Studio: tiga ruang kerja dan bilah menunya
 
-Saat PGS dibuka tanpa berkas, aplikasi masuk ke **mode Orchestrator** — beranda tempat publikasi dimulai. Di kiri bilah atas, setelah ikon Home, ada tiga **pil mode**: `DesignCraft | Orchestrator | Workbook`. Pil yang aktif ditandai seleksi terisi dan bingkai aksen; arahkan kursor ke pil untuk melihat keterangannya (*Studio Tata Letak DesignCraft* / *Orkestrator Publikasi* / *Content Workbook*). Memilih **Orchestrator** juga mengaktifkan panel PubGen, sedangkan memilih **Workbook** membuka editor isi native terpisah dari kartu publikasi (lihat [§17 Content Workbook](/guide/16-workbook)).
+Saat PGS dibuka tanpa file proyek, aplikasi langsung masuk ke **mode Orchestrator** — beranda tempat publikasi dimulai. Di kiri bilah atas, setelah ikon Home, ada tiga tombol mode: `DesignCraft | Orchestrator | Workbook`. Mode yang sedang aktif ditandai dengan warna sorotan berbeda. Memilih **Orchestrator** menampilkan daftar kartu halaman dan panel PubGen, sedangkan memilih **Workbook** membuka editor isi (tabel, grafik, data sampul, dan naskah) langsung di dalam proyek (lihat [§17 Content Workbook](/guide/16-workbook)).
 
 Aturan peluncuran aplikasi:
 
@@ -66,9 +66,9 @@ Beranda muncul saat aplikasi dibuka tanpa proyek dan saat tombol **Home** di wor
 ![Halaman awal aplikasi](../../images/wellcome-page.png)
 
 - **Aksi**: **Buka Berkas (.pubgen)**, **Impor Manifest (XLSX)**, **Sampel BRS**, **Sampel DDA**, dan **Buka Studio Aktif** (hanya tampil bila sesi sudah memiliki kartu).
-- **Profil Publikasi**: tiga kartu profil — **DDA BPS** (*Daerah Dalam Angka*, A4, halaman berhadapan), **BRS BPS** (*Berita Resmi Statistik*, A4, satu halaman), dan **General** (*Generic Publication Report*, A4, satu halaman). Mengklik kartu memilih profil, menyetel tata letak, dan langsung membuka Studio.
-- **Recent Opened Documents (\*.pubgen)**: daftar paket terakhir; bila kosong, tertulis “No recent .pubgen files yet. Open a project file or import an XLSX to begin.” Baris yang diklik membuka `.pubgen` di tab, mengimpor `.xlsx`/`.xlsm`, atau membuka Studio.
-- Bilah status di bawah menampilkan mode, nama publikasi, jumlah item, dan tampilan aktif — misalnya `Orkestrator Publikasi · JUDUL · 14 items · Home`.
+- **Profil Publikasi**: kartu profil siap pakai — **DDA BPS** (*Daerah Dalam Angka*, A4, halaman berhadapan), **BRS BPS** (*Berita Resmi Statistik*, A4), **General** (laporan umum, A4), serta **BPS General Report** (lihat rinciannya di [§12 Profil Publikasi](/guide/11-profil)). Mengklik salah satu kartu langsung memilih profil, menyetel tata letak, dan membuka ruang kerja Studio.
+- **Recent Opened Documents (\*.pubgen)**: daftar proyek yang terakhir dibuka; bila kosong, akan tertulis pesan bahwa belum ada file `.pubgen` terbaru. Klik barisnya untuk langsung membuka kembali proyek tersebut.
+- Bilah status di bagian bawah menampilkan mode aktif, nama publikasi, jumlah kartu/item, dan tampilan saat ini — misalnya `Orkestrator Publikasi · JUDUL · 14 items · Home`.
 
 ### Studio Orchestrator: tiga panel
 
@@ -84,7 +84,7 @@ Setelah proyek dibuka, jendela menampilkan tab strip dokumen, kolom tengah **Eks
 - Tiga tab: **Struktur Halaman** | **Visual Live Preview** | **Log Eksekusi**.
 - **Struktur Halaman** menampilkan **Publication Content List (N items)** berupa grid kartu. Ada delapan jenis kartu: **Sampul**, **Paragraf**, **Grafik**, **Peta Tematik**, **Tabel**, **Gambar**, **Daftar Isi**, dan **Pembatas**. Setiap kartu menunjukkan chip lingkup **Halaman Baru** atau **Objek Baru**, judul, sumber (`Source: csv/…`, `md/…`), dan tautan **Klik untuk edit** yang membuka modal edit kartu dengan tab **Konten/Sumber**, **Tata Letak/Seksi**, serta **Header & Footer**.
 - **Log Eksekusi** menampilkan baris log bertimestamp — profil aktif, geometri halaman, jumlah berkas sumber yang dimuat, struktur kartu, dan hasil audit.
-- Tombol **Jalankan Audit QA** tidak menjalankan pemeriksaan apa pun: ia hanya menandai status QA bersih dan menulis satu baris log `Audit QA selesai: 0 error, 0 warning. Standar cetak lolos.` Audit sesungguhnya dibuka lewat **Publikasi ▸ Audit Publication** (§11), yang menyediakan tab **Print**/**Web**, opsi **Hide**/`hide tagged`, dan `min ppi`.
+- Tombol **Jalankan Audit QA** di strip ini saat ini hanya menandai status ringkas di log; untuk pemeriksaan mutu yang sebenarnya (teks terpotong, nomor loncat, ketajaman gambar, dan lainnya), gunakan menu **Publikasi ▸ Audit Publication** (lihat [§11 Audit Publication](/guide/10-audit)).
 
 **Dock kanan**
 
@@ -103,7 +103,9 @@ Tiga tab: **Sumber & Konten**, **Profil & Eksekusi**, dan **Translation Review**
 
 **Paket `.pubgen`**
 
-Proyek `.pubgen` adalah paket portabel: berkas ZIP berisi `pubgen.json`, `metadata.json`, `workbook.json` (Content Workbook native mulai v0.10.0), `glossary.json`, folder `csv/`, `md/` (atau `rtf/`), `assets/`, dan opsional `template.designcraft`. Tata letak hasil kompilasi dapat disimpan di samping paket. Gunakan **Berkas ▸ Save Publication (.pubgen)** untuk menyimpan workspace ke paketnya, **Open Publication (.pubgen)…** untuk membuka, serta **Import/Export Excel Workbook (.xlsx)** (dialog file native non-blocking) untuk bolak-balik data dengan Excel. Manifest `pubgen_project.json` tetap dipakai sebagai kontrak compiler/CLI (§10), bukan sebagai berkas proyek sehari-hari.
+Proyek `.pubgen` adalah satu file arsip (sebenarnya berupa ZIP) yang berisi seluruh keperluan publikasi Anda: data sampul, buku kerja isi (Content Workbook), daftar istilah, tabel (CSV), naskah (RTF/MD), gambar/aset, dan opsional templat `.designcraft`. Karena semuanya berada di satu file, proyek ini sangat mudah dikirim atau dibuka di komputer lain. Gunakan **Berkas ▸ Save Publication (.pubgen)** untuk menyimpan, **Open Publication (.pubgen)…** untuk membuka kembali, dan **Import/Export Excel Workbook (.xlsx)** bila ingin mengedit data lewat Microsoft Excel.
+
+> **Catatan istilah:** Istilah *manifest* (`pubgen_project.json`) hanya dipakai pada fitur penyusunan otomatis multi-bab dan alat baris perintah (lihat [§10 Publication Compiler](/guide/09-compiler)). Untuk pemakaian sehari-hari, Anda cukup menyimpan proyek sebagai `.pubgen`.
 
 ### Mode DesignCraft
 
@@ -141,7 +143,7 @@ Baris **Mode Dua Bahasa** pada menu **Alat Publikasi** (`Ctrl+Shift+L`) mencenta
 
 - **`Single Lang`**: Pembuatan publikasi satu bahasa (monolingual) standar seperti sebelumnya.
 - **`Dual Lang`**: Menghasilkan publikasi dwi bahasa Indonesia-Inggris sesuai standar publikasi BPS:
-  - **Sampul Depan**: Menautkan judul bahasa Inggris ke bingkai `#slot:text:title_en` bila templat menyediakannya, dan bila tidak ke baris judul kedua (`title#2`).
+  - **Sampul Depan**: Menampilkan judul bahasa Inggris di bingkai judul kedua yang tersedia pada templat sampul.
   - **Halaman Pembatas Bab (`DIV`)**: Menampilkan judul ganda dengan subjudul bahasa Inggris menggunakan warna aksen.
   - **Bab Ulasan (`RXX`) & Bagian Depan (`BXX`)**: Membuat sebaran berurutan (halaman Indonesia diikuti halaman Inggris).
   - **Tabel Statistik (`XX_XX`)**: Menggunakan tajuk 2 baris (`Tabel` / `Table` miring) dan judul 2 baris dengan teks Inggris dicetak miring.
@@ -149,4 +151,4 @@ Baris **Mode Dua Bahasa** pada menu **Alat Publikasi** (`Ctrl+Shift+L`) mencenta
 
 ### AI dalam satu paragraf
 
-AI bersifat opsional dan diatur lewat **Alat Publikasi ▸ Terjemahan AI ▸ Setup…** (dialog **Terjemahkan dengan AI — setup**). Penyedia yang didukung: **Groq**, endpoint kustom yang kompatibel OpenAI, server lokal (Ollama, LM Studio), dan **Simentor Managed** (`@bps.go.id`). Terjemahan disimpan di memori terjemahan paket `.pubgen` dan bisa ditinjau di tab **Ulasan Terjemahan**. Sampul AI Base memakai **Cloudflare Workers AI** (§3), dengan kredensial Cloudflare sendiri atau lewat **Simentor Managed**, dan konsistensi istilah dijaga oleh glosarium yang bisa diedit. Penyiapan, tombol terjemahan halaman dan massal, editor glosarium, serta batasannya ada di §13.
+Fitur AI bersifat opsional dan dapat diatur lewat **Alat Publikasi ▸ Terjemahan AI ▸ Setup…**. Penyedia yang didukung antara lain **Groq** (punya paket gratis), layanan AI lain yang kompatibel dengan format OpenAI, AI lokal yang berjalan di komputer sendiri (seperti Ollama atau LM Studio), serta **Simentor Managed** khusus akun `@bps.go.id`. Hasil terjemahan disimpan di dalam proyek `.pubgen` dan bisa Anda tinjau dulu di tab **Ulasan Terjemahan**. Untuk latar sampul AI, PGS memakai **Cloudflare Workers AI** atau **Simentor Managed** (§3). Konsistensi istilah dijaga oleh daftar istilah (glosarium) yang bisa Anda edit sendiri. Penyiapan lengkapnya ada di [§13 Terjemahan AI](/guide/12-ai-translate) dan [§16 Mendaftar Akun AI](/guide/15-akun-ai).

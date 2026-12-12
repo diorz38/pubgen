@@ -2,7 +2,7 @@
 
 Jika Anda memiliki daftar isi atau matriks katalog publikasi di Excel atau CSV, alat ini akan membuatkan puluhan hingga ratusan halaman isi lengkap dengan judulnya secara otomatis.
 
-Alat manual ini tetap ada di **Alat Publikasi ▸ Impor Manual & Tabel** (mode DesignCraft: **PubGen ▸ Impor Manual & Tabel**). Untuk alur utama 0.9, impor buku kerja lewat **Impor Manifest (XLSX)** di beranda Orchestrator — kartu halamannya terbentuk otomatis dan bisa diperiksa di tab **Struktur Halaman** (§2).
+Alat manual ini tetap ada di **Alat Publikasi ▸ Impor Manual & Tabel** (mode DesignCraft: **PubGen ▸ Impor Manual & Tabel**). Untuk alur utama sehari-hari, impor buku kerja lewat **Impor Manifest (XLSX)** di beranda Orchestrator — kartu halamannya terbentuk otomatis dan bisa diperiksa di tab **Struktur Halaman** (§2).
 
 ### Cara Kerja
 Daripada menambah halaman baru secara manual satu demi satu lalu mengetik "Tabel 1.1.1 Luas Wilayah Menurut Desa...", PGS membaca data tabel Anda dan menghasilkan halaman-halaman tersebut secara instan.

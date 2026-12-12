@@ -67,6 +67,7 @@ export default defineConfig({
             { text: 'Tutorial Langkah demi Langkah', link: '/guide/13-tutorial' },
             { text: 'FAQ & Mengatasi Kendala', link: '/guide/14-faq' },
             { text: 'Akun AI: Kunci Groq & Cloudflare', link: '/guide/15-akun-ai' },
+            { text: 'Glosarium Istilah', link: '/guide/18-glosarium' },
           ],
         },
       ],

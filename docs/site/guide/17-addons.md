@@ -1,6 +1,8 @@
-# Add-ons & Market (`.pgsaddon`)
+# Add-ons & Market (Paket Tambahan `.pgsaddon`)
 
-PubGen Studio mendukung paket **add-on berbasis data (`.pgsaddon`)** agar profil publikasi, template sampul/halaman, thumbnail, peta GeoJSON, tema warna, glosarium istilah, dan preset proxy AI dapat ditambahkan atau diperbarui **tanpa perlu mengompilasi ulang (`rebuild`) `pgs.exe`**.
+PubGen Studio mendukung **paket tambahan (`.pgsaddon`)** agar Anda bisa menambah profil publikasi, templat sampul/halaman, gambar pratinjau, peta GeoJSON, tema warna, daftar istilah (glosarium), atau preset layanan AI **tanpa perlu menginstal ulang aplikasi**.
+
+> **Ringkasnya:** Pengguna biasa cukup memasang file `.pgsaddon` lewat menu aplikasi. Bagian struktur file JSON dan perintah otomatis di bawah hanya diperlukan bagi pembuat templat/add-on atau tim teknis.
 
 ---
 
@@ -9,7 +11,7 @@ PubGen Studio mendukung paket **add-on berbasis data (`.pgsaddon`)** agar profil
 Di aplikasi, halaman khusus **Add-ons & Market** dapat dibuka melalui:
 
 - Tombol **Add-ons & Market** di halaman **Home** Orchestrator, atau
-- Menu bar **PubGen → Manage Add-ons…** (perintah `pubgen.manageAddons`).
+- Menu bar **PubGen → Manage Add-ons…**.
 
 Halaman ini memiliki 3 tab utama:
 
@@ -28,11 +30,11 @@ Add-on disimpan per subfolder di dalam folder konfigurasi aplikasi (otomatis *po
 - **Mode terpasang / standar:** `<config_dir>/Addons/<id>/`
 - **Mode portable (`portable.txt`):** `DesignCraftData/Addons/<id>/`
 
-Saat pertama kali dibutuhkan, daftar add-on di-cache sehingga tidak membaca disk di setiap frame UI. Gunakan tombol **Refresh** jika Anda mengubah isi folder `Addons/` secara manual.
+Saat dibuka, daftar paket tambahan disimpan sementara oleh aplikasi agar tetap ringan. Tekan tombol **Refresh** bila Anda baru saja menambahkan atau menghapus folder secara manual di Explorer.
 
 ---
 
-## 3. Struktur Paket `.pgsaddon`
+## 3. Struktur Paket `.pgsaddon` — *Referensi Pembuat Add-on / Teknis*
 
 Sebuah file `.pgsaddon` adalah arsip **ZIP** berisi `addon.json` di root ditambah aset opsional berikut:
 
@@ -108,14 +110,14 @@ Mendukung array langsung atau objek `{"presets": [...]}`:
 
 ---
 
-## 4. Aturan Keamanan Paket
+## 4. Aturan Keamanan Otomatis
 
-Saat menginstal `.pgsaddon`, PGS menerapkan validasi otomatis:
+Saat memasang file `.pgsaddon`, PGS memeriksa beberapa hal secara otomatis demi keamanan komputer Anda:
 
-- **Anti Zip Slip / path traversal:** path absolut, `..`, dan prefix drive Windows ditolak.
-- **Batas ukuran & jumlah file:** mencegah arsip berbahaya/zip bomb (maks. 256 entry, 32 MiB/file, 128 MiB total).
-- **Proteksi ID bawaan:** add-on eksternal tidak boleh menimpa ID `bps_brs`, `bps_dda`, `corporate_annual`, atau `academic_monograph`.
-- **Tanpa kredensial di add-on:** `ai_providers.json` menolak field rahasia (`api_key`, `apikey`, `token`, `access_token`, `secret`, `password`, `authorization`). Simpan API key di pengaturan lokal / OS keyring.
+- **Menolak lokasi file tidak aman:** file di dalam arsip tidak boleh mencoba menulis ke luar folder Add-ons (misalnya memakai alamat lengkap Windows atau `..`).
+- **Batas jumlah dan ukuran:** mencegah arsip berukuran ekstrem yang memenuhi penyimpanan (maks. 256 file, 32 MB per file, 128 MB total).
+- **Melindungi profil bawaan:** add-on luar tidak boleh menimpa profil standar aplikasi (`bps_brs`, `bps_dda`, `corporate_annual`, atau `academic_monograph`).
+- **Tidak boleh menyimpan kunci rahasia:** file preset layanan AI (`ai_providers.json`) dilarang berisi API key, token, atau kata sandi. Simpan kunci AI hanya di pengaturan lokal aplikasi.
 
 ---
 
@@ -132,7 +134,7 @@ Begitu sebuah `.pgsaddon` terpasang, asetnya otomatis muncul dan diprioritaskan 
 
 ---
 
-## 6. Perintah Otomasi / CLI
+## 6. Perintah Otomasi / CLI — *Khusus Pengguna Teknis*
 
 Fitur pengelolaan add-on juga terdaftar sebagai perintah:
 

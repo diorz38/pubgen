@@ -12,7 +12,7 @@ Pilih berkas CSV atau lembar kerja Excel, tentukan gaya garis yang diinginkan, l
 ### Opsi Header & Header Bertingkat (Stacked Headers)
 
 #### Baris pertama sebagai header (Baris pertama adalah tajuk)
-Centang opsi ini jika baris pertama data Anda berisi nama-nama kolom. Baris itu dikunci sebagai kepala tabel (`table.options.headerRows`) dan diulang bila tabel pecah ke halaman berikutnya; teksnya tidak ditebalkan otomatis, jadi atur sendiri lewat gaya tabel atau gaya karakter.
+Centang opsi ini jika baris pertama data Anda berisi nama-nama kolom. Baris itu dikunci sebagai kepala tabel dan akan otomatis diulang bila tabel terpotong ke halaman berikutnya; teksnya tidak ditebalkan otomatis, jadi atur sendiri lewat gaya tabel atau gaya karakter.
 
 #### Header Bertingkat Otomatis (`Induk--Anak`)
 Pada publikasi statistik, kolom sering kali dikelompokkan di bawah satu payung kategori (contoh: kolom *Laki-Laki* dan *Perempuan* yang berada di bawah kelompok *Jenis Kelamin*).

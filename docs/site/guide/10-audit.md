@@ -1,6 +1,6 @@
 ## 11. Audit Publication (Preflight QA)
 
-**Publikasi ▸ Audit Publication** (`Ctrl+Shift+Alt+A`), atau tombol **Audit Publication** di panel PubGen (mode DesignCraft; aktif bila dokumen sudah berisi halaman), menjalankan daftar periksa publikasi sebelum dikirim ke percetakan atau dipublikasikan daring. Di Studio Orchestrator, tombol **Jalankan Audit QA** belum menjalankan aturan apa pun: ia hanya menandai status QA bersih dan menulis `Audit QA selesai: 0 error, 0 warning. Standar cetak lolos.` ke log eksekusi. Audit yang sebenarnya tetap lewat **Publikasi ▸ Audit Publication**.
+**Publikasi ▸ Audit Publication** (`Ctrl+Shift+Alt+A`), atau tombol **Audit Publication** di panel PubGen (mode DesignCraft; aktif bila dokumen sudah berisi halaman), menjalankan daftar periksa mutu sebelum publikasi dikirim ke percetakan atau diterbitkan secara daring. Di Studio Orchestrator, gunakan menu **Publikasi ▸ Audit Publication** untuk pemeriksaan lengkap (tombol cepat **Jalankan Audit QA** di strip halaman belum menjalankan aturan pemeriksaan di bawah ini).
 
 | Aturan | Yang diperiksa | Tingkat |
 |---|---|---|
