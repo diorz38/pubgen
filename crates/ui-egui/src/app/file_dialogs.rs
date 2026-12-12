@@ -535,6 +535,7 @@ fn open_filters(purpose: &str) -> &'static [OpenFilter] {
         "pubgenPackage" => &[OpenFilter { name: "Publication package (*.pubgen)", extensions: &["pubgen"] }],
         "pubgenProject" => &[OpenFilter { name: "Publication project (*.pubgen, *.json)", extensions: &["pubgen", "json"] }],
         "pubgenXlsx" => &[OpenFilter { name: "Excel Workbook (*.xlsx, *.xlsm)", extensions: &["xlsx", "xlsm"] }],
+        "pubgenAddon" => &[OpenFilter { name: "PubGen Add-on (*.pgsaddon, *.zip)", extensions: &["pgsaddon", "zip"] }],
         "place" => &[
             OpenFilter {
                 name: "Graphics and text",

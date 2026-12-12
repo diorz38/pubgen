@@ -147,6 +147,14 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     #[cfg(feature = "pubgen")]
     ("pubgen.exportXlsx", "Export Excel Workbook (.xlsx)...", None, "{} — export the active publication workspace to an Excel manifest"),
     #[cfg(feature = "pubgen")]
+    ("pubgen.manageAddons", "Manage Add-ons (.pgsaddon)...", None, "{} — open the PubGen Add-ons Manager dialog"),
+    #[cfg(feature = "pubgen")]
+    ("pubgen.installAddon", "Install Add-on (.pgsaddon)...", None, "{path?} — install a .pgsaddon package (without path, asks for the file)"),
+    #[cfg(feature = "pubgen")]
+    ("pubgen.listAddons", "List Installed Add-ons", None, "{} — list installed .pgsaddon packages"),
+    #[cfg(feature = "pubgen")]
+    ("pubgen.removeAddon", "Remove Add-on", None, "{id} — remove an installed .pgsaddon package by id"),
+    #[cfg(feature = "pubgen")]
     (
         "pubgen.compileProject",
         "Compile Publication",

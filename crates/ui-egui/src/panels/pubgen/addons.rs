@@ -3,6 +3,7 @@
 //! Scans `config_dir/Addons/` (portable-aware: `DesignCraftData/Addons/` beside the exe)
 //! once per session and invalidates on install/remove so rendering never hits the disk per frame.
 
+use crate::DesignApp;
 use pubgen_core::addons::{self, AiProviderPreset, InstalledAddon};
 use pubgen_core::profiles::PubgenProfile;
 use std::path::{Path, PathBuf};
@@ -72,10 +73,191 @@ pub fn install_addon_zip(zip_path: &Path) -> Result<InstalledAddon, String> {
 }
 
 /// Remove an installed add-on by ID and refresh the cache.
-#[allow(dead_code)]
 pub fn remove_addon(id: &str) -> Result<(), String> {
     let dir = addons_dir().ok_or_else(|| "Could not determine Addons directory".to_string())?;
     addons::remove_addon(id, &dir).map_err(|e| e.to_string())?;
     reload_addons();
     Ok(())
+}
+
+/// Open the Add-ons Manager dialog (`pubgen.manageAddons`).
+pub fn cmd_manage_addons(app: &mut DesignApp) -> Result<serde_json::Value, String> {
+    if let Some(ctx) = app.egui_ctx.clone() {
+        super::with_state(&ctx, |st| {
+            st.dialog_addons_open = true;
+        });
+        ctx.request_repaint();
+    }
+    Ok(serde_json::json!({ "dialog": "pubgenAddons", "open": true }))
+}
+
+/// Return installed add-ons as JSON (`pubgen.listAddons`).
+pub fn cmd_list_addons() -> Result<serde_json::Value, String> {
+    let items: Vec<serde_json::Value> = installed_addons()
+        .into_iter()
+        .map(|a| {
+            serde_json::json!({
+                "id": a.manifest.id,
+                "name": a.manifest.name,
+                "version": a.manifest.version,
+                "has_profile": a.profile.is_some(),
+                "has_templates": a.manifest.templates_dir.is_some(),
+                "ai_presets": a.ai_providers.len(),
+            })
+        })
+        .collect();
+    let dir = addons_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(serde_json::json!({ "dir": dir, "addons": items }))
+}
+
+/// Install a `.pgsaddon` archive (`pubgen.installAddon`). Without `path`, opens the native picker.
+pub fn cmd_install_addon(app: &mut DesignApp, p: &serde_json::Value) -> Result<serde_json::Value, String> {
+    if let Some(path) = p.get("path").and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+        let installed = install_addon_zip(Path::new(path))?;
+        if let Some(ctx) = app.egui_ctx.clone() {
+            super::with_state(&ctx, |st| {
+                st.addons_status = Some((format!("Installed add-on '{}' v{}", installed.manifest.name, installed.manifest.version), true));
+            });
+            ctx.request_repaint();
+        }
+        return Ok(serde_json::json!({
+            "installed": true,
+            "id": installed.manifest.id,
+            "name": installed.manifest.name,
+            "version": installed.manifest.version,
+        }));
+    }
+
+    let ctx = app.egui_ctx.clone();
+    let _ = app.ask_open("pubgenAddon", crate::app::file_dialogs::Bound::App, move |_app, path| {
+        let result = install_addon_zip(Path::new(&path));
+        if let Some(ctx) = &ctx {
+            super::with_state(ctx, |st| match &result {
+                Ok(installed) => {
+                    st.addons_status = Some((format!("Installed add-on '{}' v{}", installed.manifest.name, installed.manifest.version), true));
+                }
+                Err(err) => {
+                    st.addons_status = Some((format!("Install failed: {err}"), false));
+                }
+            });
+            ctx.request_repaint();
+        }
+        result.map(|_| serde_json::Value::Null)
+    });
+    Ok(serde_json::json!({ "dialog": "pubgenAddon", "open": true }))
+}
+
+/// Remove an installed add-on by `id` (`pubgen.removeAddon`).
+pub fn cmd_remove_addon(app: &mut DesignApp, p: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let id = p.get("id").and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()).ok_or("missing id")?;
+    remove_addon(id)?;
+    if let Some(ctx) = app.egui_ctx.clone() {
+        super::with_state(&ctx, |st| {
+            st.addons_status = Some((format!("Removed add-on '{id}'"), true));
+        });
+        ctx.request_repaint();
+    }
+    Ok(serde_json::json!({ "removed": true, "id": id }))
+}
+
+/// Render the Add-ons Manager dialog window.
+pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super::PubgenState) {
+    if !st.dialog_addons_open {
+        return;
+    }
+    let t = crate::theme::Tokens::get(ctx);
+    let mut open = st.dialog_addons_open;
+    let mut should_install = false;
+    let mut remove_id: Option<String> = None;
+    let mut should_reload = false;
+    let mut close = false;
+
+    egui::Window::new("PubGen Add-ons (.pgsaddon)")
+        .id(egui::Id::unique("pubgen_addons_dialog"))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(true)
+        .default_size([460.0, 320.0])
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Install Add-on (.pgsaddon)…").clicked() {
+                    should_install = true;
+                }
+                if ui.button("Refresh").clicked() {
+                    should_reload = true;
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button("Close").clicked() {
+                        close = true;
+                    }
+                });
+            });
+            if let Some(dir) = addons_dir() {
+                ui.label(egui::RichText::new(format!("Folder: {}", dir.display())).size(10.0).color(t.text_dim));
+            }
+            if let Some((msg, ok)) = &st.addons_status {
+                let col = if *ok { t.success } else { egui::Color32::from_rgb(220, 80, 80) };
+                ui.label(egui::RichText::new(msg).size(10.5).color(col));
+            }
+            ui.separator();
+
+            let list = installed_addons();
+            if list.is_empty() {
+                ui.label(egui::RichText::new("No external add-ons installed yet.").size(11.0).color(t.text_dim));
+                ui.label(
+                    egui::RichText::new(
+                        "Install a .pgsaddon package to add custom publication profiles, templates, glossaries, or AI proxy presets.",
+                    )
+                    .size(10.0)
+                    .color(t.text_dim),
+                );
+            } else {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    for addon in &list {
+                        ui.group(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(format!("{} v{}", addon.manifest.name, addon.manifest.version)).strong());
+                                ui.label(egui::RichText::new(format!("({})", addon.manifest.id)).size(10.0).color(t.text_dim));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("Remove").clicked() {
+                                        remove_id = Some(addon.manifest.id.clone());
+                                    }
+                                });
+                            });
+                            if !addon.manifest.description.is_empty() {
+                                ui.label(egui::RichText::new(&addon.manifest.description).size(10.5));
+                            }
+                            let mut caps = Vec::new();
+                            if addon.profile.is_some() {
+                                caps.push("Profile");
+                            }
+                            if addon.manifest.templates_dir.is_some() {
+                                caps.push("Templates");
+                            }
+                            if !addon.ai_providers.is_empty() {
+                                caps.push("AI Presets");
+                            }
+                            if !caps.is_empty() {
+                                ui.label(egui::RichText::new(format!("Provides: {}", caps.join(" · "))).size(9.5).color(t.text_dim));
+                            }
+                        });
+                    }
+                });
+            }
+        });
+
+    if should_reload {
+        reload_addons();
+        st.addons_status = Some(("Refreshed add-on list".to_string(), true));
+    }
+    if should_install {
+        let _ = cmd_install_addon(app, &serde_json::Value::Null);
+    }
+    if let Some(id) = remove_id {
+        match remove_addon(&id) {
+            Ok(()) => st.addons_status = Some((format!("Removed add-on '{id}'"), true)),
+            Err(err) => st.addons_status = Some((format!("Remove failed: {err}"), false)),
+        }
+    }
+    st.dialog_addons_open = open && !close;
 }

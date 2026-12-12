@@ -425,6 +425,14 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
         "pubgen.importXlsx" => crate::dock::pubgen::import_xlsx(app, p),
         #[cfg(feature = "pubgen")]
         "pubgen.exportXlsx" => crate::dock::pubgen::export_xlsx(app, p),
+        #[cfg(feature = "pubgen")]
+        "pubgen.manageAddons" => crate::dock::pubgen::addons::cmd_manage_addons(app),
+        #[cfg(feature = "pubgen")]
+        "pubgen.installAddon" => crate::dock::pubgen::addons::cmd_install_addon(app, p),
+        #[cfg(feature = "pubgen")]
+        "pubgen.listAddons" => crate::dock::pubgen::addons::cmd_list_addons(),
+        #[cfg(feature = "pubgen")]
+        "pubgen.removeAddon" => crate::dock::pubgen::addons::cmd_remove_addon(app, p),
         "app.diagonalLinesDialog" => crate::dialogs::open_diagonal_lines(app),
         "window.hideMenuItem" => {
             let Some(item) = p.get("item").and_then(Value::as_str) else { return Some(Err("missing item".into())) };
