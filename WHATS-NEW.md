@@ -2,6 +2,19 @@
 
 Release highlights for Publication Generator Studio (PGS), from v0.9.0 onward.
 
+## v0.10.5 — 2026-12-12
+
+- Introduced the data-driven **`.pgsaddon` Add-ons ecosystem** (profiles, cover/page templates, thumbnails, GeoJSON maps, themes, glossaries, AI cover presets, and non-secret AI proxy presets) with Zip Slip/size/secret validation, reserved built-in ID protection, and a mandatory `note` field.
+- Migrated all built-in assets (5 profiles, 20 cover templates, page templates, 25 thumbnails, and glossary) into `assets/addons/` and made BRS/DDA layout rules (`slots`, `header_footer`, `page_numbering`, `paragraph_layout`, table sizing, and `blank_before_markers`) declarative.
+- Added a dedicated **Add-ons & Market** page in the Orchestrator (`Installed`, `Built-in`, and live **`Market`** tabs) with a responsive card grid, dynamic category filter, `All / Free / Paid` filter, background HTTPS fetch/download, SHA-256 verification, and offline registry caching backed by `diorz38/pgs-addons-market` (27 West Java GeoJSON map packs available).
+- Added dynamic **blank header before Kata Pengantar** for BPS DDA via `blank_before_markers` in `assets/addons/bps_dda/extensions.json`.
+- Merged add-on themes (`themes.json`), AI cover presets (`ai_cover_presets.json`), and GeoJSON maps (`maps_dir`, including single-file `*_desa.geojson` cover fallbacks with clean Title Case labels) directly into runtime UI dropdowns.
+- Fixed Choropleth/MapChart resolution so add-on GeoJSON paths flow cleanly into `build_map_spec` and `compute_layout`.
+- Fixed the per-card **`Apply table footer (last-row shading)`** option on Table cards so each table can independently enable or disable footer row shading.
+- Bundled `assets/addons/` and `assets/templates/image_theme/` into the Microsoft Store MSIX package (`pgs-0.10.5.0-windows-x64.msix`).
+- Windows x64 Portable: `designcraft-0.22.0-pgs.0.10.5-windows-x64-portable.zip`.
+- Microsoft Store MSIX: `pgs-0.10.5.0-windows-x64.msix`.
+
 ## v0.9.12 — 2026-12-11
 
 - Updated the DesignCraft base to v0.22.0.
