@@ -1346,12 +1346,17 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         // Pilihan GeoJSON (Stock vs Custom)
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "GeoJSON Source:")).font(semibold(11.0)));
-                                            if ui.selectable_label(!card.map_is_custom, crate::i18n::tr(lang, "Stock Map (@assets/pubgen/maps)")).clicked() {
+                                            if ui.selectable_label(!card.map_is_custom, crate::i18n::tr(lang, "Stock / Add-on Map")).clicked() {
                                                 card.map_is_custom = false;
-                                                if card.map_stock_name.is_empty() {
-                                                    card.map_stock_name = "CILAMAYA_WETAN".into();
+                                                let maps = crate::dock::pubgen::addons::list_stock_map_charts_with_addons();
+                                                if card.map_stock_name.is_empty()
+                                                    && let Some(first) = maps.first()
+                                                {
+                                                    card.map_stock_name = first.id.clone();
+                                                    card.source = first.path.to_string_lossy().into_owned();
+                                                } else {
+                                                    card.source = crate::dock::pubgen::addons::resolve_chart_map_spec(&card.map_stock_name);
                                                 }
-                                                card.source = format!("assets/pubgen/maps/{}_DESA.geojson", card.map_stock_name.trim_end_matches("_DESA").to_uppercase().replace([' ', '-'], "_"));
                                             }
                                             if ui.selectable_label(card.map_is_custom, crate::i18n::tr(lang, "Custom GeoJSON (File Link)")).clicked() {
                                                 card.map_is_custom = true;
@@ -1364,29 +1369,15 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         if !card.map_is_custom {
                                             ui.horizontal(|ui| {
                                                 ui.label(RichText::new(crate::i18n::tr(lang, "Region Map Picker:")).font(semibold(11.0)));
-                                                let mut stock_maps = crate::dock::pubgen::addons::list_stock_map_charts_with_addons();
-                                                if stock_maps.is_empty() {
-                                                    stock_maps = vec![
-                                                        crate::dock::pubgen::charts::stock_maps::StockMapEntry {
-                                                            id: "CILAMAYA_WETAN".into(),
-                                                            display_name: "Cilamaya Wetan (Desa)".into(),
-                                                            path: std::path::PathBuf::from("assets/pubgen/maps/CILAMAYA_WETAN_DESA.geojson"),
-                                                        },
-                                                        crate::dock::pubgen::charts::stock_maps::StockMapEntry {
-                                                            id: "KARAWANG_TIMUR".into(),
-                                                            display_name: "Karawang Timur (Desa)".into(),
-                                                            path: std::path::PathBuf::from("assets/pubgen/maps/KARAWANG_TIMUR_DESA.geojson"),
-                                                        },
-                                                    ];
-                                                }
-                                                let current_norm = card.map_stock_name.trim_end_matches("_DESA").to_uppercase().replace([' ', '-'], "_");
+                                                let stock_maps = crate::dock::pubgen::addons::list_stock_map_charts_with_addons();
+                                                let current_norm = card.map_stock_name.trim_end_matches("_DESA").trim_end_matches("_desa").to_uppercase().replace([' ', '-'], "_");
                                                 let selected_display = stock_maps
                                                     .iter()
                                                     .find(|m| m.id == current_norm || m.id == card.map_stock_name.to_uppercase() || m.display_name.eq_ignore_ascii_case(&card.map_stock_name))
                                                     .map(|m| m.display_name.clone())
                                                     .unwrap_or_else(|| {
                                                         if !card.map_stock_name.is_empty() {
-                                                            format!("{} (Desa)", card.map_stock_name)
+                                                            card.map_stock_name.clone()
                                                         } else {
                                                             crate::i18n::tr(lang, "Pick a region map…").to_string()
                                                         }
@@ -1396,11 +1387,14 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                     .selected_text(&selected_display)
                                                     .width(260.0)
                                                     .show_ui(ui, |ui| {
+                                                        if stock_maps.is_empty() {
+                                                            ui.label(RichText::new(crate::i18n::tr(lang, "No maps installed. Install a map .pgsaddon in Add-ons & Market.")).size(10.0).color(t.text_dim));
+                                                        }
                                                         for m in &stock_maps {
                                                             let is_sel = m.id == current_norm || m.display_name == selected_display;
                                                             if ui.selectable_label(is_sel, &m.display_name).clicked() {
                                                                 card.map_stock_name = m.id.clone();
-                                                                card.source = format!("assets/pubgen/maps/{}_DESA.geojson", m.id);
+                                                                card.source = m.path.to_string_lossy().into_owned();
                                                             }
                                                         }
                                                     });

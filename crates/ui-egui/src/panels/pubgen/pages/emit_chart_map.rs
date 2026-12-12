@@ -214,7 +214,8 @@ fn try_emit_vector_map_sheet(
         pd
     } else {
         let mut pd = crate::dock::pubgen::charts::spec::MapCsvData::default();
-        if let Ok(geo) = crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&map_info.map_name_or_path) {
+        let resolved_map = crate::dock::pubgen::addons::resolve_chart_map_spec(&map_info.map_name_or_path);
+        if let Ok(geo) = crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&resolved_map) {
             for (i, feat) in geo.features.iter().enumerate() {
                 let name = feat.nmdesa().or_else(|| feat.nmkec()).map(str::to_string).unwrap_or_else(|| format!("Area {}", i + 1));
                 pd.categories.push(name);
@@ -368,8 +369,10 @@ fn try_emit_fallback_stock_map(
     } else {
         "CILAMAYA_WETAN"
     };
-    let Ok(geo) = crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(map_target)
-        .or_else(|_| crate::dock::pubgen::charts::stock_maps::load_chart_geo_map("CILAMAYA_WETAN"))
+    let resolved_target = crate::dock::pubgen::addons::resolve_chart_map_spec(map_target);
+    let resolved_fallback = crate::dock::pubgen::addons::resolve_chart_map_spec("CILAMAYA_WETAN");
+    let Ok(geo) = crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&resolved_target)
+        .or_else(|_| crate::dock::pubgen::charts::stock_maps::load_chart_geo_map(&resolved_fallback))
     else {
         return false;
     };

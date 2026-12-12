@@ -103,6 +103,27 @@ pub fn resolve_addon_thumb(stem: &str) -> Option<PathBuf> {
     addons::resolve_addon_thumb(&addons, stem)
 }
 
+/// Resolve a chart/choropleth GeoJSON map path or ID against installed add-ons first,
+/// including legacy `assets/pubgen/maps/<NAME>_DESA.geojson` strings and case-insensitive IDs.
+pub fn resolve_chart_map_spec(spec: &str) -> String {
+    let trimmed = spec.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if std::path::Path::new(trimmed).is_file() {
+        return trimmed.to_string();
+    }
+    if let Some(p) = resolve_addon_map(trimmed) {
+        return p.to_string_lossy().into_owned();
+    }
+    let base = std::path::Path::new(trimmed).file_stem().and_then(|s| s.to_str()).unwrap_or(trimmed);
+    let norm = base.trim_end_matches("_DESA").trim_end_matches("_desa").to_uppercase().replace([' ', '-'], "_");
+    if let Some(entry) = list_stock_map_charts_with_addons().into_iter().find(|e| e.id == norm || e.id == base.to_uppercase()) {
+        return entry.path.to_string_lossy().into_owned();
+    }
+    trimmed.to_string()
+}
+
 /// Resolve a GeoJSON map by name or ID from installed add-ons.
 pub fn resolve_addon_map(name: &str) -> Option<PathBuf> {
     let addons = installed_addons();

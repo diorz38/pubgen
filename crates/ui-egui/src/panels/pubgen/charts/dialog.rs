@@ -484,7 +484,8 @@ impl ChartDialog {
         // an empty chart page behind.
         if spec.chart_type == ChartType::Map {
             let path = spec.geojson_path.as_deref().unwrap_or("");
-            super::stock_maps::load_chart_geo_map(path).map_err(|e| format!("Cannot render map chart: {e}"))?;
+            let resolved = super::super::addons::resolve_chart_map_spec(path);
+            super::stock_maps::load_chart_geo_map(&resolved).map_err(|e| format!("Cannot render map chart: {e}"))?;
         }
 
         // If insert_on_new_page is enabled and not editing an existing chart,
