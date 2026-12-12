@@ -140,14 +140,20 @@ pub fn addon_ai_cover_presets() -> Vec<AddonAiCoverPreset> {
 }
 
 fn title_case_map_id(s: &str) -> String {
-    let mut c = s.chars();
-    match c.next() {
-        None => String::new(),
-        Some(first) => first.to_uppercase().collect::<String>() + c.as_str().to_lowercase().as_str(),
-    }
+    s.split(['_', ' '])
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            match c.next() {
+                None => String::new(),
+                Some(first) => first.to_uppercase().collect::<String>() + c.as_str().to_lowercase().as_str(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
-/// Built-in village-level chart maps merged with `*_DESA.geojson` files from installed add-ons.
+/// Built-in village-level chart maps merged with `*_desa.geojson` files from installed add-ons.
 pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
     let mut out = stock_maps::list_stock_map_charts();
     for dir in addon_maps_dirs() {
@@ -158,10 +164,13 @@ pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
                 continue;
             }
             let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if let Some(prefix) = fname.strip_suffix("_DESA.geojson").or_else(|| fname.strip_suffix("_desa.geojson")) {
+            let lower = fname.to_ascii_lowercase();
+            if lower.ends_with("_desa.geojson") {
+                let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(fname);
+                let prefix = stem.get(..stem.len().saturating_sub(5)).unwrap_or(stem);
                 let id = prefix.to_uppercase();
                 if !out.iter().any(|e| e.id == id) {
-                    out.push(StockMapEntry { id, display_name: format!("{} (Desa)", title_case_map_id(prefix)), path });
+                    out.push(StockMapEntry { id, display_name: title_case_map_id(prefix), path });
                 }
             }
         }
@@ -191,11 +200,11 @@ pub fn list_stock_cover_maps_with_addons() -> Vec<StockMapEntry> {
             let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(fname);
             if lower.ends_with("_desa.geojson") {
                 let prefix = stem.get(..stem.len().saturating_sub(5)).unwrap_or(stem);
-                desa_fallbacks.push((prefix.to_uppercase(), format!("{} (Desa)", title_case_map_id(prefix)), path));
+                desa_fallbacks.push((prefix.to_uppercase(), title_case_map_id(prefix), path));
             } else {
                 let id = stem.to_uppercase();
                 if !out.iter().any(|e| e.id == id) {
-                    out.push(StockMapEntry { id, display_name: format!("{} (Kecamatan)", title_case_map_id(stem)), path });
+                    out.push(StockMapEntry { id, display_name: title_case_map_id(stem), path });
                 }
             }
         }
