@@ -927,7 +927,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
     ui.checkbox(&mut st.cover_add_map, "Add Map to Cover").on_hover_text("When checked, overlays a stylized geographic vector map on the cover page");
     if st.cover_add_map {
         ui.indent("pubgen_cover_map_sub", |ui| {
-            let stock_maps = super::charts::list_stock_cover_maps();
+            let stock_maps = super::addons::list_stock_cover_maps_with_addons();
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Map:").size(10.5).color(t.text));
                 let cur_label = if st.cover_map_stock_idx == 999 {
@@ -977,13 +977,13 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
     // 2. Color Theme Preset
     ui.horizontal(|ui| {
         ui.label(RichText::new("Theme:").size(11.0).color(t.text));
-        let themes = super::covers::COVER_THEMES;
-        let cur_theme = themes.get(st.cover_theme_preset).copied().unwrap_or(themes[0]);
+        let themes = super::covers::all_cover_theme_labels();
+        let cur_theme = themes.get(st.cover_theme_preset).map(String::as_str).unwrap_or(themes.first().map(String::as_str).unwrap_or(""));
         let prev_theme = st.cover_theme_preset;
         let combo_w = (ui.available_width() - 56.0).clamp(110.0, 220.0);
         crate::widgets::ComboBox::from_id_salt("pubgen_cover_theme").selected_text(cur_theme).width(combo_w).show_ui(ui, |ui| {
             for (idx, th) in themes.iter().enumerate() {
-                ui.selectable_value(&mut st.cover_theme_preset, idx, *th);
+                ui.selectable_value(&mut st.cover_theme_preset, idx, th);
             }
         });
         if st.cover_theme_preset != prev_theme {

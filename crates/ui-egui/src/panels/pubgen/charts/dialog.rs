@@ -444,7 +444,7 @@ impl ChartDialog {
             show_grid: self.show_grid,
             max_value_override: max_val,
             geojson_path: if self.chart_type == ChartType::Map {
-                let stock_maps = super::stock_maps::list_stock_map_charts();
+                let stock_maps = super::super::addons::list_stock_map_charts_with_addons();
                 if self.map_stock_idx == 999 {
                     let custom = self.map_custom_path.trim();
                     (!custom.is_empty()).then(|| custom.to_string())
@@ -1294,7 +1294,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     .color(t.text_dim),
                 );
 
-                let stock_maps = super::stock_maps::list_stock_map_charts();
+                let stock_maps = super::super::addons::list_stock_map_charts_with_addons();
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::tr(&lang, "Stock Map:")).size(11.0).color(t.text));
                     let cur_map_label = if dialog.map_stock_idx == 999 {

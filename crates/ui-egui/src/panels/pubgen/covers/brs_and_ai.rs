@@ -460,7 +460,7 @@ pub fn apply_cover_map_overlay(app: &mut DesignApp, st: &PubgenState) -> Result<
         let resolved = super::super::addons::resolve_addon_map(spec).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| spec.to_string());
         super::super::charts::stock_maps::load_cover_geo_map(&resolved)?
     } else {
-        let stock_maps = super::super::charts::stock_maps::list_stock_cover_maps();
+        let stock_maps = super::super::addons::list_stock_cover_maps_with_addons();
         if let Some(m) = stock_maps.get(st.cover_map_stock_idx) {
             let name = m.path.to_string_lossy();
             let resolved =

@@ -160,6 +160,24 @@ pub struct AiProvidersFile {
     pub providers: Vec<AiProviderPreset>,
 }
 
+/// One colour theme preset contributed by an add-on's `themes.json`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AddonThemePreset {
+    pub name: String,
+    pub primary: String,
+    pub accent: String,
+    pub dark: String,
+}
+
+/// One AI cover style preset contributed by an add-on's `ai_cover_presets.json`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AddonAiCoverPreset {
+    pub name: String,
+    pub style_words: String,
+    #[serde(default)]
+    pub description: String,
+}
+
 /// Declarative running header/footer configuration for a publication add-on.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct HeaderFooterSpec {
@@ -271,6 +289,8 @@ pub struct InstalledAddon {
     pub profile: Option<PubgenProfile>,
     pub extensions: AddonProfileExtensions,
     pub ai_providers: Vec<AiProviderPreset>,
+    pub themes: Vec<AddonThemePreset>,
+    pub ai_cover_presets: Vec<AddonAiCoverPreset>,
 }
 
 impl InstalledAddon {
@@ -467,6 +487,41 @@ pub fn parse_ai_providers_json(bytes: &[u8], file_label: &str) -> Result<Vec<AiP
     Ok(parsed.providers)
 }
 
+/// Parse `themes.json`, accepting either `[...]` or `{"themes": [...]}`.
+pub fn parse_themes_json(bytes: &[u8]) -> Vec<AddonThemePreset> {
+    let Ok(raw) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return Vec::new();
+    };
+    let arr = match raw {
+        serde_json::Value::Array(items) => items,
+        serde_json::Value::Object(mut map) => match map.remove("themes") {
+            Some(serde_json::Value::Array(items)) => items,
+            _ => return Vec::new(),
+        },
+        _ => return Vec::new(),
+    };
+    arr.into_iter().filter_map(|v| serde_json::from_value::<AddonThemePreset>(v).ok()).filter(|t| !t.name.trim().is_empty()).collect()
+}
+
+/// Parse `ai_cover_presets.json`, accepting either `[...]` or `{"presets": [...]}`.
+pub fn parse_ai_cover_presets_json(bytes: &[u8]) -> Vec<AddonAiCoverPreset> {
+    let Ok(raw) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+        return Vec::new();
+    };
+    let arr = match raw {
+        serde_json::Value::Array(items) => items,
+        serde_json::Value::Object(mut map) => match map.remove("presets") {
+            Some(serde_json::Value::Array(items)) => items,
+            _ => return Vec::new(),
+        },
+        _ => return Vec::new(),
+    };
+    arr.into_iter()
+        .filter_map(|v| serde_json::from_value::<AddonAiCoverPreset>(v).ok())
+        .filter(|p| !p.name.trim().is_empty() && !p.style_words.trim().is_empty())
+        .collect()
+}
+
 /// Load a single unpacked add-on directory.
 pub fn load_addon_dir(root_dir: &Path, allow_reserved_id: bool) -> Result<InstalledAddon, AddonError> {
     let manifest_path = root_dir.join("addon.json");
@@ -503,7 +558,21 @@ pub fn load_addon_dir(root_dir: &Path, allow_reserved_id: bool) -> Result<Instal
         Vec::new()
     };
 
-    Ok(InstalledAddon { manifest, root_dir: root_dir.to_path_buf(), profile, extensions, ai_providers })
+    let themes = if let Some(ref rel) = manifest.themes {
+        let p = root_dir.join(validate_relative_path(rel)?);
+        if p.is_file() { std::fs::read(&p).map(|b| parse_themes_json(&b)).unwrap_or_default() } else { Vec::new() }
+    } else {
+        Vec::new()
+    };
+
+    let ai_cover_presets = if let Some(ref rel) = manifest.ai_cover_presets {
+        let p = root_dir.join(validate_relative_path(rel)?);
+        if p.is_file() { std::fs::read(&p).map(|b| parse_ai_cover_presets_json(&b)).unwrap_or_default() } else { Vec::new() }
+    } else {
+        Vec::new()
+    };
+
+    Ok(InstalledAddon { manifest, root_dir: root_dir.to_path_buf(), profile, extensions, ai_providers, themes, ai_cover_presets })
 }
 
 /// Scan `addons_dir` and return all valid installed add-ons sorted by ID.
@@ -758,8 +827,11 @@ mod tests {
                 ("thumbs/020_custom.png", b"png-stub"),
                 ("maps/sample.geojson", b"{}"),
                 ("glossary.csv", b"id,en\n"),
-                ("themes.json", b"{}"),
-                ("ai_cover_presets.json", b"[]"),
+                ("themes.json", br##"{"themes":[{"name":"Emerald Slate","primary":"#0f766e","accent":"#f59e0b","dark":"#0f172a"}]}"##),
+                (
+                    "ai_cover_presets.json",
+                    br#"[{"name":"Botanical Grid","style_words":"minimal botanical vector grid","description":"Clean botanical grid cover."}]"#,
+                ),
             ],
         );
 
@@ -770,6 +842,10 @@ mod tests {
         assert_eq!(installed.extensions.page_numbering.as_ref().unwrap().body_start, Some(1));
         assert_eq!(installed.extensions.paragraph_layout.as_ref().unwrap().columns, 2);
         assert_eq!(installed.ai_providers.len(), 1);
+        assert_eq!(installed.themes.len(), 1);
+        assert_eq!(installed.themes[0].name, "Emerald Slate");
+        assert_eq!(installed.ai_cover_presets.len(), 1);
+        assert_eq!(installed.ai_cover_presets[0].name, "Botanical Grid");
         assert_eq!(installed.list_cover_templates().len(), 1);
         assert!(installed.glossary_path().is_some());
         assert!(installed.themes_path().is_some());

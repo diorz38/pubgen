@@ -102,6 +102,23 @@ pub const AI_PRESETS: &[AiPreset] = &[
     },
 ];
 
+/// All AI cover presets (built-in + installed add-ons) as `(cover_style_id, display_name)`.
+pub fn all_ai_preset_entries() -> Vec<(usize, String)> {
+    let mut out: Vec<(usize, String)> = AI_PRESETS.iter().enumerate().map(|(i, p)| (AI_STYLE_BASE + i, p.name.to_string())).collect();
+    let offset = AI_STYLE_BASE + AI_PRESETS.len();
+    for (j, p) in super::addons::addon_ai_cover_presets().into_iter().enumerate() {
+        out.push((offset + j, p.name));
+    }
+    out
+}
+
+/// Look up an add-on AI cover preset by `cover_style` id (`AI_STYLE_BASE + AI_PRESETS.len() + j`).
+#[allow(dead_code)]
+pub fn addon_preset(cover_style: usize) -> Option<pubgen_core::addons::AddonAiCoverPreset> {
+    let idx = cover_style.checked_sub(AI_STYLE_BASE + AI_PRESETS.len())?;
+    super::addons::addon_ai_cover_presets().into_iter().nth(idx)
+}
+
 /// The AI style a `cover_style` id selects (`100 + i` → `AI_PRESETS[i]`).
 pub fn preset_index(cover_style: usize) -> Option<usize> {
     cover_style.checked_sub(AI_STYLE_BASE).filter(|i| *i < AI_PRESETS.len())

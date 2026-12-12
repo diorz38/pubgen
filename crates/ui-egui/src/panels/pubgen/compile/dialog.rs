@@ -593,9 +593,8 @@ fn render_new_project_cover_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
                 ui.selectable_value(&mut dialog.cover_style, idx, *name);
             }
             ui.separator();
-            for (i, p) in super::super::ai_cover::AI_PRESETS.iter().enumerate() {
-                let sid = super::super::ai_cover::AI_STYLE_BASE + i;
-                ui.selectable_value(&mut dialog.cover_style, sid, format!("AI {} (online)", p.name));
+            for (sid, name) in super::super::ai_cover::all_ai_preset_entries() {
+                ui.selectable_value(&mut dialog.cover_style, sid, format!("AI {name} (online)"));
             }
         });
         if dialog.cover_style != prev_style {
@@ -606,11 +605,12 @@ fn render_new_project_cover_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
     // Cover Theme
     ui.horizontal(|ui| {
         ui.label(RichText::new("Color theme:").size(11.0).color(t.text));
-        let cur_theme = COVER_THEMES.get(dialog.cover_theme_preset).copied().unwrap_or(COVER_THEMES[0]);
+        let themes = super::super::covers::all_cover_theme_labels();
+        let cur_theme = themes.get(dialog.cover_theme_preset).map(String::as_str).unwrap_or(COVER_THEMES[0]);
         let combo_w = (ui.available_width() - 10.0).clamp(120.0, 240.0);
         crate::widgets::ComboBox::from_id_salt("new_proj_cover_theme").selected_text(cur_theme).width(combo_w).show_ui(ui, |ui| {
-            for (idx, name) in COVER_THEMES.iter().enumerate() {
-                ui.selectable_value(&mut dialog.cover_theme_preset, idx, *name);
+            for (idx, name) in themes.iter().enumerate() {
+                ui.selectable_value(&mut dialog.cover_theme_preset, idx, name);
             }
         });
     });

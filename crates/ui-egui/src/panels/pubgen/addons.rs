@@ -4,7 +4,8 @@
 //! once per session and invalidates on install/remove so rendering never hits the disk per frame.
 
 use crate::DesignApp;
-use pubgen_core::addons::{self, AiProviderPreset, InstalledAddon};
+use pubgen_core::addons::{self, AddonAiCoverPreset, AddonThemePreset, AiProviderPreset, InstalledAddon};
+use pubgen_core::charts::stock_maps::{self, StockMapEntry};
 use pubgen_core::profiles::PubgenProfile;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -126,6 +127,72 @@ pub fn addon_themes_paths() -> Vec<PathBuf> {
 #[allow(dead_code)]
 pub fn addon_ai_cover_presets_paths() -> Vec<PathBuf> {
     installed_addons().into_iter().filter_map(|a| a.ai_cover_presets_path()).collect()
+}
+
+/// Return all parsed colour theme presets contributed by installed add-ons.
+pub fn addon_themes() -> Vec<AddonThemePreset> {
+    installed_addons().into_iter().flat_map(|a| a.themes).collect()
+}
+
+/// Return all parsed AI cover style presets contributed by installed add-ons.
+pub fn addon_ai_cover_presets() -> Vec<AddonAiCoverPreset> {
+    installed_addons().into_iter().flat_map(|a| a.ai_cover_presets).collect()
+}
+
+fn title_case_map_id(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        None => String::new(),
+        Some(first) => first.to_uppercase().collect::<String>() + c.as_str().to_lowercase().as_str(),
+    }
+}
+
+/// Built-in village-level chart maps merged with `*_DESA.geojson` files from installed add-ons.
+pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
+    let mut out = stock_maps::list_stock_map_charts();
+    for dir in addon_maps_dirs() {
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if let Some(prefix) = fname.strip_suffix("_DESA.geojson").or_else(|| fname.strip_suffix("_desa.geojson")) {
+                let id = prefix.to_uppercase();
+                if !out.iter().any(|e| e.id == id) {
+                    out.push(StockMapEntry { id, display_name: format!("{} (Desa)", title_case_map_id(prefix)), path });
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    out
+}
+
+/// Built-in cover maps merged with `*.geojson` (non-`_desa`) files from installed add-ons.
+pub fn list_stock_cover_maps_with_addons() -> Vec<StockMapEntry> {
+    let mut out = stock_maps::list_stock_cover_maps();
+    for dir in addon_maps_dirs() {
+        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let lower = fname.to_ascii_lowercase();
+            if lower.ends_with(".geojson") && !lower.ends_with("_desa.geojson") {
+                let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(fname);
+                let id = stem.to_uppercase();
+                if !out.iter().any(|e| e.id == id) {
+                    out.push(StockMapEntry { id, display_name: format!("{} (Kecamatan)", title_case_map_id(stem)), path });
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    out
 }
 
 /// Install a `.pgsaddon` ZIP archive into `addons_dir()` and refresh the cache.

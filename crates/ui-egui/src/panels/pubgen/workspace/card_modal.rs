@@ -1360,7 +1360,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         if !card.map_is_custom {
                                             ui.horizontal(|ui| {
                                                 ui.label(RichText::new(crate::i18n::tr(lang, "Region Map Picker:")).font(semibold(11.0)));
-                                                let mut stock_maps = crate::dock::pubgen::charts::stock_maps::list_stock_map_charts();
+                                                let mut stock_maps = crate::dock::pubgen::addons::list_stock_map_charts_with_addons();
                                                 if stock_maps.is_empty() {
                                                     stock_maps = vec![
                                                         crate::dock::pubgen::charts::stock_maps::StockMapEntry {
