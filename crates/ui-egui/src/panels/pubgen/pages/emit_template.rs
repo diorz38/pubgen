@@ -315,7 +315,7 @@ pub(super) fn try_emit_template_or_divider_row(
                     .and_then(Value::as_u64)
                     .map(|p| p as usize)
                     .unwrap_or_else(|| app.session.active().map(|s| s.doc.page_count().saturating_sub(1)).unwrap_or(0));
-                if insert_table_from_csv_file(app, st, &tbl_file, row.theme_val, cur_page_idx, doc_margins) {
+                if insert_table_from_csv_file(app, st, &tbl_file, row.theme_val, row.table_footer_override, cur_page_idx, doc_margins) {
                     counts.inserted_tables = counts.inserted_tables.saturating_add(1);
                 }
             }

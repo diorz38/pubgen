@@ -44,6 +44,7 @@ pub(super) struct RowCtx<'a> {
     pub is_preface_row: bool,
     pub row_chapter_id: Option<String>,
     pub page_before: usize,
+    pub table_footer_override: Option<bool>,
 }
 
 struct CatalogCols {
@@ -54,6 +55,7 @@ struct CatalogCols {
     theme: usize,
     section: usize,
     section_en: usize,
+    table_footer: usize,
 }
 
 impl CatalogCols {
@@ -71,6 +73,7 @@ impl CatalogCols {
                 &["section_en", "sectionen", "subtitle_en", "subtitleen", "subbaben", "subjudulen"],
                 999,
             ),
+            table_footer: effective_col(999, &st.card1_headers, &["table_footer", "tablefooter", "apply_table_footer", "footer"], 999),
         }
     }
 }
@@ -289,6 +292,7 @@ pub(super) fn insert_table_from_csv_file(
     st: &PubgenState,
     tbl_file: &std::path::Path,
     theme_val: &str,
+    table_footer_override: Option<bool>,
     mut cur_page_idx: usize,
     doc_margins: designcraft_doc::Margins,
 ) -> bool {
@@ -303,6 +307,9 @@ pub(super) fn insert_table_from_csv_file(
     let display_matrix =
         if st.bilingual_output && st.translate_with_ai { ai::pair_cells(&tbl_matrix, &st.translations, &st.glossary) } else { tbl_matrix };
     let mut table_st = st.clone();
+    if let Some(tf) = table_footer_override {
+        table_st.card2_table_footer = tf;
+    }
     if !theme_val.is_empty() {
         table_st.card2_theme_override = Some(theme_val.to_string());
     }
@@ -363,6 +370,11 @@ fn build_row_ctx<'a>(st: &PubgenState, cols: &CatalogCols, row: &'a [String], pa
     let section_val = row.get(cols.section).map(String::as_str).unwrap_or("").trim();
     let section_en_val = row.get(cols.section_en).map(String::as_str).unwrap_or("").trim();
     let row_tpl_spec = row.get(cols.template).map(String::as_str).unwrap_or("").trim();
+    let table_footer_override = row.get(cols.table_footer).map(|s| s.trim()).and_then(|s| match s.to_ascii_lowercase().as_str() {
+        "true" | "1" | "yes" | "ya" => Some(true),
+        "false" | "0" | "no" | "tidak" => Some(false),
+        _ => None,
+    });
 
     let (clean_id_title, clean_en_title) = if let Some((id_t, en_t)) = locale::split_pair(title_val) {
         (id_t, if title_en_val.is_empty() { en_t } else { title_en_val })
@@ -414,6 +426,7 @@ fn build_row_ctx<'a>(st: &PubgenState, cols: &CatalogCols, row: &'a [String], pa
         is_preface_row,
         row_chapter_id,
         page_before,
+        table_footer_override,
     }
 }
 

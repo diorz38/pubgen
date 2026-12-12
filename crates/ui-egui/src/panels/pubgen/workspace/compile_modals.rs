@@ -410,6 +410,7 @@ fn build_catalog_row_from_card(card: &PublicationCard, state: &OrchestratorWorks
         section_en,
         image1,
         image2,
+        if card.table_footer { "true".to_string() } else { "false".to_string() },
     ]
 }
 
@@ -482,6 +483,7 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
         "section_en".into(),
         "image1".into(),
         "image2".into(),
+        "table_footer".into(),
     ];
     st.card1_records = rows;
     st.card1_type_col = 0;

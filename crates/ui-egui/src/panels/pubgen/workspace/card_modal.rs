@@ -1228,7 +1228,11 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         ui.label(RichText::new("Aturan Ingest & Format Tabel (Table Rules):").font(semibold(11.0)).color(t.text_strong));
                                         ui.checkbox(&mut card.table_first_row_header, crate::i18n::tr(lang, "First row as table header"));
                                         ui.checkbox(&mut card.table_col_numbers, crate::i18n::tr(lang, "Show column numbers (1)(2)..."));
-                                        ui.checkbox(&mut card.table_footer, crate::i18n::tr(lang, "Table footer (notes & source)"));
+                                        ui.checkbox(&mut card.table_footer, crate::i18n::tr(lang, "Apply table footer (last-row shading)"))
+                                            .on_hover_text(crate::i18n::tr(
+                                                lang,
+                                                "When enabled, styles the last row of the table as a footer row with cell background shading and a separator rule.",
+                                            ));
                                         ui.checkbox(&mut card.table_row_conditions, crate::i18n::tr(lang, "Zebra striping"));
 
                                         ui.separator();
