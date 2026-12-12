@@ -5,10 +5,131 @@
 
 use crate::DesignApp;
 use pubgen_core::addons::{self, AddonAiCoverPreset, AddonThemePreset, AiProviderPreset, InstalledAddon};
+use pubgen_core::addons_market::{self, MarketAddonEntry, MarketRegistry, MarketStatus};
 use pubgen_core::charts::stock_maps::{self, StockMapEntry};
 use pubgen_core::profiles::PubgenProfile;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Mutex, OnceLock};
+
+#[derive(Default)]
+struct MarketState {
+    initialized: bool,
+    loading: bool,
+    downloading_id: Option<String>,
+    registry: Option<MarketRegistry>,
+    error: Option<String>,
+    rx_fetch: Option<Receiver<Result<MarketRegistry, String>>>,
+    rx_install: Option<Receiver<Result<InstalledAddon, String>>>,
+}
+
+static MARKET_STATE: OnceLock<Mutex<MarketState>> = OnceLock::new();
+
+fn market_state() -> &'static Mutex<MarketState> {
+    MARKET_STATE.get_or_init(|| Mutex::new(MarketState::default()))
+}
+
+fn market_registry_url() -> String {
+    std::env::var("PGS_ADDONS_REGISTRY_URL")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| addons_market::DEFAULT_MARKET_REGISTRY_URL.to_string())
+}
+
+fn market_cache_path() -> Option<PathBuf> {
+    addons_dir().map(|d| d.join(addons_market::MARKET_REGISTRY_CACHE_FILE))
+}
+
+fn trigger_market_fetch(ctx: &egui::Context) {
+    let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if guard.loading {
+        return;
+    }
+    guard.loading = true;
+    guard.error = None;
+    if guard.registry.is_none()
+        && let Some(cp) = market_cache_path()
+    {
+        guard.registry = addons_market::load_cached_registry(&cp);
+    }
+    let (tx, rx) = mpsc::channel();
+    guard.rx_fetch = Some(rx);
+    drop(guard);
+
+    let url = market_registry_url();
+    let cache = market_cache_path();
+    let ctx_bg = ctx.clone();
+    let _ = std::thread::Builder::new().name("pgs-market-fetch".into()).spawn(move || {
+        let res = addons_market::fetch_registry(&url, cache.as_deref()).map_err(|e| e.to_string());
+        let _ = tx.send(res);
+        ctx_bg.request_repaint();
+    });
+}
+
+fn trigger_market_install(ctx: &egui::Context, entry: MarketAddonEntry) {
+    let Some(dir) = addons_dir() else {
+        super::with_state(ctx, |st| {
+            st.addons_status = Some(("Could not determine Addons directory".to_string(), false));
+        });
+        return;
+    };
+    let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if guard.downloading_id.is_some() {
+        return;
+    }
+    guard.downloading_id = Some(entry.id.clone());
+    let (tx, rx) = mpsc::channel();
+    guard.rx_install = Some(rx);
+    drop(guard);
+
+    let ctx_bg = ctx.clone();
+    let _ = std::thread::Builder::new().name("pgs-market-install".into()).spawn(move || {
+        let res = addons_market::download_and_install(&entry, &dir).map_err(|e| e.to_string());
+        let _ = tx.send(res);
+        ctx_bg.request_repaint();
+    });
+}
+
+fn poll_market_tasks(ctx: &egui::Context, status: &mut Option<(String, bool)>) {
+    let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(rx) = guard.rx_fetch.as_ref()
+        && let Ok(res) = rx.try_recv()
+    {
+        guard.loading = false;
+        guard.rx_fetch = None;
+        match res {
+            Ok(reg) => {
+                guard.registry = Some(reg);
+                guard.error = None;
+            }
+            Err(err) => {
+                guard.error = Some(err);
+            }
+        }
+        ctx.request_repaint();
+    }
+    if let Some(rx) = guard.rx_install.as_ref()
+        && let Ok(res) = rx.try_recv()
+    {
+        guard.downloading_id = None;
+        guard.rx_install = None;
+        match res {
+            Ok(installed) => {
+                reload_addons();
+                *status = Some((format!("Installed '{}' v{} from Market", installed.manifest.name, installed.manifest.version), true));
+            }
+            Err(err) => {
+                *status = Some((format!("Market install failed: {err}"), false));
+            }
+        }
+        ctx.request_repaint();
+    }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 { format!("{:.2} MB", bytes as f64 / (1024.0 * 1024.0)) } else { format!("{} KB", (bytes / 1024).max(1)) }
+}
 
 static ADDON_CACHE: OnceLock<Mutex<Option<Vec<InstalledAddon>>>> = OnceLock::new();
 
@@ -576,7 +697,7 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
             let builtin_count = builtin_addon_cards().len();
             ui.selectable_value(&mut active_tab, AddonsPageTab::Installed, format!("Installed ({installed_count})"));
             ui.selectable_value(&mut active_tab, AddonsPageTab::BuiltIn, format!("Built-in ({builtin_count})"));
-            ui.selectable_value(&mut active_tab, AddonsPageTab::Market, "Market (Coming Soon)");
+            ui.selectable_value(&mut active_tab, AddonsPageTab::Market, "Market");
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_sized([220.0, 24.0], egui::TextEdit::singleline(&mut query).hint_text("Search add-ons…"));
@@ -670,24 +791,165 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                 }
             }
             AddonsPageTab::Market => {
-                ui.group(|ui| {
-                    ui.set_min_width(ui.available_width());
-                    ui.label(egui::RichText::new("Add-ons Market — Coming Soon").size(14.0).strong().color(t.text_strong));
-                    ui.add_space(6.0);
-                    ui.label(
-                        egui::RichText::new(
-                            "Browse and install curated .pgsaddon packages directly from the PubGen Studio registry: publication profiles, regional cover packs, GeoJSON maps, institutional glossaries, colour themes, and declarative AI proxy presets.",
-                        )
-                        .size(11.0)
-                        .color(t.text_dim),
-                    );
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
+                poll_market_tasks(&ctx, &mut status);
+                let should_auto_fetch = {
+                    let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if !guard.initialized {
+                        guard.initialized = true;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_auto_fetch {
+                    trigger_market_fetch(&ctx);
+                }
+                let filter_id = egui::Id::unique("pubgen_market_access_filter");
+                let mut access_filter = ctx.data(|d| d.get_temp::<u8>(filter_id)).unwrap_or(0);
+                let mut refresh_market = false;
+                let mut install_entry: Option<MarketAddonEntry> = None;
+
+                let (loading, downloading_id, reg_opt, err_opt) = {
+                    let guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    (guard.loading, guard.downloading_id.clone(), guard.registry.clone(), guard.error.clone())
+                };
+
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut access_filter, 0, "All");
+                    ui.selectable_value(&mut access_filter, 1, "Free");
+                    ui.selectable_value(&mut access_filter, 2, "Paid");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add_enabled(!loading, egui::Button::new(if loading { "Refreshing…" } else { "Refresh Market" })).clicked() {
+                            refresh_market = true;
+                        }
                         if ui.button("Install Local .pgsaddon…").clicked() {
                             should_install = true;
                         }
                     });
                 });
+                ctx.data_mut(|d| d.insert_temp(filter_id, access_filter));
+
+                if let Some(ref err) = err_opt {
+                    ui.label(
+                        egui::RichText::new(format!("Could not refresh registry (showing cached list if available): {err}"))
+                            .size(10.0)
+                            .color(egui::Color32::from_rgb(220, 140, 60)),
+                    );
+                }
+
+                if let Some(ref reg) = reg_opt {
+                    if !reg.updated_at.is_empty() {
+                        ui.label(
+                            egui::RichText::new(format!("Registry: {} · {} add-on(s) · Updated {}", market_registry_url(), reg.addons.len(), reg.updated_at))
+                                .size(9.5)
+                                .color(t.text_dim),
+                        );
+                    }
+                    ui.add_space(4.0);
+                    let installed = installed_addons();
+                    let cur_pgs = env!("CARGO_PKG_VERSION");
+                    let items: Vec<&MarketAddonEntry> = reg
+                        .addons
+                        .iter()
+                        .filter(|e| match access_filter {
+                            1 => !e.is_paid(),
+                            2 => e.is_paid(),
+                            _ => true,
+                        })
+                        .filter(|e| {
+                            q.is_empty()
+                                || e.id.to_ascii_lowercase().contains(&q)
+                                || e.name.to_ascii_lowercase().contains(&q)
+                                || e.description.to_ascii_lowercase().contains(&q)
+                        })
+                        .collect();
+
+                    if items.is_empty() {
+                        ui.label(egui::RichText::new("No matching add-ons found in the registry.").size(11.0).color(t.text_dim));
+                    } else {
+                        for entry in items {
+                            let is_downloading = downloading_id.as_deref() == Some(entry.id.as_str());
+                            let st_kind = addons_market::compare_status(entry, &installed, cur_pgs);
+                            ui.group(|ui| {
+                                ui.set_min_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    ui.label(egui::RichText::new(format!("{} v{}", entry.name, entry.version)).size(13.0).strong().color(t.text_strong));
+                                    ui.label(egui::RichText::new(format!("({})", entry.id)).size(10.0).color(t.text_dim));
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if entry.is_paid() {
+                                            let lbl = entry.price_label.as_deref().unwrap_or("Buy");
+                                            if let Some(ref url) = entry.buy_url
+                                                && ui.button(lbl).clicked()
+                                            {
+                                                ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
+                                            } else if entry.buy_url.is_none() {
+                                                ui.label(egui::RichText::new(lbl).size(10.5).color(t.text_dim));
+                                            }
+                                        } else {
+                                            match st_kind {
+                                                MarketStatus::Incompatible { ref min_pgs } => {
+                                                    ui.label(egui::RichText::new(format!("Requires PGS ≥ {min_pgs}")).size(10.0).color(t.text_dim));
+                                                }
+                                                MarketStatus::UpToDate => {
+                                                    ui.label(egui::RichText::new("Installed").size(10.5).color(t.success));
+                                                }
+                                                MarketStatus::UpdateAvailable { ref installed, ref latest } => {
+                                                    let lbl = if is_downloading {
+                                                        "Updating…".to_string()
+                                                    } else {
+                                                        format!("Update ({installed} → {latest})")
+                                                    };
+                                                    if ui.add_enabled(downloading_id.is_none(), egui::Button::new(lbl)).clicked() {
+                                                        install_entry = Some(entry.clone());
+                                                    }
+                                                }
+                                                MarketStatus::NotInstalled => {
+                                                    let lbl = if is_downloading { "Downloading…" } else { "Install" };
+                                                    if ui.add_enabled(downloading_id.is_none(), egui::Button::new(lbl)).clicked() {
+                                                        install_entry = Some(entry.clone());
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    });
+                                });
+                                if !entry.description.is_empty() {
+                                    ui.label(egui::RichText::new(&entry.description).size(11.0));
+                                }
+                                let mut meta_parts = Vec::new();
+                                if !entry.provides.is_empty() {
+                                    meta_parts.push(format!("Provides: {}", entry.provides.join(" · ")));
+                                }
+                                if let Some(sz) = entry.size_bytes {
+                                    meta_parts.push(format_bytes(sz));
+                                }
+                                if !entry.author.is_empty() {
+                                    meta_parts.push(format!("by {}", entry.author));
+                                }
+                                if !meta_parts.is_empty() {
+                                    ui.label(egui::RichText::new(meta_parts.join("  ·  ")).size(9.5).color(t.text_dim));
+                                }
+                                if let Some(ref src) = entry.source
+                                    && !src.trim().is_empty()
+                                {
+                                    ui.label(egui::RichText::new(format!("Source: {}", src.trim())).size(9.5).color(t.text_dim));
+                                }
+                            });
+                            ui.add_space(6.0);
+                        }
+                    }
+                } else if loading {
+                    ui.label(egui::RichText::new("Loading add-ons catalog…").size(11.0).color(t.text_dim));
+                } else {
+                    ui.label(egui::RichText::new("No catalog loaded yet. Click Refresh Market or install a local .pgsaddon file.").size(11.0).color(t.text_dim));
+                }
+
+                if refresh_market {
+                    trigger_market_fetch(&ctx);
+                }
+                if let Some(entry) = install_entry {
+                    trigger_market_install(&ctx, entry);
+                }
             }
         });
     });
