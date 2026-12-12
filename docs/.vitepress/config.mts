@@ -57,6 +57,7 @@ export default defineConfig({
             { text: 'Compiler & Manifest', link: '/guide/09-compiler' },
             { text: 'Audit Publication', link: '/guide/10-audit' },
             { text: 'Publication Profiles', link: '/guide/11-profil' },
+            { text: 'Add-ons & Market', link: '/guide/17-addons' },
             { text: 'Terjemahan AI & Terminologi', link: '/guide/12-ai-translate' },
           ],
         },
