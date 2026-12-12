@@ -46,6 +46,7 @@ fn thumb_dirs() -> Vec<std::path::PathBuf> {
         });
         dirs.push(dir);
     }
+    dirs.extend(super::addons::addon_thumbs_dirs());
     dirs.extend(legacy.iter().map(std::path::PathBuf::from));
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
     dirs.extend(legacy.iter().map(|rel| root.join(rel)));

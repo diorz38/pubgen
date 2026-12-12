@@ -72,7 +72,13 @@ pub struct AddonManifest {
     #[serde(default)]
     pub glossary: Option<String>,
     #[serde(default)]
+    pub thumbs_dir: Option<String>,
+    #[serde(default)]
+    pub maps_dir: Option<String>,
+    #[serde(default)]
     pub ai_providers: Option<String>,
+    #[serde(default)]
+    pub ai_cover_presets: Option<String>,
     #[serde(default)]
     pub samples_dir: Option<String>,
 }
@@ -94,7 +100,20 @@ impl AddonManifest {
         if self.version.trim().is_empty() {
             return Err(AddonError::InvalidManifest("version must not be empty".into()));
         }
-        for rel in [&self.profile, &self.templates_dir, &self.themes, &self.glossary, &self.ai_providers, &self.samples_dir].into_iter().flatten() {
+        for rel in [
+            &self.profile,
+            &self.templates_dir,
+            &self.themes,
+            &self.glossary,
+            &self.thumbs_dir,
+            &self.maps_dir,
+            &self.ai_providers,
+            &self.ai_cover_presets,
+            &self.samples_dir,
+        ]
+        .into_iter()
+        .flatten()
+        {
             validate_relative_path(rel)?;
         }
         Ok(())
@@ -273,6 +292,102 @@ impl InstalledAddon {
             }
         }
         None
+    }
+
+    /// List cover templates (`<templates_dir>/covers/*.designcraft`) sorted by file stem.
+    pub fn list_cover_templates(&self) -> Vec<(String, PathBuf)> {
+        let Some(dir_rel) = self.manifest.templates_dir.as_deref() else {
+            return Vec::new();
+        };
+        let covers_dir = self.root_dir.join(dir_rel).join("covers");
+        let Ok(entries) = std::fs::read_dir(covers_dir) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file()
+                && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("designcraft"))
+                && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+            {
+                out.push((stem.to_string(), path));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
+    /// Return the resolved `thumbs_dir` path if it exists on disk.
+    pub fn thumbs_dir_path(&self) -> Option<PathBuf> {
+        let rel = self.manifest.thumbs_dir.as_deref()?;
+        let p = self.root_dir.join(rel);
+        p.is_dir().then_some(p)
+    }
+
+    /// Return the resolved `maps_dir` path if it exists on disk.
+    pub fn maps_dir_path(&self) -> Option<PathBuf> {
+        let rel = self.manifest.maps_dir.as_deref()?;
+        let p = self.root_dir.join(rel);
+        p.is_dir().then_some(p)
+    }
+
+    /// Resolve a thumbnail image by stem inside this add-on's `thumbs_dir`.
+    pub fn resolve_thumb(&self, stem: &str) -> Option<PathBuf> {
+        let dir = self.thumbs_dir_path()?;
+        if validate_relative_path(stem).is_err() {
+            return None;
+        }
+        let direct = dir.join(stem);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        for ext in ["png", "jpg", "jpeg", "webp", "gif"] {
+            let candidate = dir.join(format!("{stem}.{ext}"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    /// Resolve a GeoJSON map file by name or ID inside this add-on's `maps_dir`.
+    pub fn resolve_map(&self, name: &str) -> Option<PathBuf> {
+        let dir = self.maps_dir_path()?;
+        if validate_relative_path(name).is_err() {
+            return None;
+        }
+        let direct = dir.join(name);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        if !name.to_ascii_lowercase().ends_with(".geojson") {
+            let with_ext = dir.join(format!("{name}.geojson"));
+            if with_ext.is_file() {
+                return Some(with_ext);
+            }
+        }
+        None
+    }
+
+    /// Return the glossary file path if declared and present on disk.
+    pub fn glossary_path(&self) -> Option<PathBuf> {
+        let rel = self.manifest.glossary.as_deref()?;
+        let p = self.root_dir.join(rel);
+        p.is_file().then_some(p)
+    }
+
+    /// Return the themes file path if declared and present on disk.
+    pub fn themes_path(&self) -> Option<PathBuf> {
+        let rel = self.manifest.themes.as_deref()?;
+        let p = self.root_dir.join(rel);
+        p.is_file().then_some(p)
+    }
+
+    /// Return the AI cover presets file path if declared and present on disk.
+    pub fn ai_cover_presets_path(&self) -> Option<PathBuf> {
+        let rel = self.manifest.ai_cover_presets.as_deref()?;
+        let p = self.root_dir.join(rel);
+        p.is_file().then_some(p)
     }
 }
 
@@ -530,6 +645,37 @@ pub fn resolve_addon_template(addons: &[InstalledAddon], relative_spec: &str) ->
     addons.iter().find_map(|addon| addon.resolve_template(relative_spec))
 }
 
+/// Collect all cover templates across installed add-ons as `(addon_id, stem, path)`.
+pub fn collect_addon_cover_templates(addons: &[InstalledAddon]) -> Vec<(String, String, PathBuf)> {
+    let mut out = Vec::new();
+    for addon in addons {
+        for (stem, path) in addon.list_cover_templates() {
+            out.push((addon.manifest.id.clone(), stem, path));
+        }
+    }
+    out
+}
+
+/// Return all existing `thumbs_dir` paths from installed add-ons in order.
+pub fn addon_thumbs_dirs(addons: &[InstalledAddon]) -> Vec<PathBuf> {
+    addons.iter().filter_map(InstalledAddon::thumbs_dir_path).collect()
+}
+
+/// Return all existing `maps_dir` paths from installed add-ons in order.
+pub fn addon_maps_dirs(addons: &[InstalledAddon]) -> Vec<PathBuf> {
+    addons.iter().filter_map(InstalledAddon::maps_dir_path).collect()
+}
+
+/// Search installed add-ons in order and return the first matching thumbnail path.
+pub fn resolve_addon_thumb(addons: &[InstalledAddon], stem: &str) -> Option<PathBuf> {
+    addons.iter().find_map(|addon| addon.resolve_thumb(stem))
+}
+
+/// Search installed add-ons in order and return the first matching GeoJSON map path.
+pub fn resolve_addon_map(addons: &[InstalledAddon], name: &str) -> Option<PathBuf> {
+    addons.iter().find_map(|addon| addon.resolve_map(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -560,7 +706,12 @@ mod tests {
             "min_pgs_version": "0.10.0",
             "profile": "profile.json",
             "templates_dir": "templates",
-            "ai_providers": "ai_providers.json"
+            "themes": "themes.json",
+            "glossary": "glossary.csv",
+            "thumbs_dir": "thumbs",
+            "maps_dir": "maps",
+            "ai_providers": "ai_providers.json",
+            "ai_cover_presets": "ai_cover_presets.json"
         }"#;
         let profile = r#"{
             "header_footer": {
@@ -603,6 +754,12 @@ mod tests {
                 ("profile.json", profile.as_bytes()),
                 ("ai_providers.json", ai_providers.as_bytes()),
                 ("templates/cover.designcraft", b"stub"),
+                ("templates/covers/020_custom.designcraft", b"cover-stub"),
+                ("thumbs/020_custom.png", b"png-stub"),
+                ("maps/sample.geojson", b"{}"),
+                ("glossary.csv", b"id,en\n"),
+                ("themes.json", b"{}"),
+                ("ai_cover_presets.json", b"[]"),
             ],
         );
 
@@ -613,11 +770,22 @@ mod tests {
         assert_eq!(installed.extensions.page_numbering.as_ref().unwrap().body_start, Some(1));
         assert_eq!(installed.extensions.paragraph_layout.as_ref().unwrap().columns, 2);
         assert_eq!(installed.ai_providers.len(), 1);
+        assert_eq!(installed.list_cover_templates().len(), 1);
+        assert!(installed.glossary_path().is_some());
+        assert!(installed.themes_path().is_some());
+        assert!(installed.ai_cover_presets_path().is_some());
 
         let scanned = scan_addons_dir(&addons_dir);
         assert_eq!(scanned.len(), 1);
         assert!(resolve_addon_template(&scanned, "cover").is_some());
         assert!(resolve_addon_template(&scanned, "../evil").is_none());
+        assert_eq!(collect_addon_cover_templates(&scanned).len(), 1);
+        assert_eq!(addon_thumbs_dirs(&scanned).len(), 1);
+        assert_eq!(addon_maps_dirs(&scanned).len(), 1);
+        assert!(resolve_addon_thumb(&scanned, "020_custom").is_some());
+        assert!(resolve_addon_thumb(&scanned, "../evil").is_none());
+        assert!(resolve_addon_map(&scanned, "sample").is_some());
+        assert!(resolve_addon_map(&scanned, "../evil").is_none());
 
         remove_addon("lppd-jabar", &addons_dir).unwrap();
         assert!(scan_addons_dir(&addons_dir).is_empty());

@@ -456,13 +456,21 @@ pub fn execute_generate_cover(app: &mut DesignApp, st: &PubgenState) -> Result<S
 /// Overlays a stylized vector map on the front cover spread (Spread 0) based on `st.cover_add_map`.
 pub fn apply_cover_map_overlay(app: &mut DesignApp, st: &PubgenState) -> Result<(), String> {
     let map = if st.cover_map_stock_idx == 999 && !st.cover_map_custom_path.trim().is_empty() {
-        super::super::charts::stock_maps::load_cover_geo_map(&st.cover_map_custom_path)?
+        let spec = st.cover_map_custom_path.trim();
+        let resolved = super::super::addons::resolve_addon_map(spec).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| spec.to_string());
+        super::super::charts::stock_maps::load_cover_geo_map(&resolved)?
     } else {
         let stock_maps = super::super::charts::stock_maps::list_stock_cover_maps();
         if let Some(m) = stock_maps.get(st.cover_map_stock_idx) {
-            super::super::charts::stock_maps::load_cover_geo_map(&m.path.to_string_lossy())?
+            let name = m.path.to_string_lossy();
+            let resolved =
+                super::super::addons::resolve_addon_map(&name).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| name.into_owned());
+            super::super::charts::stock_maps::load_cover_geo_map(&resolved)?
         } else {
-            super::super::charts::stock_maps::load_cover_geo_map("PANGKALAN")?
+            let resolved = super::super::addons::resolve_addon_map("PANGKALAN")
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "PANGKALAN".to_string());
+            super::super::charts::stock_maps::load_cover_geo_map(&resolved)?
         }
     };
 

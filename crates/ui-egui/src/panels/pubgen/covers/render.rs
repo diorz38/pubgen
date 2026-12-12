@@ -5,6 +5,14 @@ use super::brs_and_ai::{apply_ai_cover_front, apply_cover_map_overlay};
 use super::{build_template_palette_overrides, resolve_cover_image, resolve_cover_theme_images};
 
 pub(super) fn resolve_template_path(path: &str) -> Option<std::path::PathBuf> {
+    if let Some(rel) = path.strip_prefix("assets/templates/")
+        && let Some(addon_path) = super::super::addons::resolve_addon_template_path(rel)
+    {
+        return Some(std::path::PathBuf::from(addon_path));
+    }
+    if let Some(addon_path) = super::super::addons::resolve_addon_template_path(path) {
+        return Some(std::path::PathBuf::from(addon_path));
+    }
     let p = std::path::Path::new(path);
     if p.is_file() {
         return Some(p.to_path_buf());

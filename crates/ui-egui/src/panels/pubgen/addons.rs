@@ -63,6 +63,71 @@ pub fn resolve_addon_template_path(spec: &str) -> Option<String> {
     addons::resolve_addon_template(&addons, spec).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Collect all cover templates across installed add-ons as `(addon_id, stem, path)`.
+#[allow(dead_code)]
+pub fn addon_cover_templates() -> Vec<(String, String, PathBuf)> {
+    let addons = installed_addons();
+    if addons.is_empty() {
+        return Vec::new();
+    }
+    addons::collect_addon_cover_templates(&addons)
+}
+
+/// Return all existing `thumbs_dir` paths from installed add-ons.
+pub fn addon_thumbs_dirs() -> Vec<PathBuf> {
+    let addons = installed_addons();
+    if addons.is_empty() {
+        return Vec::new();
+    }
+    addons::addon_thumbs_dirs(&addons)
+}
+
+/// Return all existing `maps_dir` paths from installed add-ons.
+#[allow(dead_code)]
+pub fn addon_maps_dirs() -> Vec<PathBuf> {
+    let addons = installed_addons();
+    if addons.is_empty() {
+        return Vec::new();
+    }
+    addons::addon_maps_dirs(&addons)
+}
+
+/// Resolve a thumbnail image by stem from installed add-ons.
+#[allow(dead_code)]
+pub fn resolve_addon_thumb(stem: &str) -> Option<PathBuf> {
+    let addons = installed_addons();
+    if addons.is_empty() {
+        return None;
+    }
+    addons::resolve_addon_thumb(&addons, stem)
+}
+
+/// Resolve a GeoJSON map by name or ID from installed add-ons.
+pub fn resolve_addon_map(name: &str) -> Option<PathBuf> {
+    let addons = installed_addons();
+    if addons.is_empty() {
+        return None;
+    }
+    addons::resolve_addon_map(&addons, name)
+}
+
+/// Return all glossary file paths provided by installed add-ons.
+pub fn addon_glossary_paths() -> Vec<PathBuf> {
+    installed_addons().into_iter().filter_map(|a| a.glossary_path()).collect()
+}
+
+/// Return all themes file paths provided by installed add-ons.
+#[allow(dead_code)]
+pub fn addon_themes_paths() -> Vec<PathBuf> {
+    installed_addons().into_iter().filter_map(|a| a.themes_path()).collect()
+}
+
+/// Return all AI cover presets file paths provided by installed add-ons.
+#[allow(dead_code)]
+pub fn addon_ai_cover_presets_paths() -> Vec<PathBuf> {
+    installed_addons().into_iter().filter_map(|a| a.ai_cover_presets_path()).collect()
+}
+
 /// Install a `.pgsaddon` ZIP archive into `addons_dir()` and refresh the cache.
 #[allow(dead_code)]
 pub fn install_addon_zip(zip_path: &Path) -> Result<InstalledAddon, String> {
@@ -102,6 +167,12 @@ pub fn cmd_list_addons() -> Result<serde_json::Value, String> {
                 "version": a.manifest.version,
                 "has_profile": a.profile.is_some(),
                 "has_templates": a.manifest.templates_dir.is_some(),
+                "cover_templates": a.list_cover_templates().len(),
+                "has_thumbs": a.thumbs_dir_path().is_some(),
+                "has_maps": a.maps_dir_path().is_some(),
+                "has_glossary": a.glossary_path().is_some(),
+                "has_themes": a.themes_path().is_some(),
+                "has_ai_cover_presets": a.ai_cover_presets_path().is_some(),
                 "ai_presets": a.ai_providers.len(),
             })
         })
@@ -233,6 +304,24 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
                             }
                             if addon.manifest.templates_dir.is_some() {
                                 caps.push("Templates");
+                            }
+                            if !addon.list_cover_templates().is_empty() {
+                                caps.push("Covers");
+                            }
+                            if addon.thumbs_dir_path().is_some() {
+                                caps.push("Thumbs");
+                            }
+                            if addon.maps_dir_path().is_some() {
+                                caps.push("Maps");
+                            }
+                            if addon.glossary_path().is_some() {
+                                caps.push("Glossary");
+                            }
+                            if addon.themes_path().is_some() {
+                                caps.push("Themes");
+                            }
+                            if addon.ai_cover_presets_path().is_some() {
+                                caps.push("AI Cover Presets");
                             }
                             if !addon.ai_providers.is_empty() {
                                 caps.push("AI Presets");

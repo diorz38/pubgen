@@ -73,6 +73,11 @@ impl BpsGlossary {
             }
             eprintln!("pubgen ai: glossary {user_path} cannot be read — falling back to the bundled terms");
         }
+        for path in super::super::addons::addon_glossary_paths() {
+            if let Some(g) = Self::from_file(&path) {
+                return g;
+            }
+        }
         for path in Self::bundled_candidates() {
             if let Some(g) = Self::from_file(&path) {
                 return g;
