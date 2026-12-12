@@ -6897,8 +6897,10 @@ dependencies = [
  "rust_xlsxwriter",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
+ "ureq 2.12.1",
  "zip 9.8.2",
 ]
 
