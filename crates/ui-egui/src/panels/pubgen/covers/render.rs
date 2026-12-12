@@ -5,28 +5,32 @@ use super::brs_and_ai::{apply_ai_cover_front, apply_cover_map_overlay};
 use super::{build_template_palette_overrides, resolve_cover_image, resolve_cover_theme_images};
 
 pub(super) fn resolve_template_path(path: &str) -> Option<std::path::PathBuf> {
-    if let Some(rel) = path.strip_prefix("assets/templates/")
-        && let Some(addon_path) = super::super::addons::resolve_addon_template_path(rel)
-    {
+    let mut candidates = vec![path.to_string()];
+    if let Some(rel) = path.strip_prefix("assets/templates/") {
+        if let Some(addon_path) = super::super::addons::resolve_addon_template_path(rel) {
+            return Some(std::path::PathBuf::from(addon_path));
+        }
+        candidates.push(format!("assets/addons/bps_brs/templates/{rel}"));
+        candidates.push(format!("assets/addons/bps_dda/templates/{rel}"));
+    } else if let Some(addon_path) = super::super::addons::resolve_addon_template_path(path) {
         return Some(std::path::PathBuf::from(addon_path));
     }
-    if let Some(addon_path) = super::super::addons::resolve_addon_template_path(path) {
-        return Some(std::path::PathBuf::from(addon_path));
-    }
-    let p = std::path::Path::new(path);
-    if p.is_file() {
-        return Some(p.to_path_buf());
-    }
-    let from_manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join(path);
-    if from_manifest.is_file() {
-        return Some(from_manifest);
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(exe_dir) = exe.parent()
-    {
-        let from_exe = exe_dir.join(path);
-        if from_exe.is_file() {
-            return Some(from_exe);
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf));
+    for cand in candidates {
+        let p = std::path::Path::new(&cand);
+        if p.is_file() {
+            return Some(p.to_path_buf());
+        }
+        let from_manifest = repo_root.join(&cand);
+        if from_manifest.is_file() {
+            return Some(from_manifest);
+        }
+        if let Some(ref dir) = exe_dir {
+            let from_exe = dir.join(&cand);
+            if from_exe.is_file() {
+                return Some(from_exe);
+            }
         }
     }
     None

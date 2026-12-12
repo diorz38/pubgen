@@ -90,12 +90,14 @@ impl BpsGlossary {
     /// `<cwd>/assets/pubgen` then `<repo>/assets/pubgen`: tests run with the crate dir as
     /// the working directory, the app from the repo root.
     fn bundled_candidates() -> Vec<PathBuf> {
+        let addon_rel = std::path::Path::new("assets").join("addons").join("bps_dda").join("glossary.json");
         let rel = std::path::Path::new("assets").join("pubgen").join(BPS_GLOSSARY_FILE);
-        let from_manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join(&rel);
-        let mut candidates = vec![rel.clone(), from_manifest];
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+        let mut candidates = vec![addon_rel.clone(), root.join(&addon_rel), rel.clone(), root.join(&rel)];
         if let Ok(exe) = std::env::current_exe()
             && let Some(exe_dir) = exe.parent()
         {
+            candidates.push(exe_dir.join(&addon_rel));
             candidates.push(exe_dir.join(&rel));
         }
         candidates

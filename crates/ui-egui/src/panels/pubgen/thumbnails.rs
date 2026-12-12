@@ -33,7 +33,7 @@ pub(crate) fn user_thumbs_dir() -> Option<std::path::PathBuf> {
 /// image wins. Relative sample folders are anchored to the crate too, so the app finds them from
 /// any working directory.
 fn thumb_dirs() -> Vec<std::path::PathBuf> {
-    let legacy = ["assets/pubgen/thumbs", "plan/pubgen/samples/thumb", "samples/thumb", "outputs"];
+    let legacy = ["assets/addons/bps_dda/thumbs", "assets/pubgen/thumbs", "plan/pubgen/samples/thumb", "samples/thumb", "outputs"];
     let mut dirs = Vec::new();
     if let Some(d) = std::env::var_os("DESIGNCRAFT_PUBGEN_THUMBS") {
         dirs.push(std::path::PathBuf::from(d));
@@ -1202,11 +1202,11 @@ mod tests {
         }
     }
 
-    /// The checked-in samples resolve through `assets/pubgen/thumbs`.
+    /// The checked-in samples resolve through `assets/addons/bps_dda/thumbs`.
     #[test]
     fn the_repo_sample_folder_is_found() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/pubgen/thumbs");
-        assert!(dir.is_dir(), "expected assets/pubgen/thumbs to exist");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/addons/bps_dda/thumbs");
+        assert!(dir.is_dir(), "expected assets/addons/bps_dda/thumbs to exist");
         for (style, name) in [(0, "wave_curves.png"), (8, "business_report.png"), (12, "quarter_stack.png")] {
             let found = thumb_path_in(std::slice::from_ref(&dir), style);
             assert!(found.as_deref().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some(name), "{style}");

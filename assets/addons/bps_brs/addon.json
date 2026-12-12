@@ -4,6 +4,7 @@
   "name": "BPS Berita Resmi Statistik (BRS)",
   "version": "1.0.0",
   "min_pgs_version": "0.10.0",
-  "description": "Default built-in add-on defining BRS header/footer, numbering, paragraph layout, and slot budgets.",
-  "profile": "extensions.json"
+  "description": "Default built-in add-on defining BRS header/footer, numbering, paragraph layout, slot budgets, profile, and cover template.",
+  "profile": "extensions.json",
+  "templates_dir": "templates"
 }

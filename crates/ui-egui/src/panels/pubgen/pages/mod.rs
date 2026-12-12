@@ -125,8 +125,14 @@ pub fn resolve_template_path_spec(catalog_path: &str, spec: &str) -> Option<Stri
         return Some(found);
     }
 
-    // 3. Search in standard assets/templates root
+    // 3. Search in built-in add-on template roots, then standard assets/templates root
     let mut root_candidates = vec![
+        std::path::PathBuf::from("assets/addons/bps_brs/templates"),
+        std::path::PathBuf::from("../../assets/addons/bps_brs/templates"),
+        std::path::PathBuf::from("../assets/addons/bps_brs/templates"),
+        std::path::PathBuf::from("assets/addons/bps_dda/templates"),
+        std::path::PathBuf::from("../../assets/addons/bps_dda/templates"),
+        std::path::PathBuf::from("../assets/addons/bps_dda/templates"),
         std::path::PathBuf::from("assets/templates"),
         std::path::PathBuf::from("../../assets/templates"),
         std::path::PathBuf::from("../assets/templates"),
@@ -134,10 +140,12 @@ pub fn resolve_template_path_spec(catalog_path: &str, spec: &str) -> Option<Stri
     if let Ok(exe) = std::env::current_exe()
         && let Some(exe_dir) = exe.parent()
     {
+        root_candidates.push(exe_dir.join("assets").join("addons").join("bps_brs").join("templates"));
+        root_candidates.push(exe_dir.join("assets").join("addons").join("bps_dda").join("templates"));
         root_candidates.push(exe_dir.join("assets").join("templates"));
         root_candidates.push(exe_dir.join("templates"));
     }
-    if let Some(root) = root_candidates.into_iter().find(|p| p.is_dir()) {
+    for root in root_candidates.into_iter().filter(|p| p.is_dir()) {
         // Direct under assets/templates
         let p1 = root.join(clean);
         if p1.is_file() {
