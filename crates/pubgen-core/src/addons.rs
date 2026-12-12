@@ -1,0 +1,615 @@
+//! Data-driven add-on packages (`.pgsaddon`) and declarative profile extensions.
+//!
+//! Supports Tier 1 (profiles, templates, themes, glossaries, sample files) and Tier 2
+//! (non-secret AI proxy provider presets), plus the 4 declarative extension blocks
+//! (`header_footer`, `page_numbering`, `paragraph_layout`, `slots`) so built-in
+//! publications such as `bps_brs` and `bps_dda` can share the exact same schema as
+//! external add-ons.
+
+use crate::profiles::PubgenProfile;
+use serde::{Deserialize, Serialize};
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+
+/// Current supported `addon.json` schema version.
+pub const ADDON_SCHEMA_VERSION: u32 = 1;
+
+/// Hard security limits for `.pgsaddon` ZIP archives.
+pub const MAX_ADDON_ENTRIES: usize = 256;
+pub const MAX_ADDON_FILE_BYTES: u64 = 32 * 1024 * 1024; // 32 MiB
+pub const MAX_ADDON_TOTAL_BYTES: u64 = 128 * 1024 * 1024; // 128 MiB
+
+/// Built-in profile IDs that external add-ons may not overwrite.
+pub const RESERVED_PROFILE_IDS: &[&str] = &["bps_dda", "bps_brs", "corporate_annual", "academic_monograph"];
+
+/// Keys forbidden inside `ai_providers.json` to keep credentials out of add-on packs.
+const FORBIDDEN_SECRET_KEYS: &[&str] = &["api_key", "apikey", "token", "access_token", "secret", "password", "authorization"];
+
+#[derive(Debug, thiserror::Error)]
+pub enum AddonError {
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("ZIP archive error: {0}")]
+    Zip(#[from] zip::result::ZipError),
+    #[error("JSON parse error in {file}: {source}")]
+    Json {
+        file: String,
+        #[source]
+        source: serde_json::Error,
+    },
+    #[error("invalid add-on manifest: {0}")]
+    InvalidManifest(String),
+    #[error("unsafe path in add-on: {0}")]
+    UnsafePath(String),
+    #[error("add-on archive exceeds safety limit: {0}")]
+    LimitExceeded(String),
+    #[error("add-on '{0}' uses a reserved built-in ID")]
+    ReservedId(String),
+    #[error("forbidden secret field '{field}' found in {file}; store credentials in the OS keyring instead")]
+    SecretField { file: String, field: String },
+    #[error("add-on '{0}' is not installed")]
+    NotFound(String),
+}
+
+/// Top-level `addon.json` manifest inside a `.pgsaddon` package or unpacked directory.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AddonManifest {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    #[serde(default)]
+    pub min_pgs_version: Option<String>,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub templates_dir: Option<String>,
+    #[serde(default)]
+    pub themes: Option<String>,
+    #[serde(default)]
+    pub glossary: Option<String>,
+    #[serde(default)]
+    pub ai_providers: Option<String>,
+    #[serde(default)]
+    pub samples_dir: Option<String>,
+}
+
+fn default_schema_version() -> u32 {
+    ADDON_SCHEMA_VERSION
+}
+
+impl AddonManifest {
+    /// Validate schema version, identifier format, reserved IDs, and relative paths.
+    pub fn validate(&self, allow_reserved_id: bool) -> Result<(), AddonError> {
+        if self.schema_version != ADDON_SCHEMA_VERSION {
+            return Err(AddonError::InvalidManifest(format!("unsupported schema_version {} (expected {ADDON_SCHEMA_VERSION})", self.schema_version)));
+        }
+        validate_addon_id(&self.id, allow_reserved_id)?;
+        if self.name.trim().is_empty() {
+            return Err(AddonError::InvalidManifest("name must not be empty".into()));
+        }
+        if self.version.trim().is_empty() {
+            return Err(AddonError::InvalidManifest("version must not be empty".into()));
+        }
+        for rel in [&self.profile, &self.templates_dir, &self.themes, &self.glossary, &self.ai_providers, &self.samples_dir].into_iter().flatten() {
+            validate_relative_path(rel)?;
+        }
+        Ok(())
+    }
+}
+
+/// Transport kind for a declarative AI provider preset.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AiProviderKind {
+    #[default]
+    OpenaiCompatible,
+    CloudflareWorkersAi,
+}
+
+/// Authentication scheme expected by an AI provider preset (no secret value is stored here).
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AiAuthType {
+    #[default]
+    Bearer,
+    None,
+    SimentorManaged,
+}
+
+/// One non-secret AI proxy / endpoint preset declared in `ai_providers.json`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AiProviderPreset {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub kind: AiProviderKind,
+    pub base_url: String,
+    #[serde(default)]
+    pub default_model: Option<String>,
+    #[serde(default)]
+    pub auth_type: AiAuthType,
+}
+
+/// Wrapper struct for `ai_providers.json`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AiProvidersFile {
+    #[serde(default)]
+    pub providers: Vec<AiProviderPreset>,
+}
+
+/// Declarative running header/footer configuration for a publication add-on.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct HeaderFooterSpec {
+    pub style: String,
+    #[serde(default)]
+    pub double_sided: bool,
+    #[serde(default)]
+    pub header_single: String,
+    #[serde(default)]
+    pub header_left: String,
+    #[serde(default)]
+    pub header_right: String,
+    #[serde(default)]
+    pub footer_single: String,
+    #[serde(default)]
+    pub footer_left: String,
+    #[serde(default)]
+    pub footer_right: String,
+    #[serde(default)]
+    pub header_rule: bool,
+    #[serde(default)]
+    pub footer_rule: bool,
+    #[serde(default)]
+    pub top_accent_bar: bool,
+    #[serde(default)]
+    pub font_family: Option<String>,
+    #[serde(default)]
+    pub font_size_pt: Option<f64>,
+    #[serde(default)]
+    pub folio_outside_inner_margin: bool,
+}
+
+/// Declarative page numbering & section marker rules for a publication add-on.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PageNumberingSpec {
+    #[serde(default)]
+    pub front_matter_style: Option<String>,
+    #[serde(default)]
+    pub front_matter_start: Option<u32>,
+    #[serde(default)]
+    pub body_style: Option<String>,
+    #[serde(default)]
+    pub body_start: Option<u32>,
+    #[serde(default)]
+    pub section_marker_template: Option<String>,
+    #[serde(default)]
+    pub exclude_back_cover: bool,
+}
+
+/// Declarative narrative/paragraph layout settings for a publication add-on.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct ParagraphLayoutSpec {
+    #[serde(default = "default_one")]
+    pub columns: u8,
+    #[serde(default)]
+    pub bilingual_paired_columns: bool,
+    #[serde(default)]
+    pub heading_font: Option<String>,
+    #[serde(default)]
+    pub heading_size_pt: Option<f64>,
+    #[serde(default)]
+    pub body_font: Option<String>,
+    #[serde(default)]
+    pub body_size_pt: Option<f64>,
+    #[serde(default)]
+    pub space_after_pt: Option<f64>,
+    #[serde(default)]
+    pub tight_wrap_images: bool,
+    #[serde(default)]
+    pub anchor_signature: bool,
+}
+
+fn default_one() -> u8 {
+    1
+}
+
+/// One declared text/asset slot and its optional character budget.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SlotSpec {
+    pub name: String,
+    #[serde(default)]
+    pub budget: Option<usize>,
+    #[serde(default)]
+    pub required: bool,
+}
+
+/// Combined 4-block declarative extensions enabling built-in BRS/DDA parity.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct AddonProfileExtensions {
+    #[serde(default)]
+    pub header_footer: Option<HeaderFooterSpec>,
+    #[serde(default)]
+    pub page_numbering: Option<PageNumberingSpec>,
+    #[serde(default)]
+    pub paragraph_layout: Option<ParagraphLayoutSpec>,
+    #[serde(default)]
+    pub slots: Vec<SlotSpec>,
+}
+
+/// A validated add-on loaded from disk (`config_dir/Addons/<id>/`).
+#[derive(Clone, Debug)]
+pub struct InstalledAddon {
+    pub manifest: AddonManifest,
+    pub root_dir: PathBuf,
+    pub profile: Option<PubgenProfile>,
+    pub extensions: AddonProfileExtensions,
+    pub ai_providers: Vec<AiProviderPreset>,
+}
+
+impl InstalledAddon {
+    /// Resolve a relative template path inside this add-on's `templates_dir`, if it exists.
+    pub fn resolve_template(&self, relative_spec: &str) -> Option<PathBuf> {
+        let dir_rel = self.manifest.templates_dir.as_deref()?;
+        if validate_relative_path(relative_spec).is_err() {
+            return None;
+        }
+        let base = self.root_dir.join(dir_rel);
+        let direct = base.join(relative_spec);
+        if direct.is_file() {
+            return Some(direct);
+        }
+        if !relative_spec.ends_with(".designcraft") {
+            let with_ext = base.join(format!("{relative_spec}.designcraft"));
+            if with_ext.is_file() {
+                return Some(with_ext);
+            }
+        }
+        None
+    }
+}
+
+/// Validate an add-on identifier (`a-z`, `0-9`, `-`, `_`; 1..=64 chars).
+pub fn validate_addon_id(id: &str, allow_reserved_id: bool) -> Result<(), AddonError> {
+    let trimmed = id.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return Err(AddonError::InvalidManifest("id must be 1..=64 ASCII characters".into()));
+    }
+    let valid_chars = trimmed.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+    if !valid_chars || !trimmed.chars().next().is_some_and(|c| c.is_ascii_alphanumeric()) {
+        return Err(AddonError::InvalidManifest(format!("id '{trimmed}' must start with an ASCII letter/digit and contain only [a-z0-9_-]")));
+    }
+    if !allow_reserved_id && RESERVED_PROFILE_IDS.contains(&trimmed) {
+        return Err(AddonError::ReservedId(trimmed.to_string()));
+    }
+    Ok(())
+}
+
+/// Validate that `raw` is a clean relative path without `..`, root prefixes, or Windows drive letters.
+pub fn validate_relative_path(raw: &str) -> Result<PathBuf, AddonError> {
+    if raw.trim().is_empty() || raw.contains('\0') {
+        return Err(AddonError::UnsafePath(raw.to_string()));
+    }
+    let normalized = raw.replace('\\', "/");
+    if normalized.starts_with('/') {
+        return Err(AddonError::UnsafePath(raw.to_string()));
+    }
+    let mut clean = PathBuf::new();
+    for comp in Path::new(&normalized).components() {
+        match comp {
+            Component::Normal(seg) => {
+                let s = seg.to_string_lossy();
+                if s.contains(':') {
+                    return Err(AddonError::UnsafePath(raw.to_string()));
+                }
+                clean.push(seg);
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(AddonError::UnsafePath(raw.to_string()));
+            }
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return Err(AddonError::UnsafePath(raw.to_string()));
+    }
+    Ok(clean)
+}
+
+fn check_json_for_secret_keys(value: &serde_json::Value, file: &str) -> Result<(), AddonError> {
+    match value {
+        serde_json::Value::Object(map) => {
+            for (k, v) in map {
+                let lower = k.to_ascii_lowercase();
+                if FORBIDDEN_SECRET_KEYS.contains(&lower.as_str()) {
+                    return Err(AddonError::SecretField { file: file.to_string(), field: k.clone() });
+                }
+                check_json_for_secret_keys(v, file)?;
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                check_json_for_secret_keys(item, file)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Parse and validate `ai_providers.json`, rejecting any forbidden credential keys.
+pub fn parse_ai_providers_json(bytes: &[u8], file_label: &str) -> Result<Vec<AiProviderPreset>, AddonError> {
+    let raw: serde_json::Value = serde_json::from_slice(bytes).map_err(|source| AddonError::Json { file: file_label.to_string(), source })?;
+    check_json_for_secret_keys(&raw, file_label)?;
+    let parsed: AiProvidersFile = serde_json::from_value(raw).map_err(|source| AddonError::Json { file: file_label.to_string(), source })?;
+    Ok(parsed.providers)
+}
+
+/// Load a single unpacked add-on directory.
+pub fn load_addon_dir(root_dir: &Path, allow_reserved_id: bool) -> Result<InstalledAddon, AddonError> {
+    let manifest_path = root_dir.join("addon.json");
+    let manifest_bytes = std::fs::read(&manifest_path)?;
+    let manifest: AddonManifest = serde_json::from_slice(&manifest_bytes).map_err(|source| AddonError::Json { file: "addon.json".into(), source })?;
+    manifest.validate(allow_reserved_id)?;
+
+    let mut profile = None;
+    let mut extensions = AddonProfileExtensions::default();
+    if let Some(ref prof_rel) = manifest.profile {
+        let prof_path = root_dir.join(validate_relative_path(prof_rel)?);
+        if prof_path.is_file() {
+            let bytes = std::fs::read(&prof_path)?;
+            let raw: serde_json::Value = serde_json::from_slice(&bytes).map_err(|source| AddonError::Json { file: prof_rel.clone(), source })?;
+            if raw.get("geometry").is_some() {
+                let mut p: PubgenProfile =
+                    serde_json::from_value(raw.clone()).map_err(|source| AddonError::Json { file: prof_rel.clone(), source })?;
+                p.sanitize();
+                profile = Some(p);
+            }
+            extensions = serde_json::from_value(raw).unwrap_or_default();
+        }
+    }
+
+    let ai_providers = if let Some(ref ai_rel) = manifest.ai_providers {
+        let ai_path = root_dir.join(validate_relative_path(ai_rel)?);
+        if ai_path.is_file() {
+            let bytes = std::fs::read(&ai_path)?;
+            parse_ai_providers_json(&bytes, ai_rel)?
+        } else {
+            Vec::new()
+        }
+    } else {
+        Vec::new()
+    };
+
+    Ok(InstalledAddon { manifest, root_dir: root_dir.to_path_buf(), profile, extensions, ai_providers })
+}
+
+/// Scan `addons_dir` and return all valid installed add-ons sorted by ID.
+/// Invalid subdirectories are skipped with a warning log.
+pub fn scan_addons_dir(addons_dir: &Path) -> Vec<InstalledAddon> {
+    let Ok(entries) = std::fs::read_dir(addons_dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() || !path.join("addon.json").is_file() {
+            continue;
+        }
+        match load_addon_dir(&path, false) {
+            Ok(addon) => out.push(addon),
+            Err(e) => log::warn!("skipping invalid add-on in {}: {e}", path.display()),
+        }
+    }
+    out.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id));
+    out
+}
+
+/// Safely validate and extract a `.pgsaddon` ZIP archive into `addons_dir/<id>/`.
+pub fn install_addon_zip(zip_path: &Path, addons_dir: &Path) -> Result<InstalledAddon, AddonError> {
+    let file = std::fs::File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(file)?;
+    if archive.len() > MAX_ADDON_ENTRIES {
+        return Err(AddonError::LimitExceeded(format!("too many entries ({} > {MAX_ADDON_ENTRIES})", archive.len())));
+    }
+
+    // First pass: validate every entry path and read `addon.json`.
+    let mut manifest_bytes: Option<Vec<u8>> = None;
+    let mut declared_total: u64 = 0;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i)?;
+        let raw_name = entry.name()?.into_owned();
+        if entry.is_dir() {
+            let _ = validate_relative_path(raw_name.trim_end_matches('/'));
+            continue;
+        }
+        let rel = validate_relative_path(&raw_name)?;
+        if entry.size() > MAX_ADDON_FILE_BYTES {
+            return Err(AddonError::LimitExceeded(format!("entry '{raw_name}' exceeds {MAX_ADDON_FILE_BYTES} bytes")));
+        }
+        declared_total = declared_total.saturating_add(entry.size());
+        if declared_total > MAX_ADDON_TOTAL_BYTES {
+            return Err(AddonError::LimitExceeded(format!("archive exceeds {MAX_ADDON_TOTAL_BYTES} bytes")));
+        }
+        if rel == Path::new("addon.json") {
+            let mut buf = Vec::new();
+            entry.by_ref().take(MAX_ADDON_FILE_BYTES + 1).read_to_end(&mut buf)?;
+            manifest_bytes = Some(buf);
+        }
+    }
+
+    let manifest_bytes = manifest_bytes.ok_or_else(|| AddonError::InvalidManifest("missing addon.json at archive root".into()))?;
+    let manifest: AddonManifest = serde_json::from_slice(&manifest_bytes).map_err(|source| AddonError::Json { file: "addon.json".into(), source })?;
+    manifest.validate(false)?;
+
+    std::fs::create_dir_all(addons_dir)?;
+    let stage_dir = tempfile::tempdir_in(addons_dir)?;
+    let mut written_total: u64 = 0;
+
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i)?;
+        if entry.is_dir() {
+            continue;
+        }
+        let raw_name = entry.name()?.into_owned();
+        let rel = validate_relative_path(&raw_name)?;
+        let target = stage_dir.path().join(&rel);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut out = std::fs::File::create(&target)?;
+        let mut limited = entry.take(MAX_ADDON_FILE_BYTES + 1);
+        let copied = std::io::copy(&mut limited, &mut out)?;
+        if copied > MAX_ADDON_FILE_BYTES {
+            return Err(AddonError::LimitExceeded(format!("entry exceeds {MAX_ADDON_FILE_BYTES} bytes")));
+        }
+        written_total = written_total.saturating_add(copied);
+        if written_total > MAX_ADDON_TOTAL_BYTES {
+            return Err(AddonError::LimitExceeded(format!("archive exceeds {MAX_ADDON_TOTAL_BYTES} bytes")));
+        }
+    }
+
+    // Validate the staged contents (including ai_providers.json secret check) before installing.
+    let _ = load_addon_dir(stage_dir.path(), false)?;
+
+    let dest_dir = addons_dir.join(&manifest.id);
+    if dest_dir.exists() {
+        std::fs::remove_dir_all(&dest_dir)?;
+    }
+    let staged_path = stage_dir.keep();
+    std::fs::rename(&staged_path, &dest_dir)?;
+    load_addon_dir(&dest_dir, false)
+}
+
+/// Remove an installed add-on by ID from `addons_dir`.
+pub fn remove_addon(id: &str, addons_dir: &Path) -> Result<(), AddonError> {
+    validate_addon_id(id, false)?;
+    let dest = addons_dir.join(id);
+    if !dest.is_dir() {
+        return Err(AddonError::NotFound(id.to_string()));
+    }
+    std::fs::remove_dir_all(&dest)?;
+    Ok(())
+}
+
+/// Search installed add-ons in order and return the first matching template path.
+pub fn resolve_addon_template(addons: &[InstalledAddon], relative_spec: &str) -> Option<PathBuf> {
+    addons.iter().find_map(|addon| addon.resolve_template(relative_spec))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn make_zip(path: &Path, entries: &[(&str, &[u8])]) {
+        let file = std::fs::File::create(path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default();
+        for (name, bytes) in entries {
+            zip.start_file(*name, opts).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn install_scan_resolve_and_remove_roundtrip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let zip_path = tmp.path().join("lppd-jabar.pgsaddon");
+        let addons_dir = tmp.path().join("Addons");
+
+        let manifest = r#"{
+            "schema_version": 1,
+            "id": "lppd-jabar",
+            "name": "Template LPPD Jawa Barat",
+            "version": "1.0.0",
+            "min_pgs_version": "0.10.0",
+            "profile": "profile.json",
+            "templates_dir": "templates",
+            "ai_providers": "ai_providers.json"
+        }"#;
+        let profile = r#"{
+            "header_footer": {
+                "style": "hf-lppd",
+                "double_sided": true,
+                "footer_single": "{title} - {page}"
+            },
+            "page_numbering": {
+                "front_matter_style": "lowerRoman",
+                "front_matter_start": 1,
+                "body_style": "arabic",
+                "body_start": 1,
+                "exclude_back_cover": true
+            },
+            "paragraph_layout": {
+                "columns": 2,
+                "bilingual_paired_columns": true
+            },
+            "slots": [
+                { "name": "cover_headline", "budget": 60, "required": true }
+            ]
+        }"#;
+        let ai_providers = r#"{
+            "providers": [
+                {
+                    "id": "internal-proxy",
+                    "label": "Proxy Internal",
+                    "kind": "openai_compatible",
+                    "base_url": "https://ai.example.internal/v1",
+                    "default_model": "llama-3.3-70b-versatile",
+                    "auth_type": "bearer"
+                }
+            ]
+        }"#;
+
+        make_zip(
+            &zip_path,
+            &[
+                ("addon.json", manifest.as_bytes()),
+                ("profile.json", profile.as_bytes()),
+                ("ai_providers.json", ai_providers.as_bytes()),
+                ("templates/cover.designcraft", b"stub"),
+            ],
+        );
+
+        let installed = install_addon_zip(&zip_path, &addons_dir).unwrap();
+        assert_eq!(installed.manifest.id, "lppd-jabar");
+        assert_eq!(installed.extensions.slots.len(), 1);
+        assert_eq!(installed.extensions.header_footer.as_ref().unwrap().style, "hf-lppd");
+        assert_eq!(installed.extensions.page_numbering.as_ref().unwrap().body_start, Some(1));
+        assert_eq!(installed.extensions.paragraph_layout.as_ref().unwrap().columns, 2);
+        assert_eq!(installed.ai_providers.len(), 1);
+
+        let scanned = scan_addons_dir(&addons_dir);
+        assert_eq!(scanned.len(), 1);
+        assert!(resolve_addon_template(&scanned, "cover").is_some());
+        assert!(resolve_addon_template(&scanned, "../evil").is_none());
+
+        remove_addon("lppd-jabar", &addons_dir).unwrap();
+        assert!(scan_addons_dir(&addons_dir).is_empty());
+    }
+
+    #[test]
+    fn rejects_zip_slip_and_reserved_ids() {
+        let tmp = tempfile::tempdir().unwrap();
+        let addons_dir = tmp.path().join("Addons");
+
+        let bad_zip = tmp.path().join("slip.pgsaddon");
+        make_zip(&bad_zip, &[("addon.json", br#"{"schema_version":1,"id":"ok-id","name":"X","version":"1.0.0"}"#), ("../escape.txt", b"nope")]);
+        assert!(matches!(install_addon_zip(&bad_zip, &addons_dir), Err(AddonError::UnsafePath(_))));
+
+        let reserved_zip = tmp.path().join("reserved.pgsaddon");
+        make_zip(&reserved_zip, &[("addon.json", br#"{"schema_version":1,"id":"bps_brs","name":"Fake BRS","version":"1.0.0"}"#)]);
+        assert!(matches!(install_addon_zip(&reserved_zip, &addons_dir), Err(AddonError::ReservedId(_))));
+    }
+
+    #[test]
+    fn rejects_secret_fields_in_ai_providers_json() {
+        let bad = br#"{"providers":[{"id":"x","label":"X","base_url":"https://x/v1","api_key":"sk-leak"}]}"#;
+        assert!(matches!(parse_ai_providers_json(bad, "ai_providers.json"), Err(AddonError::SecretField { .. })));
+    }
+}
