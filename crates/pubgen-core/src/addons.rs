@@ -64,6 +64,8 @@ pub struct AddonManifest {
     #[serde(default)]
     pub description: String,
     #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
     pub profile: Option<String>,
     #[serde(default)]
     pub templates_dir: Option<String>,
