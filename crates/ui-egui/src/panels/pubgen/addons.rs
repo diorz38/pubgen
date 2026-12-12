@@ -212,15 +212,15 @@ pub fn remove_addon(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Open the Add-ons Manager dialog (`pubgen.manageAddons`).
+/// Open the dedicated Add-ons & Market page (`pubgen.manageAddons`).
 pub fn cmd_manage_addons(app: &mut DesignApp) -> Result<serde_json::Value, String> {
     if let Some(ctx) = app.egui_ctx.clone() {
-        super::with_state(&ctx, |st| {
-            st.dialog_addons_open = true;
-        });
+        let mut ws = super::workspace::get_state(&ctx);
+        ws.view = super::workspace::OrchestratorView::Addons;
+        super::workspace::set_state(&ctx, ws);
         ctx.request_repaint();
     }
-    Ok(serde_json::json!({ "dialog": "pubgenAddons", "open": true }))
+    Ok(serde_json::json!({ "page": "pubgenAddons", "open": true }))
 }
 
 /// Return installed add-ons as JSON (`pubgen.listAddons`).
@@ -416,4 +416,250 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
         }
     }
     st.dialog_addons_open = open && !close;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+enum AddonsPageTab {
+    #[default]
+    Installed,
+    BuiltIn,
+    Market,
+}
+
+fn addons_capability_labels(addon: &InstalledAddon) -> Vec<&'static str> {
+    let mut caps = Vec::new();
+    if addon.profile.is_some() {
+        caps.push("Profile");
+    }
+    if addon.manifest.templates_dir.is_some() {
+        caps.push("Templates");
+    }
+    if !addon.list_cover_templates().is_empty() {
+        caps.push("Covers");
+    }
+    if addon.thumbs_dir_path().is_some() {
+        caps.push("Thumbs");
+    }
+    if addon.maps_dir_path().is_some() {
+        caps.push("Maps");
+    }
+    if addon.glossary_path().is_some() {
+        caps.push("Glossary");
+    }
+    if addon.themes_path().is_some() {
+        caps.push("Themes");
+    }
+    if addon.ai_cover_presets_path().is_some() {
+        caps.push("AI Cover Presets");
+    }
+    if !addon.ai_providers.is_empty() {
+        caps.push("AI Presets");
+    }
+    caps
+}
+
+fn builtin_addon_cards() -> &'static [(&'static str, &'static str, &'static str, &'static [&'static str])] {
+    &[
+        (
+            "bps_brs",
+            "BPS Berita Resmi Statistik (BRS)",
+            "Default built-in BRS rules, profile, and cover template.",
+            &["Profile", "Extensions", "Covers"],
+        ),
+        (
+            "bps_dda",
+            "BPS Daerah Dalam Angka (DDA)",
+            "Default built-in DDA rules, profile, cover/page templates, thumbnails, and glossary.",
+            &["Profile", "Extensions", "Templates", "Covers", "Thumbs", "Glossary"],
+        ),
+        ("bps_general_report", "BPS General Report", "Default general statistical report profile.", &["Profile"]),
+        ("corporate_annual", "Corporate Annual Report", "Default corporate annual report profile.", &["Profile"]),
+        ("academic_monograph", "Academic Monograph", "Default academic monograph profile.", &["Profile"]),
+    ]
+}
+
+/// Render the full-page **Add-ons & Market** view inside the Orchestrator workspace.
+pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::workspace::OrchestratorWorkspaceState) {
+    let ctx = ui.ctx().clone();
+    let t = crate::theme::Tokens::get(&ctx);
+    let tab_id = egui::Id::unique("pubgen_addons_page_tab");
+    let query_id = egui::Id::unique("pubgen_addons_page_query");
+
+    let mut active_tab = ctx.data(|d| d.get_temp::<AddonsPageTab>(tab_id)).unwrap_or_default();
+    let mut query = ctx.data(|d| d.get_temp::<String>(query_id)).unwrap_or_default();
+    let mut status = super::with_state(&ctx, |st| st.addons_status.clone());
+    let mut should_install = false;
+    let mut should_reload = false;
+    let mut remove_id: Option<String> = None;
+
+    egui::Frame::NONE.fill(t.pasteboard).inner_margin(egui::Margin::symmetric(28, 22)).show(ui, |ui| {
+        // Header bar
+        ui.horizontal(|ui| {
+            if ui.button("← Home").clicked() {
+                ws.view = super::workspace::OrchestratorView::Home;
+            }
+            if !ws.cards.is_empty() && ui.button("Open Studio").clicked() {
+                ws.view = super::workspace::OrchestratorView::Studio;
+            }
+            ui.add_space(10.0);
+            ui.label(egui::RichText::new("Add-ons & Market").size(20.0).strong().color(t.text_strong));
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Refresh").clicked() {
+                    should_reload = true;
+                }
+                if ui.button("Install Add-on (.pgsaddon)…").clicked() {
+                    should_install = true;
+                }
+            });
+        });
+
+        ui.add_space(6.0);
+        if let Some(dir) = addons_dir() {
+            ui.label(egui::RichText::new(format!("Add-ons folder: {}", dir.display())).size(10.5).color(t.text_dim));
+        }
+        if let Some((msg, ok)) = &status {
+            let col = if *ok { t.success } else { egui::Color32::from_rgb(220, 80, 80) };
+            ui.label(egui::RichText::new(msg).size(11.0).color(col));
+        }
+
+        ui.add_space(12.0);
+
+        // Tabs + search row
+        ui.horizontal(|ui| {
+            let installed_count = installed_addons().len();
+            let builtin_count = builtin_addon_cards().len();
+            ui.selectable_value(&mut active_tab, AddonsPageTab::Installed, format!("Installed ({installed_count})"));
+            ui.selectable_value(&mut active_tab, AddonsPageTab::BuiltIn, format!("Built-in ({builtin_count})"));
+            ui.selectable_value(&mut active_tab, AddonsPageTab::Market, "Market (Coming Soon)");
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_sized([220.0, 24.0], egui::TextEdit::singleline(&mut query).hint_text("Search add-ons…"));
+            });
+        });
+
+        ui.separator();
+        ui.add_space(8.0);
+
+        let q = query.trim().to_ascii_lowercase();
+        egui::ScrollArea::vertical().show(ui, |ui| match active_tab {
+            AddonsPageTab::Installed => {
+                let list: Vec<InstalledAddon> = installed_addons()
+                    .into_iter()
+                    .filter(|a| {
+                        q.is_empty()
+                            || a.manifest.id.to_ascii_lowercase().contains(&q)
+                            || a.manifest.name.to_ascii_lowercase().contains(&q)
+                            || a.manifest.description.to_ascii_lowercase().contains(&q)
+                    })
+                    .collect();
+                if list.is_empty() {
+                    ui.group(|ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.label(egui::RichText::new("No external add-ons installed.").size(13.0).strong().color(t.text_strong));
+                        ui.add_space(4.0);
+                        ui.label(
+                            egui::RichText::new(
+                                "Install a .pgsaddon package to add custom publication profiles, cover templates, themes, maps, glossaries, or AI proxy presets without rebuilding PubGen Studio.",
+                            )
+                            .size(11.0)
+                            .color(t.text_dim),
+                        );
+                        ui.add_space(8.0);
+                        if ui.button("Install Add-on (.pgsaddon)…").clicked() {
+                            should_install = true;
+                        }
+                    });
+                } else {
+                    for addon in &list {
+                        ui.group(|ui| {
+                            ui.set_min_width(ui.available_width());
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(format!("{} v{}", addon.manifest.name, addon.manifest.version)).size(13.0).strong());
+                                ui.label(egui::RichText::new(format!("({})", addon.manifest.id)).size(10.5).color(t.text_dim));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.button("Remove").clicked() {
+                                        remove_id = Some(addon.manifest.id.clone());
+                                    }
+                                });
+                            });
+                            if !addon.manifest.description.is_empty() {
+                                ui.label(egui::RichText::new(&addon.manifest.description).size(11.0));
+                            }
+                            let caps = addons_capability_labels(addon);
+                            if !caps.is_empty() {
+                                ui.label(egui::RichText::new(format!("Provides: {}", caps.join(" · "))).size(10.0).color(t.text_dim));
+                            }
+                        });
+                        ui.add_space(6.0);
+                    }
+                }
+            }
+            AddonsPageTab::BuiltIn => {
+                for (id, name, desc, caps) in builtin_addon_cards() {
+                    if !q.is_empty()
+                        && !id.to_ascii_lowercase().contains(&q)
+                        && !name.to_ascii_lowercase().contains(&q)
+                        && !desc.to_ascii_lowercase().contains(&q)
+                    {
+                        continue;
+                    }
+                    ui.group(|ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(*name).size(13.0).strong().color(t.text_strong));
+                            ui.label(egui::RichText::new(format!("({id})")).size(10.5).color(t.text_dim));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.label(egui::RichText::new("Built-in").size(10.0).color(t.success));
+                            });
+                        });
+                        ui.label(egui::RichText::new(*desc).size(11.0));
+                        ui.label(egui::RichText::new(format!("Provides: {}", caps.join(" · "))).size(10.0).color(t.text_dim));
+                    });
+                    ui.add_space(6.0);
+                }
+            }
+            AddonsPageTab::Market => {
+                ui.group(|ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(egui::RichText::new("Add-ons Market — Coming Soon").size(14.0).strong().color(t.text_strong));
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "Browse and install curated .pgsaddon packages directly from the PubGen Studio registry: publication profiles, regional cover packs, GeoJSON maps, institutional glossaries, colour themes, and declarative AI proxy presets.",
+                        )
+                        .size(11.0)
+                        .color(t.text_dim),
+                    );
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Install Local .pgsaddon…").clicked() {
+                            should_install = true;
+                        }
+                    });
+                });
+            }
+        });
+    });
+
+    if should_reload {
+        reload_addons();
+        status = Some(("Refreshed add-on list".to_string(), true));
+    }
+    if should_install {
+        let _ = cmd_install_addon(app, &serde_json::Value::Null);
+    }
+    if let Some(id) = remove_id {
+        match remove_addon(&id) {
+            Ok(()) => status = Some((format!("Removed add-on '{id}'"), true)),
+            Err(err) => status = Some((format!("Remove failed: {err}"), false)),
+        }
+    }
+    super::with_state(&ctx, |st| {
+        st.addons_status = status;
+    });
+    ctx.data_mut(|d| {
+        d.insert_temp(tab_id, active_tab);
+        d.insert_temp(query_id, query);
+    });
 }

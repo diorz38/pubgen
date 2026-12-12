@@ -505,6 +505,7 @@ pub enum OrchestratorView {
     #[default]
     Home,
     Studio,
+    Addons,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

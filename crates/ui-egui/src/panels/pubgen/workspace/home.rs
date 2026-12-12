@@ -614,6 +614,18 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                             state.view = OrchestratorView::Studio;
                         }
                     }
+
+                    let addons_label = "Add-ons & Market";
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(addons_label).size(HOME_BUTTON))
+                                .corner_radius(HOME_PILL_RADIUS)
+                                .min_size(vec2(0.0, 32.0)),
+                        )
+                        .clicked()
+                    {
+                        state.view = OrchestratorView::Addons;
+                    }
                 });
 
                 ui.add_space(28.0);
@@ -732,6 +744,12 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
 
     if state.view == OrchestratorView::Home {
         render_orchestrator_home(app, ui, &mut state, &t, &lang);
+        set_state(ui.ctx(), state);
+        return;
+    }
+
+    if state.view == OrchestratorView::Addons {
+        crate::dock::pubgen::addons::show_addons_page(app, ui, &mut state);
         set_state(ui.ctx(), state);
         return;
     }
