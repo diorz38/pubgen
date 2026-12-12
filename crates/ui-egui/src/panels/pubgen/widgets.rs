@@ -179,6 +179,12 @@ fn render_profile_switcher_row(ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
                     changed_profile_id = Some(p.id.clone());
                 }
             }
+            for p in super::addons::addon_profiles() {
+                let is_sel = st.active_profile_id == p.id;
+                if ui.selectable_label(is_sel, format!("{} (Add-on)", p.name)).clicked() {
+                    changed_profile_id = Some(p.id.clone());
+                }
+            }
             if let Some(ref cust) = st.profile_custom {
                 let is_sel = st.active_profile_id == "custom";
                 if ui.selectable_label(is_sel, &cust.name).clicked() {
@@ -192,6 +198,8 @@ fn render_profile_switcher_row(ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
                 if let Some(ref c) = st.profile_custom.clone() {
                     st.apply_profile(c.clone(), true);
                 }
+            } else if let Some(addon_prof) = super::addons::find_addon_profile(&new_id) {
+                st.apply_profile(addon_prof, true);
             } else {
                 let p = super::profiles::ProfileManager::get_profile(&new_id);
                 st.apply_profile(p, true);

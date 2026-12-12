@@ -115,6 +115,16 @@ pub fn resolve_template_path_spec(catalog_path: &str, spec: &str) -> Option<Stri
         }
     }
 
+    // 2b. Check installed add-ons' templates before falling back to bundled assets/templates
+    if let Some(found) = super::addons::resolve_addon_template_path(clean) {
+        return Some(found);
+    }
+    if let Some(alias) = alias_opt
+        && let Some(found) = super::addons::resolve_addon_template_path(alias)
+    {
+        return Some(found);
+    }
+
     // 3. Search in standard assets/templates root
     let mut root_candidates = vec![
         std::path::PathBuf::from("assets/templates"),

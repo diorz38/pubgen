@@ -556,6 +556,23 @@ fn simentor_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetup
 /// A custom OpenAI-compatible endpoint: base URL (scheme required, never guessed),
 /// optional key, model — mirrored from `groq_pane` with the endpoint field added.
 fn custom_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDialog, ui: &mut egui::Ui) {
+    let presets = super::super::addons::addon_ai_presets();
+    if !presets.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Add-on presets:").size(10.0));
+            for preset in &presets {
+                if ui.small_button(&preset.label).clicked() {
+                    dialog.custom_base_url = preset.base_url.clone();
+                    if let Some(ref model) = preset.default_model {
+                        dialog.custom_model = model.clone();
+                    }
+                    dialog.custom_models.clear();
+                    dialog.custom_models_error = None;
+                }
+            }
+        });
+        ui.add_space(4.0);
+    }
     ui.horizontal(|ui| {
         ui.label("Base URL:");
         ui.add(egui::TextEdit::singleline(&mut dialog.custom_base_url).hint_text("https://api.example.com/v1").desired_width(220.0))
