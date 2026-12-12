@@ -495,6 +495,32 @@ pub fn remove_addon(id: &str, addons_dir: &Path) -> Result<(), AddonError> {
     Ok(())
 }
 
+/// Embedded declarative extensions for the built-in `bps_brs` default add-on.
+pub const BUNDLED_BPS_BRS_EXTENSIONS: &str = include_str!("../../../assets/addons/bps_brs/extensions.json");
+
+/// Embedded declarative extensions for the built-in `bps_dda` default add-on.
+pub const BUNDLED_BPS_DDA_EXTENSIONS: &str = include_str!("../../../assets/addons/bps_dda/extensions.json");
+
+/// Load the declarative 4-block extensions for a built-in default add-on (`bps_brs` / `bps_dda`).
+pub fn builtin_addon_extensions(profile_id: &str) -> Option<AddonProfileExtensions> {
+    let raw = match profile_id.trim() {
+        "bps_brs" => BUNDLED_BPS_BRS_EXTENSIONS,
+        "bps_dda" => BUNDLED_BPS_DDA_EXTENSIONS,
+        _ => return None,
+    };
+    serde_json::from_str(raw).ok()
+}
+
+/// Look up a declared slot character budget from a built-in default add-on.
+pub fn slot_budget_for_profile(profile_id: &str, slot_name: &str) -> Option<usize> {
+    let ext = builtin_addon_extensions(profile_id)?;
+    ext.slots
+        .iter()
+        .find(|s| s.name == slot_name)
+        .and_then(|s| s.budget)
+        .or_else(|| ext.slots.iter().find(|s| s.name == "role.default").and_then(|s| s.budget))
+}
+
 /// Search installed add-ons in order and return the first matching template path.
 pub fn resolve_addon_template(addons: &[InstalledAddon], relative_spec: &str) -> Option<PathBuf> {
     addons.iter().find_map(|addon| addon.resolve_template(relative_spec))
@@ -611,5 +637,25 @@ mod tests {
     fn rejects_secret_fields_in_ai_providers_json() {
         let bad = br#"{"providers":[{"id":"x","label":"X","base_url":"https://x/v1","api_key":"sk-leak"}]}"#;
         assert!(matches!(parse_ai_providers_json(bad, "ai_providers.json"), Err(AddonError::SecretField { .. })));
+    }
+
+    #[test]
+    fn builtin_brs_and_dda_extensions_parse_cleanly() {
+        let brs = builtin_addon_extensions("bps_brs").unwrap();
+        assert_eq!(brs.header_footer.as_ref().unwrap().style, "hf-brs");
+        assert!(brs.header_footer.as_ref().unwrap().folio_outside_inner_margin);
+        assert_eq!(brs.paragraph_layout.as_ref().unwrap().columns, 1);
+        assert_eq!(slot_budget_for_profile("bps_brs", "cover_headline"), Some(60));
+        assert_eq!(slot_budget_for_profile("bps_brs", "role.narrative_body"), Some(280));
+
+        let dda = builtin_addon_extensions("bps_dda").unwrap();
+        assert_eq!(dda.header_footer.as_ref().unwrap().style, "hf-dda");
+        assert_eq!(dda.page_numbering.as_ref().unwrap().front_matter_style.as_deref(), Some("lowerRoman"));
+        assert_eq!(dda.page_numbering.as_ref().unwrap().body_style.as_deref(), Some("arabic"));
+        assert_eq!(dda.paragraph_layout.as_ref().unwrap().columns, 2);
+        assert!(dda.paragraph_layout.as_ref().unwrap().bilingual_paired_columns);
+        assert_eq!(slot_budget_for_profile("bps_dda", "cover_agency"), Some(80));
+        assert_eq!(slot_budget_for_profile("bps_dda", "role.table_title"), Some(160));
+        assert!(builtin_addon_extensions("unknown").is_none());
     }
 }

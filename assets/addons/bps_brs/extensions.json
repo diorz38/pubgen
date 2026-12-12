@@ -1,0 +1,51 @@
+{
+  "header_footer": {
+    "style": "hf-brs",
+    "double_sided": true,
+    "header_single": "",
+    "header_left": "",
+    "header_right": "",
+    "footer_single": "{title}\n{nopub}",
+    "footer_left": "{title}\n{nopub}",
+    "footer_right": "{title}\n{nopub}",
+    "header_rule": false,
+    "footer_rule": false,
+    "top_accent_bar": false,
+    "font_family": "Raleway",
+    "font_size_pt": 10.0,
+    "folio_outside_inner_margin": true
+  },
+  "page_numbering": {
+    "front_matter_style": "arabic",
+    "front_matter_start": 1,
+    "body_style": "arabic",
+    "body_start": 1,
+    "exclude_back_cover": true
+  },
+  "paragraph_layout": {
+    "columns": 1,
+    "bilingual_paired_columns": false,
+    "heading_font": "Raleway",
+    "heading_size_pt": 14.0,
+    "body_font": "Lato",
+    "body_size_pt": 9.5,
+    "space_after_pt": 4.0,
+    "tight_wrap_images": false,
+    "anchor_signature": false
+  },
+  "slots": [
+    { "name": "cover_headline", "budget": 60, "required": true },
+    { "name": "ringkasan_eksekutif", "budget": 280, "required": true },
+    { "name": "catatan_kaki_tabel", "budget": 150, "required": false },
+    { "name": "role.cover_title", "budget": 60, "required": true },
+    { "name": "role.narrative_title", "budget": 80, "required": false },
+    { "name": "role.narrative_body", "budget": 280, "required": false },
+    { "name": "role.table_title", "budget": 150, "required": false },
+    { "name": "role.table_note", "budget": 150, "required": false },
+    { "name": "role.table_header", "budget": 40, "required": false },
+    { "name": "role.table_row_label", "budget": 50, "required": false },
+    { "name": "role.chart_series", "budget": 35, "required": false },
+    { "name": "role.image_caption", "budget": 120, "required": false },
+    { "name": "role.default", "budget": 100, "required": false }
+  ]
+}

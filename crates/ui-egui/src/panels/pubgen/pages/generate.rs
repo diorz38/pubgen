@@ -658,28 +658,26 @@ fn finalize_generated_document(app: &mut DesignApp, st: &PubgenState, is_facing:
 
     if is_dda || is_brs {
         let mut hf_st = st.clone();
-        if is_dda {
-            hf_st.hf_style = "hf-dda".into();
+        let addon_id = if is_dda { "bps_dda" } else { "bps_brs" };
+        if let Some(hf) = pubgen_core::addons::builtin_addon_extensions(addon_id).and_then(|e| e.header_footer) {
+            hf_st.hf_style = hf.style;
             hf_st.hf_sided = 0;
-            hf_st.hf_header_single = "{section}\u{e006}{page}".into();
-            hf_st.hf_header_left = "{section}\u{e006}{page}".into();
-            hf_st.hf_header_right = "{page}\u{e006}{section}".into();
-            let dda_footer = crate::dock::pubgen::header_footer::resolve_dda_footer_text(&hf_st);
-            hf_st.hf_footer_single = dda_footer.clone();
-            hf_st.hf_footer_left = dda_footer.clone();
-            hf_st.hf_footer_right = dda_footer;
-            hf_st.hf_header_rule = false;
-            hf_st.hf_footer_rule = false;
-            hf_st.hf_top_accent_bar = false;
-        } else {
-            hf_st.hf_style = "hf-brs".into();
-            hf_st.hf_sided = 0;
-            hf_st.hf_header_single.clear();
-            hf_st.hf_header_left.clear();
-            hf_st.hf_header_right.clear();
-            hf_st.hf_footer_single = "{title}\n{nopub}".into();
-            hf_st.hf_footer_left = "{title}\n{nopub}".into();
-            hf_st.hf_footer_right = "{title}\n{nopub}".into();
+            hf_st.hf_header_single = hf.header_single;
+            hf_st.hf_header_left = hf.header_left;
+            hf_st.hf_header_right = hf.header_right;
+            if is_dda {
+                let dda_footer = crate::dock::pubgen::header_footer::resolve_dda_footer_text(&hf_st);
+                hf_st.hf_footer_single = dda_footer.clone();
+                hf_st.hf_footer_left = dda_footer.clone();
+                hf_st.hf_footer_right = dda_footer;
+            } else {
+                hf_st.hf_footer_single = hf.footer_single;
+                hf_st.hf_footer_left = hf.footer_left;
+                hf_st.hf_footer_right = hf.footer_right;
+            }
+            hf_st.hf_header_rule = hf.header_rule;
+            hf_st.hf_footer_rule = hf.footer_rule;
+            hf_st.hf_top_accent_bar = hf.top_accent_bar;
         }
         let _ = crate::dock::pubgen::header_footer::execute_apply_header_footer(app, &hf_st);
     }

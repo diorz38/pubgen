@@ -370,3 +370,7 @@ backend keeps the same files; hashes and upstream licence notices are retained h
 | `packaging/windows/msix/Assets/Square44x44Logo.png` | PubGen contributors (authored) | rendered from `assets/app-icon/pgs_icon.svg` | CC0-1.0 | Windows MSIX package app list icon (44x44) |
 | `packaging/windows/msix/Assets/StoreLogo.png` | PubGen contributors (authored) | rendered from `assets/app-icon/pgs_icon.svg` | CC0-1.0 | Windows MSIX Store logo |
 | `packaging/windows/msix/Assets/Wide310x150Logo.png` | PubGen contributors (authored) | rendered from `assets/app-icon/pgs_icon.svg` | CC0-1.0 | Windows MSIX wide tile icon (310x150) |
+| `assets/addons/bps_brs/addon.json` | PubGen contributors (authored) | built-in default add-on manifest for BPS BRS | CC0-1.0 | Built-in publication add-on |
+| `assets/addons/bps_brs/extensions.json` | PubGen contributors (authored) | built-in default add-on rules (header/footer, numbering, paragraph layout, slots) for BPS BRS | CC0-1.0 | Built-in publication add-on |
+| `assets/addons/bps_dda/addon.json` | PubGen contributors (authored) | built-in default add-on manifest for BPS DDA | CC0-1.0 | Built-in publication add-on |
+| `assets/addons/bps_dda/extensions.json` | PubGen contributors (authored) | built-in default add-on rules (header/footer, numbering, paragraph layout, slots) for BPS DDA | CC0-1.0 | Built-in publication add-on |
