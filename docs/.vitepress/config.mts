@@ -31,6 +31,7 @@ export default defineConfig({
           text: 'Pengenalan',
           items: [
             { text: 'Apa itu PGS?', link: '/guide/01-pengenalan' },
+            { text: 'Content Workbook', link: '/guide/16-workbook' },
             { text: 'Sampul Publikasi', link: '/guide/02-cover' },
           ],
         },
