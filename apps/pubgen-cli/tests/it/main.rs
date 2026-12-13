@@ -1,4 +1,4 @@
-//! End-to-end checks of the `build` command: exit codes and the report it prints.
+//! End-to-end checks of the `build` and `catalog` commands: exit codes, artifacts and the report.
 //!
 //! These drive the real binary, so they prove what a caller sees, not what the functions return.
 
@@ -141,4 +141,131 @@ fn a_build_missing_its_asset_exits_2_and_writes_no_pdf() {
     assert_eq!(fault["card"], "IMG1", "the finding names the card: {report}");
     let errors = report["errors"].as_array().expect("errors");
     assert!(errors.iter().any(|error| error.as_str().is_some_and(|text| text.contains("export skipped"))), "the errors say why: {report}");
+}
+
+// ---- M3 W3.4: the catalog mapping is imported once, from the CSV that names the columns ----
+
+/// The catalog CSV that ships beside the BRS sample.
+fn catalog_csv() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plan/pubgen/samples/brs/ntp202610_catalog.csv")
+}
+
+/// A writable copy of the BRS container, so a test can import into it.
+fn container_copy(dir: &Path) -> PathBuf {
+    let dest = dir.join("brs.pubgen");
+    std::fs::copy(brs_sample(), &dest).expect("copy the sample container");
+    dest
+}
+
+fn entries(path: &Path) -> Vec<String> {
+    let file = std::fs::File::open(path).expect("container");
+    let mut archive = zip::ZipArchive::new(file).expect("zip reader");
+    (0..archive.len()).map(|i| archive.by_index(i).expect("entry").name().expect("entry name").to_string()).collect()
+}
+
+#[test]
+fn catalog_derives_the_mapping_writes_it_and_keeps_every_entry() {
+    let dir = scratch("catalog-write");
+    let project = container_copy(&dir);
+    let before = entries(&project);
+    let output = Command::new(env!("CARGO_BIN_EXE_pgs-cli"))
+        .arg("catalog")
+        .arg(&project)
+        .arg("--catalog")
+        .arg(catalog_csv())
+        .arg("--write")
+        .arg("--force")
+        .arg("--json")
+        .output()
+        .expect("run pubgen-cli");
+    assert_eq!(output.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let report: serde_json::Value = serde_json::from_str(String::from_utf8_lossy(&output.stdout).trim()).expect("mapping JSON");
+    assert_eq!(report["written"], true, "{report}");
+    // The legacy header row names its columns, so the roles must come back by name, never by index.
+    assert_eq!(report["mapping"]["file"], "file", "{report}");
+    assert_eq!(report["mapping"]["kind"], "type", "{report}");
+    // A monoglot catalog has no bilingual or template column: the report says so instead of guessing.
+    let unresolved: Vec<&str> = report["unresolved"].as_array().expect("unresolved").iter().filter_map(|v| v.as_str()).collect();
+    assert!(unresolved.contains(&"title_en"), "{unresolved:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("required column(s) are not in"), "the run says which roles are missing");
+    // The mapping is in the container now.
+    let opened = pubgen_core::open_pubgen(&project).expect("reopen the container");
+    assert_eq!(opened.manifest.catalog.as_ref().and_then(|m| m.get(pubgen_core::CatalogRole::File)), Some("file"));
+    // The writer models `text/`, not the legacy `md/` mirror the old packages carried, so --force is
+    // what let the rewrite happen and the report has to name what it cost.
+    let dropped: Vec<&str> = report["dropped"].as_array().expect("dropped").iter().filter_map(|v| v.as_str()).collect();
+    assert!(dropped.contains(&"md/POINT.md"), "the report names the entries the rewrite dropped: {dropped:?}");
+    assert!(dropped.iter().all(|name| name.starts_with("md/")), "only the legacy mirrors go: {dropped:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("dropped"), "the run says it dropped something");
+    let after = entries(&project);
+    for name in &before {
+        if dropped.contains(&name.as_str()) {
+            continue;
+        }
+        assert!(after.contains(name), "{name} survived the rewrite: {after:?}");
+    }
+    assert!(after.contains(&"text/POINT.md".to_string()), "the modelled copy survives: {after:?}");
+    // The write normalises the container: the `md/` mirrors become `text/`, and `save_pubgen` always
+    // writes a translation memory even when the container had none. Any other new entry would mean
+    // the reader and the writer disagree about what a container holds.
+    let added: Vec<&String> = after.iter().filter(|name| !before.contains(name)).collect();
+    assert!(
+        added.iter().all(|name| name.as_str() == "translation_memory.json" || name.starts_with("text/")),
+        "unexpected entries after the rewrite: {added:?}"
+    );
+}
+
+#[test]
+fn catalog_without_write_leaves_the_container_untouched() {
+    let dir = scratch("catalog-read");
+    let project = container_copy(&dir);
+    let before = entries(&project);
+    let before_len = std::fs::metadata(&project).expect("metadata").len();
+    let output = Command::new(env!("CARGO_BIN_EXE_pgs-cli"))
+        .arg("catalog")
+        .arg(&project)
+        .arg("--catalog")
+        .arg(catalog_csv())
+        .output()
+        .expect("run pubgen-cli");
+    assert_eq!(output.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("kind") && stdout.contains("file"), "the derived mapping is printed: {stdout}");
+    assert!(pubgen_core::open_pubgen(&project).expect("reopen").manifest.catalog.is_none(), "reading must not write");
+    assert_eq!(entries(&project), before);
+    assert_eq!(std::fs::metadata(&project).expect("metadata").len(), before_len);
+}
+
+#[test]
+fn catalog_without_the_flag_is_refused_before_anything_happens() {
+    let dir = scratch("catalog-no-flag");
+    let project = container_copy(&dir);
+    let output = Command::new(env!("CARGO_BIN_EXE_pgs-cli")).arg("catalog").arg(&project).output().expect("run pubgen-cli");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--catalog"), "the refusal names the missing flag");
+    assert!(pubgen_core::open_pubgen(&project).expect("reopen").manifest.catalog.is_none());
+}
+
+// W3.4: a rewrite that would drop what the writer does not model must refuse by default, so importing
+// a catalog cannot quietly strip a user's project. The BRS sample carries `md/` mirrors of its `text/`
+// narratives, which `save_pubgen` does not write back.
+#[test]
+fn catalog_write_refuses_to_drop_entries_the_writer_does_not_model() {
+    let dir = scratch("catalog-refuse");
+    let project = container_copy(&dir);
+    let before = entries(&project);
+    let output = Command::new(env!("CARGO_BIN_EXE_pgs-cli"))
+        .arg("catalog")
+        .arg(&project)
+        .arg("--catalog")
+        .arg(catalog_csv())
+        .arg("--write")
+        .output()
+        .expect("run pubgen-cli");
+    assert_eq!(output.status.code(), Some(1), "a lossy rewrite is refused");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("would drop") && stderr.contains("md/POINT.md"), "the refusal names the entries: {stderr}");
+    assert_eq!(entries(&project), before, "the container is untouched");
+    assert!(pubgen_core::open_pubgen(&project).expect("reopen").manifest.catalog.is_none());
+    assert!(!dir.join("brs.pubgen.new").exists(), "the staged rewrite is removed");
 }

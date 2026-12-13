@@ -6,6 +6,7 @@
 //! pubgen-cli info <MANIFEST>
 //! pubgen-cli validate <MANIFEST>
 //! pubgen-cli translate <PROJECT.pubgen> [OPTIONS]
+//! pubgen-cli catalog <PROJECT.pubgen> --catalog <FILE.csv> [--write] [--json]
 //! pubgen-cli profiles
 //! pubgen-cli --version
 //! ```
@@ -20,6 +21,8 @@ use std::time::{Duration, Instant};
 use designcraft_translate::mask::{mask as mask_text, unmask_tolerant};
 use designcraft_translate::{Lang, OnlineTranslator};
 use pubgen_compile::{BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, report_to_json};
+use pubgen_core::catalog::{CatalogMapping, CatalogRole};
+use pubgen_core::csv_matrix::{detect_delimiter, parse_csv_content_with_delim};
 use pubgen_core::glossary_fix;
 use pubgen_core::translation::{TmEntry, TmOrigin, TranslationMemory, now_stamp};
 use pubgen_core::translation_units::{TransUnit, collect_units};
@@ -36,6 +39,7 @@ usage: pubgen-cli build <PROJECT.pubgen> [OPTIONS]
        pubgen-cli info <MANIFEST>
        pubgen-cli validate <MANIFEST>
        pubgen-cli translate <PROJECT.pubgen> [OPTIONS]
+       pubgen-cli catalog <PROJECT.pubgen> --catalog <FILE.csv> [--write] [--json]
        pubgen-cli profiles
        pubgen-cli --version
 
@@ -65,6 +69,12 @@ Compile options:
   --timeout <SECONDS>        Connection/compile timeout in seconds (default: 30)
   --profile <PROFILE_ID>     Override publication profile (bps_brs, bps_dda, generic_book, generic_report)
 
+Catalog options:
+  --catalog <PATH>           The catalog CSV/TSV whose header row names the columns
+  --write                    Store the derived mapping in the container's manifest
+  --force                    With --write, accept losing entries the writer does not model
+  --json                     Print the derived mapping as JSON on stdout
+
 Translate options:
   --provider <NAME>          groq, custom or local (offline is not built into this CLI)
   --base-url <URL>           OpenAI-compatible endpoint (required for custom and local)
@@ -89,6 +99,7 @@ fn main() {
         Some("translate") => {
             report(parse_translate_args(&args[1..]).and_then(|translate| run_translate(&translate)).and_then(print_translate_report))
         }
+        Some("catalog") => report(run_catalog(&args[1..])),
         Some("profiles") => report(run_profiles()),
         _ => {
             eprintln!("{USAGE}");
@@ -519,6 +530,162 @@ fn run_profiles() -> Result<(), String> {
             prof.geometry.margin_right_mm,
             if prof.geometry.facing_pages { "Yes" } else { "No" },
         );
+    }
+    Ok(())
+}
+
+/// Header names that name the three roles the legacy GUI read by position (its catalog columns 0/1/2).
+const POSITIONAL_ROLE_ALIASES: &[(CatalogRole, &[&str])] =
+    &[(CatalogRole::Kind, &["type", "kind", "jenis"]), (CatalogRole::Number, &["number", "no", "nomor"]), (CatalogRole::Title, &["title", "judul"])];
+
+/// The member names a container holds, so a rewrite can be measured against the original.
+fn container_entries(path: &Path) -> Result<Vec<String>, CliError> {
+    let file = std::fs::File::open(path).map_err(|e| CliError::Fail(format!("{}: {e}", path.display())))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| CliError::Fail(format!("{}: {e}", path.display())))?;
+    let mut names = Vec::new();
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).map_err(|e| CliError::Fail(format!("{}: {e}", path.display())))?;
+        let name = entry.name().map_err(|e| CliError::Fail(format!("{}: {e}", path.display())))?;
+        names.push(name.to_string());
+    }
+    Ok(names)
+}
+/// CLI options for the `catalog` command.
+struct CatalogArgs {
+    project: PathBuf,
+    catalog: PathBuf,
+    write: bool,
+    force: bool,
+    json: bool,
+}
+
+fn parse_catalog_args(args: &[String]) -> Result<CatalogArgs, String> {
+    let mut project: Option<PathBuf> = None;
+    let mut catalog: Option<PathBuf> = None;
+    let mut write = false;
+    let mut force = false;
+    let mut json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--catalog" => {
+                i = i.saturating_add(1);
+                catalog = Some(PathBuf::from(option_value(args, i, "--catalog")?));
+            }
+            "--write" => write = true,
+            "--force" => force = true,
+            "--json" => json = true,
+            a if a.starts_with('-') => return Err(format!("unknown option {a}")),
+            a if project.is_none() => project = Some(PathBuf::from(a)),
+            a => return Err(format!("unexpected argument {a}")),
+        }
+        i = i.saturating_add(1);
+    }
+    Ok(CatalogArgs {
+        project: project.ok_or("missing PROJECT (.pubgen)")?,
+        catalog: catalog.ok_or("missing --catalog <FILE.csv or FILE.tsv>")?,
+        write,
+        force,
+        json,
+    })
+}
+
+/// `catalog`: derive an explicit catalog mapping from a catalog CSV's header row and, with `--write`,
+/// store it in the container's manifest (roadmap M3 W3.4).
+///
+/// The mapping is printed either way, and the roles the headers did not name are printed as warnings:
+/// a derived mapping nobody sees is the silent guessing the explicit schema exists to remove.
+fn run_catalog(args: &[String]) -> Result<(), CliError> {
+    let opts = parse_catalog_args(args)?;
+    let bytes = std::fs::read(&opts.catalog).map_err(|e| CliError::Fail(format!("{}: {e}", opts.catalog.display())))?;
+    let text = String::from_utf8(bytes).map_err(|_| CliError::Fail(format!("{}: not UTF-8 text", opts.catalog.display())))?;
+    let rows = parse_csv_content_with_delim(&text, detect_delimiter(&text));
+    let headers = rows.first().cloned().unwrap_or_default();
+    if headers.is_empty() {
+        return Err(CliError::Fail(format!("{}: no header row", opts.catalog.display())));
+    }
+    let (mut mapping, warnings) = CatalogMapping::from_headers(&headers);
+    for (role, aliases) in POSITIONAL_ROLE_ALIASES {
+        if mapping.get(*role).is_some() {
+            continue;
+        }
+        let found = headers.iter().find(|header| {
+            let header = header.trim();
+            aliases.iter().any(|alias| header.eq_ignore_ascii_case(alias))
+        });
+        if let Some(header) = found {
+            mapping.set(*role, header.clone());
+        }
+    }
+    let unresolved: Vec<&str> = CatalogRole::REQUIRED.iter().filter(|role| mapping.get(**role).is_none()).map(|role| role.as_str()).collect();
+    let missing_optional: Vec<&str> = CatalogRole::ALL
+        .iter()
+        .filter(|role| !CatalogRole::REQUIRED.contains(role) && mapping.get(**role).is_none())
+        .map(|role| role.as_str())
+        .collect();
+    if !unresolved.is_empty() {
+        eprintln!("pubgen-cli: {} required column(s) are not in {}: {}", unresolved.len(), opts.catalog.display(), unresolved.join(", "));
+    }
+    if !missing_optional.is_empty() && !opts.json {
+        eprintln!("pubgen-cli: optional column(s) this catalog does not have: {}", missing_optional.join(", "));
+    }
+    let mut dropped: Vec<String> = Vec::new();
+    if opts.write {
+        let before = container_entries(&opts.project)?;
+        let mut opened = pubgen_core::open_pubgen(&opts.project).map_err(|e| CliError::Fail(format!("{}: {e}", opts.project.display())))?;
+        opened.manifest.catalog = Some(mapping.clone());
+        // Write beside the container first: `save_pubgen` models only the parts it knows, so the
+        // rewrite has to be measured against the original before it replaces it.
+        let staged = opts.project.with_extension("pubgen.new");
+        pubgen_core::save_pubgen(&staged, &opened.manifest, &opened.metadata, &opened.glossary, &opened.tm, &opened.content)
+            .map_err(|e| CliError::Fail(format!("{}: {e}", staged.display())))?;
+        let after = container_entries(&staged)?;
+        dropped = before.into_iter().filter(|name| !after.contains(name)).collect();
+        if !dropped.is_empty() && !opts.force {
+            let _ = std::fs::remove_file(&staged);
+            return Err(CliError::Fail(format!(
+                "{}: this rewrite would drop {} entr{} the container holds but `save_pubgen` does not model ({}); copy the project first and pass --force to accept that, or import the catalog by hand",
+                opts.project.display(),
+                dropped.len(),
+                if dropped.len() == 1 { "y" } else { "ies" },
+                dropped.join(", ")
+            )));
+        }
+        if !dropped.is_empty() {
+            eprintln!(
+                "pubgen-cli: warning: dropped {} legacy entr{} the writer does not model: {}",
+                dropped.len(),
+                if dropped.len() == 1 { "y" } else { "ies" },
+                dropped.join(", ")
+            );
+        }
+        std::fs::rename(&staged, &opts.project).map_err(|e| CliError::Fail(format!("{}: {e}", opts.project.display())))?;
+    }
+    if opts.json {
+        println!(
+            "{}",
+            json!({
+                "project": opts.project.display().to_string(),
+                "catalog": opts.catalog.display().to_string(),
+                "written": opts.write,
+                "mapping": mapping,
+                "warnings": warnings,
+                "unresolved": unresolved,
+                "dropped": dropped,
+            })
+        );
+    } else {
+        println!(
+            "{}: {} column(s) mapped{}",
+            opts.catalog.display(),
+            mapping.len(),
+            if opts.write { format!(", written into {}", opts.project.display()) } else { String::new() }
+        );
+        for role in CatalogRole::ALL {
+            if let Some(header) = mapping.get(role) {
+                println!("  {:<12} <- {header}", role.as_str());
+            }
+        }
     }
     Ok(())
 }
