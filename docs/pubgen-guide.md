@@ -976,6 +976,15 @@ Exit code `0` means success, or a `partial` build with no preflight error; `2` m
 The report is the machine-readable part: `status` (`success`/`partial`/`failed`), `pages`, `chapters[]`, `outputs`, `elapsedMs`, `warnings`, `errors`, and `diagnostics[]` where each finding carries a stable `code`, its `stage`, the `message` and, when it is about one card, the card `id`. Every file the build wrote is named in `outputs`; a channel it skipped names its reason in `errors`.
 
 The PDF carries `created` = the build time, so two runs are not byte-identical; the test suite pins the stamp and compares fixture bytes. Page count, chapter counts and text are stable across runs.
+### Importing the catalog mapping
+
+Older projects guess which catalog column means what: columns 0-6 were read by position, with aliases and a `999` sentinel for the optional ones. The schema now carries the mapping explicitly, and one command imports it from the catalog CSV that ships **beside** the container (the catalog was consumed at package time, so a `.pubgen` cannot derive it by itself):
+
+```sh
+pubgen-cli catalog "C:/Projects/NTP/BRS_NTO.pubgen" --catalog "C:/Projects/NTP/ntp202610_catalog.csv" --write --json
+```
+
+It prints the derived roles (`file <- Berkas`), warns about the roles the header row does not name — a monoglot catalog has no `title_en`, `file_en`, `template` or `note` column, and the run says so rather than inventing them — and, without `--write`, changes nothing. With `--write` it stores the mapping in `pubgen.json`. A rewrite that would drop entries the writer does not model (the legacy `md/` mirror of `text/`) is **refused** unless `--force` is passed, so importing a catalog cannot quietly strip a project; the report lists what was dropped either way.
 ### The manifest
 
 ```json

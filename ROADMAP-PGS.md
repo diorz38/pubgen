@@ -7,6 +7,13 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **W3.4 (M3) — impor pemetaan katalog** lewat `pubgen-cli catalog` (commit `c377cd82b`):
+  - ***Perintah:*** `pubgen-cli catalog <project.pubgen> --catalog <FILE.csv> [--write] [--force] [--json]` menurunkan peran dari baris header (`CatalogMapping::from_headers`), mengisi `kind`/`number`/`title` dari nama kolom yang dulu dibaca posisional oleh GUI, mencetak pemetaan, dan memperingatkan setiap peran yang tidak disebut header.
+  - ***Temuan nyata:*** menulis ulang container lewat `save_pubgen` **menghilangkan** entri yang tidak dimodelkannya — contoh BRS menyimpan cermin `md/*.md` (writer hanya menulis `text/*.md`) dan selalu menambah `translation_memory.json`. Karena itu `--write` menulis ke berkas sementara, membandingkan daftar entri, dan **menolak** (exit 1) bila ada yang akan hilang; `--force` menerima dan melaporkan daftar `dropped`.
+  - ***Uji:*** 9 tes integrasi `apps/pubgen-cli/tests/it` (3 baru) — pemetaan tersimpan dan entri lain bertahan, penolakan tanpa `--force` tidak mengubah container, mode baca tidak menulis apa pun.
+  - ***Catatan premis:*** katalog tidak ada di dalam container (hanya `format_version/name/template/slots`); CSV katalog berada di sebelah berkas, jadi migrasi "saat dibuka" tidak mungkin.
+  - ***Pemeriksaan:*** `cargo test -p pubgen-cli` lulus; `cargo clippy -p pubgen-cli --all-targets -- -D warnings` bersih; `cargo fmt -p pubgen-cli` bersih.
+  - ***Dokumen:*** `README-PUBGEN.md` (langkah 4 alur CLI dan baris limit), `docs/pubgen-guide.md` §10 (bagian “Importing the catalog mapping”).
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **Bukti M2 tuntas** — lantai resolusi cetak dibuktikan, sekaligus dua **koreksi premis** di M3 (commit `91378a881`):
   - ***Lantai 300/150 ppi:*** uji integrasi `the_print_floor_reports_a_low_resolution_image_the_digital_profile_accepts` menempatkan satu gambar 32×32 px ber-`pHYs` 200 dpi; build print memunculkan satu warning `preflight: lowResolution: page 1: rendah.png: effective 200 ppi (< 300) (item 17)`, build `--digital` tidak. PDF tetap ditulis di kedua build (status `partial`).
   - ***Temuan penting (koreksi):*** engine menandai temuan itu `severity: "warning"` (`crates/engine/src/cmd/preflight.rs:652`), jadi `errors` kosong dan build **tidak** digagalkan; hanya `--strict` yang menolaknya. Lantai resolusi melindungi pembaca laporan, bukan pengguna yang mengabaikannya — dicatat di W2.3.
