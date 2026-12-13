@@ -6884,6 +6884,7 @@ version = "0.22.0-pgs.0.10.7"
 dependencies = [
  "designcraft-doc",
  "designcraft-engine",
+ "designcraft-pdf",
  "pubgen-core",
  "serde",
  "serde_json",

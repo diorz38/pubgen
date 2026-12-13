@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use designcraft_translate::mask::{mask as mask_text, unmask_tolerant};
 use designcraft_translate::{Lang, OnlineTranslator};
-use pubgen_compile::{BuildOptions, build_project, report_to_json};
+use pubgen_compile::{BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, report_to_json};
 use pubgen_core::glossary_fix;
 use pubgen_core::translation::{TmEntry, TmOrigin, TranslationMemory, now_stamp};
 use pubgen_core::translation_units::{TransUnit, collect_units};
@@ -43,6 +43,12 @@ Build options (headless, no designcraft binary):
   --out <DIR>                Directory for the artifacts (default: dist)
   --no-pdf                   Do not export a PDF
   --no-document              Do not save the .designcraft document
+  --standard <NAME>          PDF standard: x4 (default), x1a, a2b or none
+  --bleed-mm <MM>            Document bleed in millimetres (default: 3; 0 disables bleed and marks)
+  --no-marks                 Do not write printer's marks
+  --compress-images          Let the engine downsample images
+  --tagged                   Write a tagged (structured) PDF
+  --digital                  Digital profile: 150 ppi floor instead of 300
   --strict                   Stop before writing anything when the preflight reports an error
   --allow-preflight-errors   Exit 0 even when the preflight reports an error
   --json                     Print the compile report as JSON on stdout
@@ -90,12 +96,50 @@ fn main() {
     std::process::exit(code);
 }
 
-fn report(r: Result<(), String>) -> i32 {
+/// Why a command stopped, and the exit code that says so.
+enum CliError {
+    /// Anything that is not a preflight verdict.
+    Fail(String),
+    /// The preflight gate: errors, or the warnings `--strict` turns into errors (exit 2).
+    Preflight(String),
+}
+
+impl CliError {
+    fn code(&self) -> i32 {
+        match self {
+            Self::Fail(_) => 1,
+            Self::Preflight(_) => 2,
+        }
+    }
+}
+
+impl std::fmt::Display for CliError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Fail(message) | Self::Preflight(message) => write!(f, "{message}"),
+        }
+    }
+}
+
+impl From<String> for CliError {
+    fn from(message: String) -> Self {
+        Self::Fail(message)
+    }
+}
+
+impl From<&str> for CliError {
+    fn from(message: &str) -> Self {
+        Self::Fail(message.to_string())
+    }
+}
+
+fn report<E: Into<CliError>>(r: Result<(), E>) -> i32 {
     match r {
         Ok(()) => 0,
         Err(e) => {
+            let e = e.into();
             eprintln!("pubgen-cli: {e}");
-            1
+            e.code()
         }
     }
 }
@@ -158,7 +202,6 @@ fn parse_compile_options(args: &[String]) -> Result<CompileOptions, String> {
 }
 
 /// CLI options for the `build` command.
-#[derive(Default)]
 struct BuildCliOptions {
     project: Option<PathBuf>,
     out_dir: PathBuf,
@@ -168,11 +211,30 @@ struct BuildCliOptions {
     allow_preflight_errors: bool,
     json_output: bool,
     report_path: Option<PathBuf>,
+    /// The print contract handed to the compiler. `PdfStandard` has no `Default`, so this struct
+    /// does not derive one either.
+    print: PrintOptions,
+}
+
+impl Default for BuildCliOptions {
+    fn default() -> Self {
+        Self {
+            project: None,
+            out_dir: PathBuf::from("dist"),
+            pdf: true,
+            document: true,
+            strict: false,
+            allow_preflight_errors: false,
+            json_output: false,
+            report_path: None,
+            print: PrintOptions::default(),
+        }
+    }
 }
 
 /// `build <PROJECT.pubgen> [OPTIONS]`: compile a publication with no GUI binary.
-fn run_build(args: &[String]) -> Result<(), String> {
-    let mut opts = BuildCliOptions { out_dir: PathBuf::from("dist"), pdf: true, document: true, ..Default::default() };
+fn run_build(args: &[String]) -> Result<(), CliError> {
+    let mut opts = BuildCliOptions::default();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -183,6 +245,21 @@ fn run_build(args: &[String]) -> Result<(), String> {
             }
             "--no-pdf" => opts.pdf = false,
             "--no-document" => opts.document = false,
+            "--standard" => {
+                i = i.saturating_add(1);
+                let name = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--standard needs x4, x1a, a2b or none")?;
+                opts.print.standard =
+                    PdfStandard::parse(name).ok_or_else(|| CliError::Fail(format!("--standard {name}: expected x4, x1a, a2b or none")))?;
+            }
+            "--bleed-mm" => {
+                i = i.saturating_add(1);
+                let mm = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--bleed-mm needs a number of millimetres")?;
+                opts.print.bleed_mm = mm.parse::<f64>().map_err(|_| CliError::Fail(format!("--bleed-mm {mm}: expected a number")))?;
+            }
+            "--no-marks" => opts.print.marks = false,
+            "--compress-images" => opts.print.compress_images = true,
+            "--tagged" => opts.print.tagged = true,
+            "--digital" => opts.print.digital = true,
             "--strict" => opts.strict = true,
             "--allow-preflight-errors" => opts.allow_preflight_errors = true,
             "--json" => opts.json_output = true,
@@ -191,24 +268,39 @@ fn run_build(args: &[String]) -> Result<(), String> {
                 let path = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--report needs a path")?;
                 opts.report_path = Some(PathBuf::from(path));
             }
-            a if a.starts_with('-') => return Err(format!("unknown option {a}")),
+            a if a.starts_with('-') => return Err(CliError::Fail(format!("unknown option {a}"))),
             a if opts.project.is_none() => opts.project = Some(PathBuf::from(a)),
-            a => return Err(format!("unexpected argument {a}")),
+            a => return Err(CliError::Fail(format!("unexpected argument {a}"))),
         }
         i = i.saturating_add(1);
     }
 
     let project = opts.project.ok_or("missing PROJECT.pubgen")?;
     if !project.is_file() {
-        return Err(format!("{}: no such file", project.display()));
+        return Err(CliError::Fail(format!("{}: no such file", project.display())));
     }
 
     let started = Instant::now();
-    let report = build_project(
-        &project,
-        &BuildOptions { out_dir: opts.out_dir.clone(), export_pdf: opts.pdf, save_document: opts.document, strict: opts.strict, fixed_now: None },
-    )
-    .map_err(|e| e.to_string())?;
+    let build = BuildOptions {
+        out_dir: opts.out_dir.clone(),
+        export_pdf: opts.pdf,
+        save_document: opts.document,
+        strict: opts.strict,
+        fixed_now: None,
+        print: opts.print.clone(),
+    };
+    let report = match build_project(&project, &build) {
+        Ok(report) => report,
+        // `strict` is the only preflight verdict that stops the compiler before it writes anything.
+        Err(BuildError::Preflight(message)) => {
+            if opts.allow_preflight_errors {
+                eprintln!("pubgen-cli: preflight: {message} (allowed)");
+                return Ok(());
+            }
+            return Err(CliError::Preflight(message));
+        }
+        Err(e) => return Err(CliError::Fail(e.to_string())),
+    };
 
     let json = report_to_json(&report).map_err(|e| e.to_string())?;
     if let Some(path) = &opts.report_path {
@@ -237,7 +329,12 @@ fn run_build(args: &[String]) -> Result<(), String> {
     }
 
     if !report.errors.is_empty() && !opts.allow_preflight_errors {
-        return Err(format!("preflight reported {} error(s); see above or --allow-preflight-errors", report.errors.len()));
+        return Err(CliError::Preflight(format!("preflight reported {} error(s); see above or --allow-preflight-errors", report.errors.len())));
+    }
+    // A strict build also fails on warnings the executor and the export produce after the
+    // compiler's own preflight gate.
+    if opts.strict && !opts.allow_preflight_errors && (!report.warnings.is_empty() || report.status == "partial") {
+        return Err(CliError::Preflight(format!("--strict: {} warning(s), status {}", report.warnings.len(), report.status)));
     }
     Ok(())
 }
