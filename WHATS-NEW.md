@@ -2,6 +2,16 @@
 
 Release highlights for Publication Generator Studio (PGS), from v0.9.0 onward.
 
+## Unreleased — headless compiler (`feat/pubgen-headless-compiler`)
+
+- `pubgen-cli build <PROJECT.pubgen> --out dist` compiles a `.pubgen` container **in process**, with no `designcraft` binary and no window: it writes the `.designcraft`, a PDF/X-4 by default, a JSON report and a non-zero exit on a preflight error.
+- The print contract moved into the CLI: `--standard x4|x1a|a2b|none`, `--bleed-mm` (converted to points), `--no-marks`, `--compress-images`, `--tagged`, `--digital`. Preflight findings name the rule, page and item, and a golden fixture (`crates/pubgen-compile/tests/it/fixtures/brs-mini/`) pins the output byte for byte.
+- `--epub` and `--html` add the reader channels in the same pass: the EPUB splits on `Heading 1` with one entry per chapter card, the HTML is one self-contained page. Neither is written for a publication that could not supply its own content.
+- Every build finding carries a stable `code` and, when it is about one card, that card's id (`input.missing`, `card.failed`, `engine.chart`, `cover.plain`, `preflight.…`). A code starting `input.` writes the report and the document but **no PDF**, so an incomplete publication is never handed out looking finished.
+- The worksheet catalog can be described explicitly per workbook (`catalog` in the manifest, role → header text). No index defaults, no sentinel 999; a missing role fails with `catalog.missingColumn` naming the sheet and the role.
+- `cargo xtask pubgen-lints` budgets swallowed results (`let _ =`, `.unwrap_or_default()`) in the generation path and fails when a tree grows past its budget.
+- Known gap, stated plainly: the headless path is **not page-identical** to the panel yet (27 pages vs 36 on the committed BRS sample), because cover art, chart cards and the preset page recipes still live in `crates/ui-egui/src/panels/pubgen/`. Chart cards are reported, never dropped silently. See [README-PUBGEN.md](README-PUBGEN.md#current-limits) and the [roadmap plan](docs/plans/2026-12-13-publication-generator-roadmap.md).
+
 ## v0.10.5 — 2026-12-12
 
 - Introduced the data-driven **`.pgsaddon` Add-ons ecosystem** (profiles, cover/page templates, thumbnails, GeoJSON maps, themes, glossaries, AI cover presets, and non-secret AI proxy presets) with Zip Slip/size/secret validation, reserved built-in ID protection, and a mandatory `note` field.
