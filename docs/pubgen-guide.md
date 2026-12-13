@@ -924,7 +924,10 @@ The **Publication Compiler** card (top of the panel) builds an entire publicatio
 > it prints a machine-readable report and exits non-zero on any preflight error. That headless path
 > reaches 27 pages on the committed BRS sample where the panel reaches 36, because cover art, chart
 > cards and the preset page recipes are still in the UI crate; every card it cannot draw is reported
-> as a warning diagnostic and the report says `partial` instead of `success`. Milestone **M1** of the
+> as a warning diagnostic and the report says `partial` instead of `success`. That path also owns the
+> print contract: `--standard x4|x1a|a2b|none`, `--bleed-mm` (converted to points for the engine),
+> `--no-marks`, `--compress-images`, `--tagged` and `--digital` reach `file.exportPdf`, the report
+> carries the export's warnings, and a preflight error exits **2**. Milestone **M1** of the
 > [publication generator roadmap](plans/2026-12-13-publication-generator-roadmap.md) tracks the rest.
 
 - **Manifest** — type the path, or use **Open…**. The last manifest you opened is remembered and used when the field is empty. Opening a version 2 manifest restores its embedded profile and generation settings back into the panel.

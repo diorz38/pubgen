@@ -1,7 +1,7 @@
 # Publication Generator Roadmap — Mini Plan
 
 **Date:** 2026-12-13
-**Status:** In progress — M0 and the first M1 pass landed on `feat/pubgen-headless-compiler` (commits `e97640e0b`, `5ab3e597a`, `d3f0de6f4`); M1 W1.2/W1.3/W1.6 open, M2–M5 not started. Nothing is pushed.
+**Status:** In progress — M0, the first M1 pass and M2 landed on `feat/pubgen-headless-compiler` (commits `e97640e0b`, `5ab3e597a`, `d3f0de6f4`, `e8030e159`); M1 W1.2/W1.3/W1.6 and M2 W2.6 open, M3–M5 not started. Nothing is pushed.
 **Source:** [docs/reviews/publication-generator-assessment-2026-12-13.md](../reviews/publication-generator-assessment-2026-12-13.md)
 **Base:** `pgs-dev` (`0.22.0-pgs.0.10.7`)
 **Scope:** make PGS a generator that produces a production-ready publication from a `.pubgen` project with one command, no window, and a contract that can be tested in CI.
@@ -149,22 +149,22 @@ The generation functions only need `run` + `doc` (layout commands and page count
 
 **Objective:** the PDF a build produces is the print file, and a broken publication cannot pass as done.
 
-**State:** partially landed inside M1's `build_project` — `file.exportPdf` already passes `standard: "x4"` and a fixed `created`, and `preflight.pubgen` already gates the build (`--strict` upgrades warnings to failure, `--allow-preflight-errors` downgrades). Still missing: `bleed`/`marks` and a `--standard` switch, the documented **exit code 2**, surfacing `file.exportPdf` `warnings`, golden fixtures, and `validate-pdf` in CI. No M2 work is claimed as done.
+**State:** landed on `feat/pubgen-headless-compiler` (2026-12-13, commit `e8030e159`). `build_project` owns the print decision: `PrintOptions` (standard, bleed in millimetres, marks, compress images, tagged, digital) reaches `file.exportPdf`; the bleed is converted to **points** because that is what the engine takes (`PrintOptions::bleed_pt`, guarded by the box test); a fixed `created` stamp keeps the PDF reproducible; `preflight.pubgen` gates the build at the profile's floor (300 ppi print / 150 ppi digital); every finding is reported as `kind: page N: message (item ID)`; the export's own warnings stay in the report; the CLI exposes `--standard x4|x1a|a2b|none`, `--bleed-mm`, `--no-marks`, `--compress-images`, `--tagged`, `--digital` and exits **2** on a preflight error. Remaining: `validate-pdf` in CI (W2.6), deliberately left to its own PR because AGENTS rule 17 keeps `.github/workflows/` changes out of a feature PR, and the two defects A2.4 names — an empty `Sumber` note and a duplicated table number are pubgen **warnings**, which pass a plain build and fail only under `--strict` (see A2.4).
 
 **Work**
-- W2.1 Export through `file.exportPdf` with `{standard:"x4", bleed:true, marks:true, created:<fixed>, compressImages, tagged}`; expose `--standard x4|x1a|a2b|none` and `--no-marks`. Move the export decision into `pubgen-compile`, not the UI step.
-- W2.2 Make `preflight.pubgen` a gate: run it inside the build; `Error` findings fail with exit code 2 and per-card diagnostics; `Warning` findings pass but are printed and included in the report. `--strict` also fails on warnings.
-- W2.3 Enforce resolution: 300 ppi for print profiles, 150 ppi for digital, using the existing preflight rules; no new thresholds.
-- W2.4 Surface `file.exportPdf` `warnings` (fonts, images) in the report instead of dropping them.
-- W2.5 Golden fixtures: `crates/pubgen-compile/tests/it/fixtures/brs-mini/` (a 4–6 page reduced sample) with `expected.json` (pages, text hash, PDF metadata) and the generated `expected.pdf` committed.
-- W2.6 *(planned)* `designcraft-cli validate-pdf` in CI for the produced artifact (add a thin wrapper test if invoking the CLI is awkward).
+- ✅ W2.1 Export through `file.exportPdf` with `{standard, bleed, marks, created:<fixed>, compressImages, tagged}`; `--standard x4|x1a|a2b|none` and `--no-marks` in the CLI. The decision lives in `pubgen-compile`, not the UI step.
+- ✅ W2.2 `preflight.pubgen` is a gate: `Error` findings exit 2 and are named in the report with rule, page and item; `Warning` findings pass and are printed and kept. `--strict` also fails on warnings. Note the plan's own wording assumed the A2.4 defects were errors: they are warnings, so they exit 2 only under `--strict`.
+- ✅ W2.3 The floor follows the profile: 300 ppi print, 150 ppi digital, through the existing preflight rules. Verified at unit level (`min_ppi()`, profile name, a digital build that succeeds); no sample yet has an image low enough to make the floor bite.
+- ✅ W2.4 `file.exportPdf` `warnings` are prefixed with their source and appended to the report instead of being dropped.
+- ✅ W2.5 Golden fixture `crates/pubgen-compile/tests/it/fixtures/brs-mini/` — a four-card reduced sample (cover, divider, table, chart) with `expected.json` (pages, chapters, diagnostics) and the generated `expected.pdf` committed and compared byte for byte. It carries no text hash: the plan asked for one, but the report has no text field to hash yet.
+- ❌ W2.6 `designcraft-cli validate-pdf` in CI — **own PR** (AGENTS rule 17). Verified by hand instead: `validate-pdf` on the X4 build prints `{"standard":"PDF/X-4","valid":true,"issues":[]}` and exits 0, and on an `--standard x1a` build `{"standard":"PDF/X-1a:2003","valid":true}`.
 
 **Acceptance**
-- [ ] A2.1 `designcraft-cli validate-pdf target/it/brs/publication.pdf` → `{"standard":"x4","valid":true}`.
-- [ ] A2.2 The PDF has a TrimBox equal to the page size plus bleed box 3 mm larger (assert relation, not exact numbers: trim < bleed, difference ≈ configured bleed).
-- [ ] A2.3 Two consecutive builds with the same inputs produce identical SHA-256.
-- [ ] A2.4 A copy of the sample with an emptied `Sumber` note and a duplicated table number exits 2, and stdout/stderr name the card ids and the rule (test asserts the ids appear in the JSON report).
-- [ ] A2.5 The golden fixture build matches `expected.json` on pages and text hash, and its PDF reloads in the engine without error.
+- [x] A2.1 `designcraft-cli validate-pdf <build>.pdf` → `{"standard":"PDF/X-4","valid":true,"issues":[],"warnings":[]}`, exit 0 (run by hand on the BRS build; the plan's `target/it/brs/publication.pdf` spelling is not a real path).
+- [x] A2.2 The boxes nest and the option's bleed is what separates them: with the 3 mm default the BRS PDF has `/BleedBox[24 24 636.28345 882.89764]` and `/TrimBox[32.503937 …]` — 8.5039 pt = 3.0 mm per side — and with `--bleed-mm 0` trim, bleed and media are the same A4 rectangle. Asserted as a relation (2 × `bleed_pt()`, 0.5 pt tolerance), not as exact numbers.
+- [x] A2.3 Two builds of the fixture with the same fixed stamp are byte-identical (`two_builds_of_the_fixture_are_byte_identical`); the same holds for both committed samples.
+- [~] A2.4 **Partly, and the premise was wrong.** Emptied `Sumber` notes and duplicated table numbers are pubgen *warnings*, so a plain build passes; `--strict` refuses it with exit 2 and names the warning (`strict: preflight: rgbColor: …`). Real preflight *errors* do exit 2 and now name rule, page and item — `preflight: overset: page 11: Overset text: 2 characters (item 90)`. Covered by `strict_refuses_a_warnings_only_build_that_the_plain_build_accepts` and the page/item assertions in `a_build_with_preflight_errors_exits_2_and_still_names_them_in_the_report`.
+- [x] A2.5 The fixture matches `expected.json` on pages, chapters and diagnostics, and its PDF is byte-compared with the committed `expected.pdf` (so a layout drift fails). Two gaps, stated rather than hidden: the plan's text hash has no field to hash yet, and "reloads in the engine" is checked by `designcraft_pdf::check_pdfx4` returning only warnings, not by re-opening the designcraft document.
 
 ---
 
@@ -335,5 +335,7 @@ Branch `feat/pubgen-headless-compiler`, based on `pgs-dev` `c1187afe9`. Not push
 | `e97640e0b` | M0: `.github/workflows/pubgen.yml`, `crates/pubgen-core/tests/it/fixtures/baseline.json` + `tests/it/main.rs`, doc honesty notes, `future-plan.md`/`future_plan.md` merged, `ROADMAP-PGS.md` entry |
 | `5ab3e597a` | M1: `crates/pubgen-compile` (host, stage, executor, build), `pubgen-cli build` + report + exit rules, re-pointed docs (18 files, +1094/−69) |
 | `d3f0de6f4` | `PublicationCompiler` stub deleted (W1.4 by deletion), DUAL_LANG integration test (A1.6) |
+| `cf8601d50` | this plan updated with the M0/M1 state, the §11 fork and the §12 log |
+| `e8030e159` | M2: `PrintOptions` + PDF/X/bled/marks contract in `build_project`, located preflight findings, `--strict`/exit 2 CLI flags, `brs-mini` golden fixture (`expected.json` + `expected.pdf`), CLI integration tests |
 
-Verified on that branch (2026-12-13): `cargo test -p pubgen-core` 163 lib + 3 integration pass; `cargo test -p pubgen-compile --test it` 5 pass; `cargo clippy -p pubgen-core -p pubgen-compile -p pubgen-cli --all-targets -- -D warnings` clean; `cargo xtask layers` OK, 28 crates, `pubgen-compile L6 <- doc, engine, pubgen-core`. Not run: the CI workflows (no push), `validate-pdf` on the produced PDF, any Linux build.
+Verified on that branch (2026-12-13): `cargo test -p pubgen-core` 163 lib + 3 integration pass; `cargo test -p pubgen-compile` 2 + 10 integration pass (golden fixture, reproducibility, PDF/X-4, boxes, digital floor, samples); `cargo test -p pubgen-cli` 8 + 3 + 4 integration pass (exit codes, `--strict`, unknown option); `cargo clippy -p pubgen-core -p pubgen-compile -p pubgen-cli --all-targets -- -D warnings` clean; `cargo fmt` clean for the two new/changed crates; `cargo xtask layers` OK, 28 crates, `pubgen-compile L6 <- doc, engine, pubgen-core, pdf (dev)`. Run by hand: `designcraft-cli validate-pdf` on the X4 and X1a builds, and three BRS builds comparing boxes and sizes. Not run: the CI workflows (no push), any Linux build, and no run has yet made the 150 ppi digital floor bite.
