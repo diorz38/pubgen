@@ -66,6 +66,16 @@ pub struct MarketAddonEntry {
     pub sha256: Option<String>,
     #[serde(default)]
     pub size_bytes: Option<u64>,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+    #[serde(default)]
+    pub preview_urls: Vec<String>,
+    #[serde(default)]
+    pub featured: bool,
+    #[serde(default)]
+    pub updated_at: Option<String>,
+    #[serde(default)]
+    pub changelog: Option<String>,
 }
 
 impl MarketAddonEntry {
@@ -118,6 +128,12 @@ pub fn parse_registry_json(bytes: &[u8]) -> Result<MarketRegistry, AddonError> {
         }
         if let Some(ref url) = entry.buy_url {
             validate_https_url(url, "buy_url")?;
+        }
+        if let Some(ref url) = entry.thumbnail_url {
+            validate_https_url(url, "thumbnail_url")?;
+        }
+        for url in &entry.preview_urls {
+            validate_https_url(url, "preview_urls")?;
         }
         if let Some(ref sha) = entry.sha256
             && !is_valid_sha256_hex(sha)
@@ -262,6 +278,22 @@ pub fn download_and_install(entry: &MarketAddonEntry, addons_dir: &Path) -> Resu
     install_addon_zip(tmp.path(), addons_dir)
 }
 
+/// Hard limit for a single downloaded market thumbnail/preview image (2 MiB).
+const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Download an HTTPS thumbnail or preview image for the Add-ons Market UI.
+pub fn fetch_image_bytes(url: &str) -> Result<Vec<u8>, AddonError> {
+    validate_https_url(url, "image_url")?;
+    let resp = http_agent().get(url.trim()).call().map_err(|e| AddonError::InvalidManifest(format!("image fetch failed: {e}")))?;
+    let mut buf = Vec::new();
+    let mut reader = resp.into_reader().take(MAX_IMAGE_BYTES + 1);
+    reader.read_to_end(&mut buf)?;
+    if buf.len() as u64 > MAX_IMAGE_BYTES {
+        return Err(AddonError::LimitExceeded(format!("preview image exceeds {MAX_IMAGE_BYTES} bytes")));
+    }
+    Ok(buf)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,6 +382,11 @@ mod tests {
             download_url: None,
             sha256: None,
             size_bytes: None,
+            thumbnail_url: None,
+            preview_urls: Vec::new(),
+            featured: false,
+            updated_at: None,
+            changelog: None,
         };
         assert_eq!(compare_status(&entry, &[], "0.22.0-pgs.0.10.0"), MarketStatus::NotInstalled);
         assert_eq!(compare_status(&entry, &[sample_installed("peta-karawang", "1.2.0")], "0.22.0-pgs.0.10.0"), MarketStatus::UpToDate);
