@@ -1173,6 +1173,23 @@ mod tests {
     }
 
     #[test]
+    fn heading_2_style_survives_translated_body_rtf_for_bilingual_toc() {
+        let rtf = br"{\rtf1\ansi{\stylesheet{\s1\b\fs32 heading 1;}{\s2\b\fs26 heading 2;}}\pard\plain \s1 Geografi\par\pard\plain \s2 Luas Wilayah\par\pard\plain Isi paragraf.\par}";
+        let lookup = |paragraph: &str| match paragraph {
+            "Geografi" => Some("Geography".to_string()),
+            "Luas Wilayah" => Some("Total Area".to_string()),
+            "Isi paragraf." => Some("Body paragraph.".to_string()),
+            _ => None,
+        };
+        let out = translated_body_rtf_bytes(&rtf[..], &lookup).expect("translated body");
+        let imported = designcraft_textimport::import("t_en.rtf", &out).expect("reimport");
+        assert_eq!(imported.story.paras[0].style, "Heading 1", "Heading 1 style survives");
+        assert_eq!(imported.story.paras[1].style, "Heading 2", "Heading 2 style survives for TOC pairing");
+        assert_eq!(imported.story.paras[2].style, designcraft_doc::story::BASIC_PARAGRAPH);
+        assert!(imported.story.text.contains("Total Area"), "Heading 2 text is translated: {:?}", imported.story.text);
+    }
+
+    #[test]
     fn a_paragraph_the_model_dropped_keeps_its_indonesian_text() {
         let rtf = br"{\rtf1\ansi Satu.\par Dua.\par {\b Tiga.}\par}";
         let out = translate_narrative_with(rtf, &|texts| {

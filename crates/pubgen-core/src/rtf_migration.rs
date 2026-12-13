@@ -65,7 +65,19 @@ fn story_to_narrative_blocks(story: &Story, detect_headings: bool) -> Vec<Narrat
         if !trimmed.is_empty() {
             let spans = extract_spans(story, byte_cursor, para_end);
             let spans = if spans.is_empty() { vec![TextSpan::plain(trimmed)] } else { spans };
-            if let Some(item) = trimmed.strip_prefix("• ").or_else(|| trimmed.strip_prefix("- ")) {
+            let para_style = story.paras.get(idx).map(|p| p.style.as_str()).unwrap_or("");
+            let heading_level = if para_style.eq_ignore_ascii_case("Heading 1") {
+                Some(1)
+            } else if para_style.eq_ignore_ascii_case("Heading 2") {
+                Some(2)
+            } else if para_style.eq_ignore_ascii_case("Heading 3") {
+                Some(3)
+            } else {
+                None
+            };
+            if let Some(level) = heading_level {
+                blocks.push(NarrativeBlock::Heading { level, spans });
+            } else if let Some(item) = trimmed.strip_prefix("• ").or_else(|| trimmed.strip_prefix("- ")) {
                 let bullet_spans = vec![TextSpan::plain(item.trim())];
                 if let Some(NarrativeBlock::BulletList { items }) = blocks.last_mut() {
                     items.push(bullet_spans);
@@ -125,11 +137,16 @@ fn extract_spans(story: &Story, start: usize, end: usize) -> Vec<TextSpan> {
 /// Serializes a [`NarrativeDoc`] into RTF bytes for layout-engine / template consumption.
 pub fn narrative_to_rtf(doc: &NarrativeDoc, use_en: bool) -> Vec<u8> {
     let blocks = if use_en && !doc.blocks_en.is_empty() { &doc.blocks_en } else { &doc.blocks_id };
+    let has_headings = blocks.iter().any(|b| matches!(b, NarrativeBlock::Heading { .. }));
     let mut out = String::from("{\\rtf1\\ansi\\deff0\n");
+    if has_headings {
+        out.push_str("{\\stylesheet{\\s0 Normal;}{\\s1 heading 1;}{\\s2 heading 2;}{\\s3 heading 3;}}\n");
+    }
     for block in blocks {
         match block {
-            NarrativeBlock::Heading { spans, .. } => {
-                out.push_str("\\pard\\sb120\\sa80{\\b ");
+            NarrativeBlock::Heading { level, spans } => {
+                let s_idx = (*level).clamp(1, 3);
+                out.push_str(&format!("\\pard\\s{s_idx}\\sb120\\sa80{{\\b "));
                 for s in spans {
                     push_rtf_span(&mut out, s);
                 }
@@ -167,11 +184,11 @@ pub fn narrative_to_rtf(doc: &NarrativeDoc, use_en: bool) -> Vec<u8> {
     out.into_bytes()
 }
 
-/// Serializes a [`FragmentDoc`] back into RTF bytes while keeping paragraph alignments and bold/italic runs.
+/// Serializes a [`FragmentDoc`] back into RTF bytes while preserving paragraph styles
+/// (`Heading 1`, `Heading 2`, `Title`, …), alignments, and bold/italic runs.
 pub fn fragment_to_rtf(fragment: &FragmentDoc) -> Vec<u8> {
-    let blocks = story_to_narrative_blocks(&fragment.story, false);
-    let doc = NarrativeDoc { title_id: String::new(), title_en: None, blocks_id: blocks, blocks_en: Vec::new() };
-    narrative_to_rtf(&doc, false)
+    let doc = designcraft_doc::Document::new(&designcraft_doc::build::NewDocument::default());
+    designcraft_textimport::export::rtf(&doc, &fragment.story).into_bytes()
 }
 
 fn push_rtf_span(out: &mut String, span: &TextSpan) {

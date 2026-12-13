@@ -1111,12 +1111,28 @@ pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Res
     }
     applied?;
 
-    if is_dda {
+    if is_dda && st.hf_scope == 0 {
         clear_blank_dda_pages(app, &blank_markers);
     }
 
+    let scope_desc = match &scope {
+        Value::String(s) if s.eq_ignore_ascii_case("all") => "all pages".to_string(),
+        Value::Object(obj) => {
+            if let Some(arr) = obj.get("range").and_then(Value::as_array)
+                && let (Some(a), Some(b)) = (arr.first().and_then(Value::as_u64), arr.get(1).and_then(Value::as_u64))
+            {
+                if a == b { format!("Page {a}") } else { format!("Pages {a}–{b}") }
+            } else if let Some(sec) = obj.get("section").and_then(Value::as_u64) {
+                format!("Section {}", sec + 1)
+            } else {
+                "selected pages".to_string()
+            }
+        }
+        _ => "selected pages".to_string(),
+    };
+
     super::pages::substitute_a02_placeholders(app, st);
-    Ok(format!("Header & footer template '{}' applied successfully", st.hf_style))
+    Ok(format!("Header & footer template '{}' applied to {scope_desc}", st.hf_style))
 }
 
 fn is_a02_publication_note_page(doc: &designcraft_doc::Document, page_idx: usize) -> bool {
@@ -1683,5 +1699,66 @@ pub(crate) mod tests {
         }
         let (si, pi) = doc.page_loc(4).unwrap();
         assert!(doc.spreads[si].pages[pi].parent.is_some(), "Kata Pengantar page (5) must keep the DDA header/master");
+    }
+
+    #[test]
+    fn test_adjacent_pages_this_page_only_do_not_clobber_neighbors() {
+        let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+        app.run("file.new", json!({ "pages": 5, "facingPages": true })).unwrap();
+
+        // 1. Apply baseline to all pages.
+        let base_st = PubgenState {
+            hf_style: "custom".into(),
+            hf_sided: 0,
+            hf_scope: 0,
+            hf_header_left: "Base H".into(),
+            hf_header_right: "Base H".into(),
+            hf_footer_left: "Base F".into(),
+            hf_footer_right: "Base F".into(),
+            ..Default::default()
+        };
+        execute_apply_header_footer(&mut app, &base_st).unwrap();
+        let base_parent = app.session.active().unwrap().doc.page(0).unwrap().parent.unwrap();
+
+        // 2. Apply "This Page Only" on page 2.
+        let p2_st = PubgenState {
+            hf_style: "custom".into(),
+            hf_sided: 0,
+            hf_scope: 3,
+            hf_scope_start: 2,
+            hf_scope_end: 2,
+            hf_header_left: "Only Page 2".into(),
+            hf_header_right: "Only Page 2".into(),
+            hf_footer_left: "Footer 2".into(),
+            hf_footer_right: "Footer 2".into(),
+            ..Default::default()
+        };
+        execute_apply_header_footer(&mut app, &p2_st).unwrap();
+        let p2_parent = app.session.active().unwrap().doc.page(1).unwrap().parent.unwrap();
+
+        // 3. Apply "This Page Only" on adjacent page 3.
+        let p3_st = PubgenState {
+            hf_style: "custom".into(),
+            hf_sided: 0,
+            hf_scope: 3,
+            hf_scope_start: 3,
+            hf_scope_end: 3,
+            hf_header_left: "Only Page 3".into(),
+            hf_header_right: "Only Page 3".into(),
+            hf_footer_left: "Footer 3".into(),
+            hf_footer_right: "Footer 3".into(),
+            ..Default::default()
+        };
+        execute_apply_header_footer(&mut app, &p3_st).unwrap();
+
+        let doc = &app.session.active().unwrap().doc;
+        let p3_parent = doc.page(2).unwrap().parent.unwrap();
+        assert_eq!(doc.page(0).unwrap().parent, Some(base_parent), "page 1 untouched");
+        assert_eq!(doc.page(1).unwrap().parent, Some(p2_parent), "page 2 keeps its own parent");
+        assert_ne!(p2_parent, base_parent);
+        assert_ne!(p3_parent, base_parent);
+        assert_ne!(p3_parent, p2_parent, "page 3 gets distinct parent from page 2");
+        assert_eq!(doc.page(3).unwrap().parent, Some(base_parent), "page 4 untouched");
+        assert_eq!(doc.page(4).unwrap().parent, Some(base_parent), "page 5 untouched");
     }
 }

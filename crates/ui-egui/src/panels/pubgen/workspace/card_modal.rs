@@ -707,8 +707,24 @@ pub(super) fn render_chart_options_form(
             });
 
             if card.chart_csv_grid_preview {
-                let delim = crate::dock::pubgen::csv::detect_delimiter(&card.chart_raw_data);
-                let grid = crate::dock::pubgen::csv::parse_csv_content_with_delim(&card.chart_raw_data, delim);
+                let raw_hash = {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    card.chart_raw_data.hash(&mut h);
+                    h.finish()
+                };
+                let csv_cache_id = egui::Id::unique("pubgen_chart_card_csv_preview_cache");
+                let grid: std::sync::Arc<Vec<Vec<String>>> = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<(usize, u64, std::sync::Arc<Vec<Vec<String>>>)>(csv_cache_id))
+                    .filter(|(len, h, _)| *len == card.chart_raw_data.len() && *h == raw_hash)
+                    .map(|(_, _, g)| g)
+                    .unwrap_or_else(|| {
+                        let delim = crate::dock::pubgen::csv::detect_delimiter(&card.chart_raw_data);
+                        let parsed = std::sync::Arc::new(crate::dock::pubgen::csv::parse_csv_content_with_delim(&card.chart_raw_data, delim));
+                        ui.ctx().data_mut(|d| d.insert_temp(csv_cache_id, (card.chart_raw_data.len(), raw_hash, std::sync::Arc::clone(&parsed))));
+                        parsed
+                    });
                 if !grid.is_empty() {
                     egui::ScrollArea::both().id_salt("pubgen_chart_card_csv_preview").max_height(140.0).show(ui, |ui| {
                         egui::Grid::new("pubgen_chart_card_csv_preview_grid").striped(true).spacing([12.0, 2.0]).show(ui, |ui| {
@@ -820,6 +836,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
         if card.kind != CardKind::Cover {
             crate::dock::pubgen::with_state(ctx, |pubgen_st| {
                 if card.hf_enabled && !card.hf_style.is_empty() {
+                    pubgen_st.hf_initialized = true;
                     pubgen_st.hf_style = card.hf_style.clone();
                     pubgen_st.hf_sided = card.hf_sided;
                     pubgen_st.hf_header_single = card.hf_header_single.clone();
@@ -833,9 +850,10 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                     pubgen_st.hf_header_offset = card.hf_header_offset;
                     pubgen_st.hf_footer_offset = card.hf_footer_offset;
                 }
+                let doc_page = app.session.active().map(|a| super::compile_modals::resolve_card_doc_page(&a.doc, card)).unwrap_or_else(|| card.page.max(1));
                 pubgen_st.hf_scope = if card.hf_scope_forward { 4 } else { 3 };
-                pubgen_st.hf_scope_start = card.page.max(1);
-                pubgen_st.hf_scope_end = card.page.max(1);
+                pubgen_st.hf_scope_start = doc_page;
+                pubgen_st.hf_scope_end = doc_page;
             });
         } else {
             crate::dock::pubgen::with_state(ctx, |pubgen_st| {
@@ -1677,7 +1695,11 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                         CardEditTab::HeaderFooter => {
                             // Section 5: Pengaturan Header & Footer (Header-Footer Setup for this publication page)
                             if card.kind != CardKind::Cover {
-                                let card_page = card.page.max(1);
+                                let card_page = app
+                                    .session
+                                    .active()
+                                    .map(|a| super::compile_modals::resolve_card_doc_page(&a.doc, card))
+                                    .unwrap_or_else(|| card.page.max(1));
                                 egui::Frame::NONE
                                     .fill(t.panel)
                                     .stroke(Stroke::new(1.0, t.field_border))
@@ -1879,8 +1901,19 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
             card.settings.insert("toc_pair_bilingual".into(), card.toc_pair_bilingual.to_string());
         }
         state.is_dirty = true;
-        if state.cards.get(idx).map(|c| c.kind != CardKind::Cover).unwrap_or(false) && app.session.active().is_some() {
+        if let Some(card) = state.cards.get(idx)
+            && card.kind != CardKind::Cover
+            && card.hf_enabled
+            && app.session.active().is_some()
+        {
+            let card_page = app.session.active().map(|a| super::compile_modals::resolve_card_doc_page(&a.doc, card)).unwrap_or_else(|| card.page.max(1));
             crate::dock::pubgen::with_state(ctx, |st| {
+                if st.hf_scope == 3 {
+                    st.hf_scope_start = card_page;
+                    st.hf_scope_end = card_page;
+                } else if st.hf_scope == 4 {
+                    st.hf_scope_start = card_page;
+                }
                 let _ = crate::dock::pubgen::header_footer::execute_apply_header_footer(app, st);
             });
         }

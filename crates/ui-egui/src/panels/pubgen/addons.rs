@@ -132,9 +132,19 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 static ADDON_CACHE: OnceLock<Mutex<Option<Vec<InstalledAddon>>>> = OnceLock::new();
+static MAP_CHARTS_CACHE: OnceLock<Mutex<Option<Vec<StockMapEntry>>>> = OnceLock::new();
+static COVER_MAPS_CACHE: OnceLock<Mutex<Option<Vec<StockMapEntry>>>> = OnceLock::new();
 
 fn cache() -> &'static Mutex<Option<Vec<InstalledAddon>>> {
     ADDON_CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn map_charts_cache() -> &'static Mutex<Option<Vec<StockMapEntry>>> {
+    MAP_CHARTS_CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn cover_maps_cache() -> &'static Mutex<Option<Vec<StockMapEntry>>> {
+    COVER_MAPS_CACHE.get_or_init(|| Mutex::new(None))
 }
 
 /// Directory holding installed unpacked add-ons (portable-aware).
@@ -156,8 +166,9 @@ pub fn installed_addons() -> Vec<InstalledAddon> {
 /// Clear the add-on cache so the next query rescans disk.
 #[allow(dead_code)]
 pub fn reload_addons() {
-    let mut guard = cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    *guard = None;
+    *cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    *map_charts_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+    *cover_maps_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
 }
 
 /// Return all `PubgenProfile`s contributed by installed add-ons.
@@ -297,6 +308,10 @@ fn title_case_map_id(s: &str) -> String {
 
 /// Built-in village-level chart maps merged with `*_desa.geojson` files from installed add-ons.
 pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
+    let mut guard = map_charts_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(ref cached) = *guard {
+        return cached.clone();
+    }
     let mut out = stock_maps::list_stock_map_charts();
     for dir in addon_maps_dirs() {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
@@ -318,6 +333,7 @@ pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
         }
     }
     out.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    *guard = Some(out.clone());
     out
 }
 
@@ -325,6 +341,10 @@ pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
 /// Non-`_desa` context maps take priority; if an add-on only ships `*_desa.geojson`,
 /// those are also exposed as cover maps so single-file map add-ons work seamlessly.
 pub fn list_stock_cover_maps_with_addons() -> Vec<StockMapEntry> {
+    let mut guard = cover_maps_cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(ref cached) = *guard {
+        return cached.clone();
+    }
     let mut out = stock_maps::list_stock_cover_maps();
     let mut desa_fallbacks = Vec::new();
     for dir in addon_maps_dirs() {
@@ -357,6 +377,7 @@ pub fn list_stock_cover_maps_with_addons() -> Vec<StockMapEntry> {
         }
     }
     out.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    *guard = Some(out.clone());
     out
 }
 

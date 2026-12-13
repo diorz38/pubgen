@@ -1074,16 +1074,35 @@ pub fn execute_generate_back_cover(app: &mut DesignApp, st: &PubgenState) -> Res
     Ok(())
 }
 
+fn strip_cover_ui_prefix(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    for prefix in [
+        "Sampul Rilis:",
+        "Sampul Publikasi:",
+        "Sampul:",
+        "Cover Release:",
+        "Publication Cover:",
+        "Cover:",
+    ] {
+        if let Some(rest) = trimmed.get(..prefix.len()).filter(|h| h.eq_ignore_ascii_case(prefix)).and_then(|_| trimmed.get(prefix.len()..)) {
+            return rest.trim();
+        }
+    }
+    trimmed
+}
+
 pub(crate) fn get_cover_text_vals(st: &PubgenState) -> (&str, String, &str, &str, String, String) {
-    let title_text = if st.cover_title.trim().is_empty() { "KARAWANG TIMUR" } else { st.cover_title.trim() };
-    let raw_t2 = st.cover_title2.trim();
-    let effective_t2 = if raw_t2 == "Title 2" && !st.cover_title_en.trim().is_empty() { "" } else { raw_t2 };
+    let clean_title = strip_cover_ui_prefix(&st.cover_title);
+    let title_text = if clean_title.is_empty() { "KARAWANG TIMUR" } else { clean_title };
+    let raw_t2 = strip_cover_ui_prefix(&st.cover_title2);
+    let clean_en = strip_cover_ui_prefix(&st.cover_title_en);
+    let effective_t2 = if raw_t2 == "Title 2" && !clean_en.is_empty() { "" } else { raw_t2 };
     let title2_text = if st.bilingual_output {
         let t2 = effective_t2;
-        let ten = if !st.cover_title_en.trim().is_empty() {
-            st.cover_title_en.trim()
+        let ten = if !clean_en.is_empty() {
+            clean_en
         } else if st.translate_with_ai {
-            st.translations.get(title_text.trim()).map(String::as_str).unwrap_or("")
+            st.translations.get(title_text.trim()).map(|s| strip_cover_ui_prefix(s)).unwrap_or("")
         } else {
             ""
         };
@@ -1104,7 +1123,7 @@ pub(crate) fn get_cover_text_vals(st: &PubgenState) -> (&str, String, &str, &str
     } else if !effective_t2.is_empty() {
         effective_t2.to_string()
     } else {
-        st.cover_title_en.trim().to_string()
+        clean_en.to_string()
     };
     let year_text = if st.cover_year.trim().is_empty() { "2026" } else { st.cover_year.trim() };
     let volume_text = if st.cover_volume.trim().is_empty() { "Volume 23 2026" } else { st.cover_volume.trim() };

@@ -184,12 +184,27 @@ fn thumb_path_in(dirs: &[std::path::PathBuf], style_idx: usize) -> Option<std::p
 }
 
 fn style_thumbnail_texture(ctx: &egui::Context, style_idx: usize) -> Option<egui::TextureHandle> {
-    // Keyed by the file's identity as well as the style: a replaced or regenerated PNG reloads on
-    // the next hover, an unchanged one stays cached.
-    let path = thumb_path(style_idx)?;
-    let meta = std::fs::metadata(&path).ok()?;
+    // Cache per style_idx for 5 seconds so hovering a cover style never hits `read_dir` +
+    // `metadata` on every frame, while still picking up replaced/regenerated PNGs shortly after.
+    let fast_key = egui::Id::unique(("pubgen_cover_style_thumbnail_fast", style_idx));
+    if let Some((checked_at, cached)) = ctx.data(|d| d.get_temp::<(web_time::Instant, Option<egui::TextureHandle>)>(fast_key))
+        && checked_at.elapsed().as_secs() < 5
+    {
+        return cached;
+    }
+
+    let now = web_time::Instant::now();
+    let Some(path) = thumb_path(style_idx) else {
+        ctx.data_mut(|d| d.insert_temp(fast_key, (now, None::<egui::TextureHandle>)));
+        return None;
+    };
+    let Some(meta) = std::fs::metadata(&path).ok() else {
+        ctx.data_mut(|d| d.insert_temp(fast_key, (now, None::<egui::TextureHandle>)));
+        return None;
+    };
     let key = egui::Id::unique(("pubgen_cover_style_thumbnail_tex", style_idx, path.clone(), meta.len(), meta.modified().ok()));
     if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        ctx.data_mut(|d| d.insert_temp(fast_key, (now, Some(tex.clone()))));
         return Some(tex);
     }
     let bytes = std::fs::read(&path).ok()?;
@@ -197,7 +212,10 @@ fn style_thumbnail_texture(ctx: &egui::Context, style_idx: usize) -> Option<egui
     let ci = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data_as_u8_slice());
     let fitted = crate::widgets::fit_texture(ci, 300);
     let tex = ctx.load_texture(format!("pubgen_cover_thumb_{style_idx}"), fitted, egui::TextureOptions::LINEAR);
-    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
+    ctx.data_mut(|d| {
+        d.insert_temp(key, tex.clone());
+        d.insert_temp(fast_key, (now, Some(tex.clone())));
+    });
     Some(tex)
 }
 
