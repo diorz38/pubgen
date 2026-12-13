@@ -456,6 +456,130 @@ fn digital_profile_lowers_the_resolution_floor_and_still_builds() {
     assert!(!pdf.is_empty(), "the digital profile build wrote an empty PDF");
 }
 
+// ---- M2: the print resolution floor bites, the digital profile lets the same image through ----
+
+// A greyscale PNG `side` pixels square declaring `dpi` in its pHYs chunk. The engine sizes a placed
+// raster from that declared density, so the file's pixel count is what sets the effective ppi.
+fn png_at_dpi(side: u32, dpi: u32) -> Vec<u8> {
+    let pixels_per_metre = (dpi as f64 / 0.0254).round() as u32;
+    // One filter byte per scanline, then one 8-bit grey sample per pixel.
+    let mut raw = Vec::new();
+    for _ in 0..side {
+        raw.push(0);
+        raw.resize(raw.len() + side as usize, 0x80);
+    }
+    // A zlib stream holding the raw data in one stored (uncompressed) deflate block: the image
+    // codecs decode it, and the test needs no encoder dependency this crate does not have.
+    let mut zlib = vec![0x78, 0x01, 0x01]; // zlib header, then a final (0x01) stored deflate block
+    let len = raw.len() as u16;
+    zlib.extend_from_slice(&len.to_le_bytes());
+    zlib.extend_from_slice(&(!len).to_le_bytes());
+    zlib.extend_from_slice(&raw);
+    zlib.extend_from_slice(&adler32(&raw).to_be_bytes());
+
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    let mut ihdr = side.to_be_bytes().to_vec();
+    ihdr.extend_from_slice(&side.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 0, 0, 0, 0]); // 8-bit greyscale, deflate, no interlace
+    png.extend_from_slice(&png_chunk(b"IHDR", &ihdr));
+    let mut phys = pixels_per_metre.to_be_bytes().to_vec();
+    phys.extend_from_slice(&pixels_per_metre.to_be_bytes());
+    phys.push(1); // the pHYs unit is the metre
+    png.extend_from_slice(&png_chunk(b"pHYs", &phys));
+    png.extend_from_slice(&png_chunk(b"IDAT", &zlib));
+    png.extend_from_slice(&png_chunk(b"IEND", &[]));
+    png
+}
+
+fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    // The CRC covers the chunk type and its data, never the length prefix.
+    let mut body = kind.to_vec();
+    body.extend_from_slice(data);
+    let mut chunk = (data.len() as u32).to_be_bytes().to_vec();
+    chunk.extend_from_slice(&body);
+    chunk.extend_from_slice(&crc32(&body).to_be_bytes());
+    chunk
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffffu32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+        }
+    }
+    !crc
+}
+
+fn adler32(bytes: &[u8]) -> u32 {
+    let (mut low, mut high) = (1u32, 0u32);
+    for &byte in bytes {
+        low = (low + u32::from(byte)) % 65_521;
+        high = (high + low) % 65_521;
+    }
+    (high << 16) | low
+}
+
+// The ppi the engine measured, read out of the preflight message it prints.
+fn effective_ppi(warning: &str) -> Option<f64> {
+    warning.split("effective ").nth(1)?.split_whitespace().next()?.parse().ok()
+}
+
+// M2: the resolution floor is the profile's. One image under the print floor must be reported by a
+// default build and accepted by a digital one, and both must still write their PDF: a preflight
+// resolution finding is not fatal while strict is off.
+//
+// The engine files it as `severity: "warning", kind: "lowResolution"` (crates/engine/src/cmd/preflight.rs),
+// so the report carries it in `warnings` and `errors` stays empty; the report's own channel is what
+// this test reads.
+#[test]
+fn the_print_floor_reports_a_low_resolution_image_the_digital_profile_accepts() {
+    let scratch = Scratch::new("resolution-floor");
+    // 200 dpi sits inside the window the two floors leave open, so one image separates the profiles.
+    const DPI: u32 = 200;
+    let cards = || vec![card("IMG1", CardKind::Image, CardScope::NewObject, Some("assets/rendah.png"), "Gambar 1")];
+    let content = || ProjectContent { assets: vec![("rendah.png".into(), png_at_dpi(32, DPI))], ..ProjectContent::default() };
+    let build = |name: &str, print: PrintOptions| {
+        let container = write_publication_content(scratch.path(), name, cards(), content());
+        let options = BuildOptions { out_dir: scratch.path().join(format!("dist-{name}")), fixed_now: Some(0), print, ..Default::default() };
+        match build_project(&container, &options) {
+            Ok(report) => report,
+            Err(e) => panic!("the {name} build failed: {e}"),
+        }
+    };
+
+    let print = PrintOptions::default();
+    let digital = PrintOptions { digital: true, ..Default::default() };
+    let print_report = build("floor-print", print.clone());
+    let digital_report = build("floor-digital", digital.clone());
+
+    let reported: Vec<&String> = print_report.warnings.iter().filter(|warning| warning.contains("lowResolution")).collect();
+    assert_eq!(
+        reported.len(),
+        1,
+        "the print build must report the one under-floor image once: {reported:?} (all warnings: {:?})",
+        print_report.warnings
+    );
+    let ppi = effective_ppi(reported[0]).unwrap_or_else(|| panic!("the finding names no ppi: {}", reported[0]));
+    assert!((150.0..300.0).contains(&ppi), "the placed image must sit below 300 ppi while the digital floor lets it through, measured {ppi}");
+    assert!(ppi < f64::from(print.min_ppi()), "the print floor {} must bite above the measured {ppi} ppi", print.min_ppi());
+
+    assert!(
+        ppi >= f64::from(digital.min_ppi()),
+        "the measured {ppi} ppi must clear the digital floor {} or no window would separate the profiles",
+        digital.min_ppi()
+    );
+    let accepted: Vec<&String> = digital_report.warnings.iter().filter(|warning| warning.contains("lowResolution")).collect();
+    assert!(accepted.is_empty(), "the digital profile (floor {} ppi) must accept {ppi:.0} ppi: {accepted:?}", digital.min_ppi());
+
+    for (name, report) in [("print", &print_report), ("digital", &digital_report)] {
+        let pdf = report.outputs.pdf.as_deref().unwrap_or_else(|| panic!("the {name} build must still write its PDF: {:?}", report.errors));
+        assert!(Path::new(pdf).is_file(), "the {name} build reported the PDF {pdf}, which is not on disk");
+    }
+    assert!(print_report.errors.is_empty(), "a low-resolution image is a warning, not a preflight error: {:?}", print_report.errors);
+}
+
 // The first /Key[...] run in the file, as [x0 y0 x1 y1].
 fn first_box(bytes: &[u8], key: &str) -> Option<[f64; 4]> {
     let needle = format!("/{key}[").into_bytes();
