@@ -1,7 +1,7 @@
 # Publication Generator Roadmap — Mini Plan
 
 **Date:** 2026-12-13
-**Status:** In progress — M0, the first M1 pass and M2 landed on `feat/pubgen-headless-compiler` (commits `e97640e0b`, `5ab3e597a`, `d3f0de6f4`, `e8030e159`); M1 W1.2/W1.3/W1.6 and M2 W2.6 open, M3–M5 not started. Nothing is pushed.
+**Status:** In progress — M0, the first M1 pass, M2, M3 slice A and the M4 trust loop landed on `feat/pubgen-headless-compiler` (commits `e97640e0b`, `5ab3e597a`, `d3f0de6f4`, `e8030e159`, `cf8601d50`, `c74bbb9e8`, `c1f720739`, `55a3ac17b`); M1 W1.2/W1.3/W1.6, M2 W2.6, M3's generation half and M4 W4.1's UI half/W4.4 open, M5 not started. Nothing is pushed.
 **Source:** [docs/reviews/publication-generator-assessment-2026-12-13.md](../reviews/publication-generator-assessment-2026-12-13.md)
 **Base:** `pgs-dev` (`0.22.0-pgs.0.10.7`)
 **Scope:** make PGS a generator that produces a production-ready publication from a `.pubgen` project with one command, no window, and a contract that can be tested in CI.
@@ -172,19 +172,19 @@ The generation functions only need `run` + `doc` (layout commands and page count
 
 **Objective:** a new publication either compiles correctly or fails loudly; it never silently maps to the wrong column.
 
-**State:** not started.
+**State:** slice A landed (2026-12-13, branch `feat/pubgen-headless-compiler`): the schema and the resolver exist in `pubgen-core` and are tested, so a mapping can no longer fall back to an index. The half that `ui-egui` owns — generation honouring the mapping — is deliberately untouched: `pages/generate.rs` is one of the files the §11 fork decides, and editing it now would either be thrown away or would have to be redone.
 
 **Work**
-- W3.1 Add an explicit catalog mapping to the project schema: `catalog: { kind, number, title, file, template, title_en, file_en, note }` per workbook, stored in `.pubgen` and honoured by generation. Remove the alias defaults `file=3, template=4, title_en=5, file_en=6` and sentinel `999` from `CatalogCols::resolve` (`pages/generate.rs`).
+- W3.1 *(partial: schema + resolver landed; `CatalogCols::resolve` untouched)* Add an explicit catalog mapping to the project schema: `catalog: { kind, number, title, file, template, title_en, file_en, note }` per workbook, stored in `.pubgen` and honoured by generation. Remove the alias defaults `file=3, template=4, title_en=5, file_en=6` and sentinel `999` from `CatalogCols::resolve` (`pages/generate.rs`).
 - W3.2 Template references by id/registry entry, not by alias rewriting (`resolve_template_path_spec`); unknown template → diagnostic.
 - W3.3 Single implementation of note-keyword matching: move `matches_note_keyword` into `pubgen-core` and have both `preflight_pubgen.rs` and the Excel panel call it; delete the "keep in sync" comment.
-- W3.4 Migration: when an old project (v1/v2 manifest or a v3 project without `catalog`) is opened, derive the mapping from the header aliases **once**, write it into the project, and record a migration warning. No silent guessing after that point.
-- W3.5 Fuzz/property tests: a reordered catalog with explicit mapping yields identical output; a missing mapping yields `catalog.missingColumn` naming the sheet and the missing role.
+- W3.4 *(open)* Migration: when an old project (v1/v2 manifest or a v3 project without `catalog`) is opened, derive the mapping from the header aliases **once**, write it into the project, and record a migration warning. No silent guessing after that point.
+- W3.5 *(partial: mapping-level tests landed)* Fuzz/property tests: a reordered catalog with explicit mapping yields identical output; a missing mapping yields `catalog.missingColumn` naming the sheet and the missing role.
 
 **Acceptance**
-- [ ] A3.1 A test compiles the BRS sample with columns shuffled and an explicit mapping → identical page count and text hash.
-- [ ] A3.2 Removing one role from the mapping fails with `catalog.missingColumn` naming the sheet and role (assert on the diagnostic code, not prose).
-- [ ] A3.3 `grep`-style test (or clippy `disallowed` lint) proves no sentinel `999` or index-default catalog resolution remains in the generation path.
+- [ ] A3.1 A test compiles the BRS sample with columns shuffled and an explicit mapping → identical page count and text hash. *Blocked:* compiling through the mapping is `ui-egui` work (§11).
+- [~] A3.2 Removing one role from the mapping fails with `catalog.missingColumn` naming the sheet and role (assert on the diagnostic code, not prose). *Evidence (resolver level):* `mapping_without_a_role_reports_missing_column` and `mapping_naming_an_absent_header_reports_missing_column` in `crates/pubgen-core/tests/it/main.rs` assert `CATALOG_MISSING_COLUMN`, the sheet and the role. Reaching `CompileReport.diagnostics` needs the generation half.
+- [ ] A3.3 `grep`-style test (or clippy `disallowed` lint) proves no sentinel `999` or index-default catalog resolution remains in the generation path. *Open:* the sentinel is still in `crates/ui-egui/src/panels/pubgen/pages/generate.rs`.
 - [ ] A3.4 One function owns note-keyword matching; a table-driven test asserts engine preflight and the Excel path agree for the full keyword set.
 - [ ] A3.5 Old projects migrate on open, save the explicit mapping, and compile to the same baseline.
 
@@ -194,18 +194,18 @@ The generation functions only need `run` + `doc` (layout commands and page count
 
 **Objective:** the build never reports success for a half-built publication.
 
-**State:** not started. M1 already keeps the rule in `pubgen-compile` (per-card faults become diagnostics; status is `partial` unless zero warnings) and `crates/pubgen-core/src/compiler.rs` — the file with most of the 460 `let _ =` sites — is deleted, but `cargo xtask pubgen-lints` and the fault-injection tests do not exist.
+**State:** partly landed (2026-12-13, branch `feat/pubgen-headless-compiler`). `cargo xtask pubgen-lints` exists and gates `cargo xtask ci` (W4.2); `crates/pubgen-compile` is at 0 `let _ =` / 0 `.unwrap_or_default()`, so its budget is zero. Every finding now carries a stable `code` and, when it is about one card, that card's id — the report is a contract a script can act on (W4.3 groundwork). Four fault-injection tests plus one end-to-end exit-code test exist. W4.1's UI half is untouched: `crates/ui-egui/src/panels/pubgen` still holds 372 `let _ =` and 101 `.unwrap_or_default()` under a budget, and W4.4 waits for W1.6.
 
 **Work**
-- W4.1 Remove `let _ =` from the generation path (`pages/`, `compile/`, `covers/`, `toc/`, `tables/`, `pubgen-compile`): propagate or convert to a diagnostic. Target 0 unannotated; a short allow-list with a reason is acceptable for truly irrelevant calls (repaint, teardown).
-- W4.2 Add `cargo xtask pubgen-lints`: counts `let _ =` and `unwrap_or_default` on Result in the generation modules and fails above the allow-list. (xtask change, not a workflow change.)
-- W4.3 Fault injection tests: missing asset, unreadable CSV, overset table, missing RTF → each produces a named diagnostic and exit 2 (or a documented warning for overset).
+- W4.1 *(partial: `pubgen-compile` at 0/0; `ui-egui` budgeted at 372/101, not removed)* Remove `let _ =` from the generation path (`pages/`, `compile/`, `covers/`, `toc/`, `tables/`, `pubgen-compile`): propagate or convert to a diagnostic. Target 0 unannotated; a short allow-list with a reason is acceptable for truly irrelevant calls (repaint, teardown).
+- W4.2 *(landed in c74bbb9e8)* Add `cargo xtask pubgen-lints`: counts `let _ =` and `unwrap_or_default` on Result in the generation modules and fails above the allow-list. (xtask change, not a workflow change.)
+- W4.3 *(landed)* Fault injection tests: missing asset, unreadable CSV, overset table, missing RTF → each produces a named diagnostic and exit 2 (or a documented warning for overset). *As built:* missing asset and missing RTF are `input.missing` (the project cannot supply its own content: the report is written, the document is saved, no PDF is handed out); an empty CSV is `card.failed` (reported, build continues); `overset` is not injectable through the executor — spaces autoflow, so overset only comes from the GUI's fixed page recipes, and it is covered by the preflight gate on the real BRS sample instead.
 - W4.4 Report/UX parity: the UI shows the same diagnostics the CLI prints — same codes, same card ids.
 
 **Acceptance**
-- [ ] A4.1 `cargo xtask pubgen-lints` reports 0 violations outside the documented allow-list.
-- [ ] A4.2 Four fault-injection tests exist; each asserts the diagnostic code and the card id, and exits non-zero.
-- [ ] A4.3 A build with an unreadable asset does not write a PDF (assert the output directory is unchanged).
+- [~] A4.1 `cargo xtask pubgen-lints` reports 0 violations outside the documented allow-list. *Evidence:* 0/0 for `crates/pubgen-compile` (budget zero, so its failure path is real); `crates/ui-egui/src/panels/pubgen` sits at its documented budget 372/101 (473 sites total, 61 files checked) until W1.6 decides whether that tree survives.
+- [x] A4.2 Four fault-injection tests exist; each asserts the diagnostic code and the card id, and exits non-zero. *Evidence:* `crates/pubgen-compile/tests/it/main.rs` — `a_missing_asset_is_named_and_writes_no_pdf`, `a_missing_narrative_is_named_and_writes_no_pdf`, `an_empty_table_csv_is_reported_and_the_build_continues`, `an_unsupported_chart_is_reported_by_code_and_card`; `apps/pubgen-cli/tests/it/main.rs` — `a_build_missing_its_asset_exits_2_and_writes_no_pdf` (real binary, exit 2, `outputs.pdf` null, `errors` says the export was skipped).
+- [x] A4.3 A build with an unreadable asset does not write a PDF (assert the output directory is unchanged). *Evidence:* the same two tests assert `report.outputs.pdf` is `None` and count zero `.pdf` files in the export directory, while the `.designcraft` document is still written so the fault can be inspected.
 
 ---
 
