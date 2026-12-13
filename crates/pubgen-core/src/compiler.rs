@@ -1,4 +1,10 @@
-//! Headless publication compiler orchestration.
+//! Legacy manifest compiler (kept for the `pubgen-cli compile` manifest path).
+//!
+//! It never executed its plan and hardcodes cover strings, so it is not the headless path:
+//! that lives in the `pubgen-compile` crate, which compiles a `.pubgen` container and is
+//! what `pubgen-cli build` calls. This module cannot call it directly without a dependency
+//! cycle (pubgen-compile depends on pubgen-core), so M1 W1.4 moves the callers to
+//! `pubgen_compile::build_project` and then deletes this file.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use std::path::Path;

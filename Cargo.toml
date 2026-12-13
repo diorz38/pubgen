@@ -69,6 +69,7 @@ designcraft-imagegen = { path = "crates/imagegen" }
 designcraft-simentor = { path = "crates/simentor" }
 designcraft-testkit = { path = "crates/testkit" }
 pubgen-core = { path = "crates/pubgen-core" }
+pubgen-compile = { path = "crates/pubgen-compile" }
 
 # foundation
 kurbo = { version = "0.13", features = ["serde"] }

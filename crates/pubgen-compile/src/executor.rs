@@ -1,0 +1,368 @@
+//! Headless execution of a staged publication through the engine commands.
+//!
+//! Every card is driven through CompileHost::run, so the same code runs against a GUI session and
+//! the headless engine. What the engine cannot do yet (charts) becomes a diagnostic rather than a
+//! silent omission.
+
+use crate::host::CompileHost;
+use crate::stage::StagedProject;
+use pubgen_core::{
+    CardKind, CardScope, CardSource, ChapterReport, DiagnosticItem, DiagnosticSeverity, Language, OpenedProject, ProfileId, ProfileService,
+    PublicationCard, PublicationMetadata, TableData,
+};
+use serde_json::{Value, json};
+use std::fs;
+use std::path::PathBuf;
+
+/// Millimetres to PostScript points.
+fn mm_to_pt(mm: f32) -> f32 {
+    mm * 72.0 / 25.4
+}
+
+/// What one run of the engine produced.
+#[derive(Debug, Clone, Default)]
+pub struct ExecOutcome {
+    pub pages: usize,
+    pub chapters: Vec<ChapterReport>,
+    pub diagnostics: Vec<DiagnosticItem>,
+    pub warnings: Vec<String>,
+}
+
+/// Builds the publication described by the project into the document held by the host.
+pub fn execute_project(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProject) -> Result<ExecOutcome, String> {
+    let metadata = &project.metadata;
+    let profile = ProfileService::resolve(&metadata.profile_id).unwrap_or_else(|| ProfileService::for_id(ProfileId::BpsBrs));
+    let geometry = &profile.geometry;
+    let margins = json!({
+        "top": mm_to_pt(geometry.margin_top_mm),
+        "bottom": mm_to_pt(geometry.margin_bottom_mm),
+        "left": mm_to_pt(geometry.margin_left_mm),
+        "right": mm_to_pt(geometry.margin_right_mm),
+        "inside": mm_to_pt(geometry.margin_left_mm),
+        "outside": mm_to_pt(geometry.margin_right_mm),
+    });
+    run(
+        host,
+        "file.new",
+        json!({
+            "width": geometry.width_pt(),
+            "height": geometry.height_pt(),
+            "pages": 1,
+            "facingPages": geometry.facing_pages,
+            "margins": margins,
+            "title": metadata.title,
+        }),
+    )?;
+
+    let mut header = serde_json::Map::new();
+    if !profile.running_header_template.trim().is_empty() {
+        header.insert("left".into(), json!(profile.running_header_template));
+    }
+    let mut footer = serde_json::Map::new();
+    if !profile.running_footer_template.trim().is_empty() {
+        footer.insert("left".into(), json!(profile.running_footer_template));
+    }
+    if !header.is_empty() || !footer.is_empty() {
+        let mut params = json!({
+            "sided": if geometry.facing_pages { "double" } else { "single" },
+            "scope": "all",
+        });
+        if let Some(obj) = params.as_object_mut() {
+            if !header.is_empty() {
+                obj.insert("header".into(), Value::Object(header));
+            }
+            if !footer.is_empty() {
+                obj.insert("footer".into(), Value::Object(footer));
+            }
+        }
+        run(host, "layout.headerFooter.apply", params)?;
+    }
+
+    let mut outcome = ExecOutcome::default();
+    let mut placed_any = false;
+    let mut chapter_starts: Vec<(String, usize)> = Vec::new();
+    for card in &metadata.cards {
+        let new_page = card.scope == CardScope::NewPage || matches!(card.kind, CardKind::Divider);
+        if new_page && placed_any {
+            run(host, "layout.pages.insert", json!({"count": 1}))?;
+        }
+        // One card the engine cannot draw is a diagnostic, not the end of the publication: the
+        // document still builds and the report says exactly what is missing. Whole-document
+        // commands (file.new, header/footer, save, export) stay fatal, above.
+        let rendered = match card.kind {
+            CardKind::Cover => cover(host, metadata, card, &mut outcome),
+            CardKind::Divider => divider(host, card).map(|()| chapter_starts.push((card.title.clone(), page_count(host)))),
+            CardKind::Narrative => {
+                let (bytes, name) = narrative_bytes(project, stage, card)?;
+                let bytes_placed = bytes.len();
+                place_bytes(host, &bytes, &name, true).map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))
+            }
+            CardKind::Image => {
+                let (bytes, name) = asset_bytes(stage, card)?;
+                let bytes_placed = bytes.len();
+                place_bytes(host, &bytes, &name, false).map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))
+            }
+            CardKind::Table => table(host, project, stage, card),
+            CardKind::Toc => toc(host, card, &mut outcome),
+            CardKind::Chart | CardKind::MapChart => {
+                // The engine has no chart command: never silent, never faked.
+                let message = format!(
+                    "card {} ({}) was not rendered: the engine has no chart command yet; its data is in the container and the chart must be placed by the GUI",
+                    card.id, card.title
+                );
+                outcome.diagnostics.push(DiagnosticItem { severity: DiagnosticSeverity::Warning, stage: "charts".into(), message });
+                Ok(())
+            }
+        };
+        if let Err(message) = rendered {
+            let message = format!("card {} ({}) was not rendered: {message}", card.id, card.title);
+            outcome.diagnostics.push(DiagnosticItem {
+                severity: DiagnosticSeverity::Warning,
+                stage: stage_of(&card.kind).into(),
+                message: message.clone(),
+            });
+            outcome.warnings.push(message);
+        }
+        placed_any = true;
+    }
+
+    let pages = page_count(host);
+    for (index, (title, start)) in chapter_starts.iter().enumerate() {
+        let end = chapter_starts.get(index + 1).map_or(pages + 1, |(_, next)| *next);
+        outcome.chapters.push(ChapterReport { chapter: (index as u32) + 1, title: title.clone(), pages: end.saturating_sub(*start).max(1) });
+    }
+    outcome.pages = pages;
+    Ok(outcome)
+}
+
+fn run(host: &mut dyn CompileHost, id: &str, params: Value) -> Result<Value, String> {
+    host.run(id, params).map_err(|e| format!("{id}: {e}"))
+}
+
+fn page_count(host: &dyn CompileHost) -> usize {
+    host.doc().map(|d| d.doc.page_count()).unwrap_or(0)
+}
+
+/// The live area of the first or last page, with the spread index it sits on.
+fn page_rect(host: &dyn CompileHost, last: bool) -> Result<(usize, [f64; 4]), String> {
+    let state = host.doc().ok_or_else(|| "no document is open".to_string())?;
+    let found = if last { state.doc.pages().last() } else { state.doc.pages().next() };
+    let (_, spread, page) = found.ok_or_else(|| "the document has no pages".to_string())?;
+    let rect = page.margin_rect();
+    Ok((spread, [rect.x0, rect.y0, rect.x1, rect.y1]))
+}
+
+fn clear_selection(host: &mut dyn CompileHost) -> Result<(), String> {
+    run(host, "selection.set", json!({"ids": []}))?;
+    Ok(())
+}
+
+fn cover(host: &mut dyn CompileHost, metadata: &PublicationMetadata, card: &PublicationCard, outcome: &mut ExecOutcome) -> Result<(), String> {
+    // The title page is all the headless path can draw of a cover; a card that carries cover art or
+    // a map says so instead of looking like a finished cover.
+    if !card.settings.is_empty() {
+        outcome.diagnostics.push(DiagnosticItem {
+            severity: DiagnosticSeverity::Warning,
+            stage: "cover".into(),
+            message: format!(
+                "card {} ({}) was rendered as a plain title page: its {} cover setting(s) (image, map, template) are not drawn by the headless compiler yet",
+                card.id,
+                card.title,
+                card.settings.len()
+            ),
+        });
+    }
+    let (spread, rect) = page_rect(host, false)?;
+    let mut text = metadata.title.clone();
+    if let Some(title_en) = metadata.title_en.as_ref().filter(|t| !t.trim().is_empty()) {
+        text.push_str("\n\n");
+        text.push_str(title_en);
+    }
+    run(host, "frame.create", json!({"spread": {"kind": "doc", "index": spread}, "rect": rect, "content": "text", "text": text, "caret": false}))?;
+    clear_selection(host)
+}
+
+fn divider(host: &mut dyn CompileHost, card: &PublicationCard) -> Result<(), String> {
+    ensure_style(host, "Heading 1", 24.0)?;
+    let (spread, rect) = page_rect(host, true)?;
+    run(host, "frame.create", json!({"spread": {"kind": "doc", "index": spread}, "rect": rect, "content": "text", "text": card.title}))?;
+    run(host, "style.paragraph.apply", json!({"name": "Heading 1"}))?;
+    clear_selection(host)
+}
+
+fn ensure_style(host: &mut dyn CompileHost, name: &str, size: f64) -> Result<(), String> {
+    let exists = host.doc().is_some_and(|d| d.doc.styles.paragraph.iter().any(|s| s.name == name));
+    if exists {
+        return Ok(());
+    }
+    run(host, "style.paragraph.create", json!({"name": name, "chars": {"size": size}}))?;
+    Ok(())
+}
+
+fn toc(host: &mut dyn CompileHost, card: &PublicationCard, outcome: &mut ExecOutcome) -> Result<(), String> {
+    let styles: Vec<String> = ["Heading 1", "Heading 2"]
+        .iter()
+        .filter(|name| host.doc().is_some_and(|d| d.doc.styles.paragraph.iter().any(|s| s.name == **name)))
+        .map(|name| (*name).to_string())
+        .collect();
+    if styles.is_empty() {
+        // ponytail: the engine collects a TOC from existing paragraph styles only; once the compiler
+        // creates its heading styles before the narratives, drop this guard.
+        outcome.warnings.push(format!("table of contents card {} was skipped: the document has no heading styles yet", card.id));
+        return Ok(());
+    }
+    let title = if card.title.trim().is_empty() { "Daftar Isi".to_string() } else { card.title.clone() };
+    let page = page_count(host).max(1);
+    run(host, "toc.generate", json!({"styles": styles, "title": title, "pageNumbers": true, "page": page}))?;
+    clear_selection(host)
+}
+
+fn narrative_bytes(project: &OpenedProject, stage: &StagedProject, card: &PublicationCard) -> Result<(Vec<u8>, String), String> {
+    if let Some(source) = card.source.as_deref().filter(|s| !s.trim().is_empty()) {
+        let bytes = fs::read(stage.path(source)).map_err(|e| format!("card {}: cannot read {}: {e}", card.id, source))?;
+        return Ok((bytes, file_name(source)));
+    }
+    match card.card_source.as_ref() {
+        Some(CardSource::ExternalPath(path)) if !path.trim().is_empty() => {
+            let bytes = fs::read(path).map_err(|e| format!("card {}: cannot read {path}: {e}", card.id))?;
+            Ok((bytes, file_name(path)))
+        }
+        Some(CardSource::EmbeddedText(text)) => Ok((text.clone().into_bytes(), format!("{}.rtf", card.id))),
+        Some(CardSource::EmbeddedNarrative(_)) => {
+            let narrative = project.content.get_narrative(&card.id).map_err(|e| format!("card {}: {e}", card.id))?;
+            let narrative = narrative.ok_or_else(|| format!("card {}: no narrative payload in the container", card.id))?;
+            let use_en = project.metadata.language == Language::En;
+            Ok((pubgen_core::narrative_to_rtf(&narrative, use_en), format!("{}.rtf", card.id)))
+        }
+        Some(CardSource::EmbeddedFragment(_)) => {
+            let fragment = project.content.get_fragment(&card.id).map_err(|e| format!("card {}: {e}", card.id))?;
+            let fragment = fragment.ok_or_else(|| format!("card {}: no fragment payload in the container", card.id))?;
+            Ok((pubgen_core::fragment_to_rtf(&fragment), format!("{}.rtf", card.id)))
+        }
+        _ => Err(format!("card {} is a narrative with no source", card.id)),
+    }
+}
+
+fn asset_bytes(stage: &StagedProject, card: &PublicationCard) -> Result<(Vec<u8>, String), String> {
+    if let Some(source) = card.source.as_deref().filter(|s| !s.trim().is_empty()) {
+        let bytes = fs::read(stage.path(source)).map_err(|e| format!("card {}: cannot read {}: {e}", card.id, source))?;
+        return Ok((bytes, file_name(source)));
+    }
+    if let Some(CardSource::ExternalPath(path)) =
+        card.card_source.as_ref().filter(|s| !matches!(s, CardSource::ExternalPath(p) if p.trim().is_empty()))
+    {
+        let bytes = fs::read(path).map_err(|e| format!("card {}: cannot read {path}: {e}", card.id))?;
+        return Ok((bytes, file_name(path)));
+    }
+    // A card may carry its asset in settings (keys such as "image", "image_1", "template")
+    // instead of in source, so try every string setting that names a file we staged.
+    for value in card.settings.values() {
+        let Some(rel) = value.as_str().map(str::trim).filter(|rel| !rel.is_empty()) else { continue };
+        for candidate in [rel.to_string(), format!("assets/{rel}")] {
+            if let Ok(bytes) = fs::read(stage.path(&candidate)) {
+                return Ok((bytes, file_name(&candidate)));
+            }
+        }
+    }
+    Err(format!("card {} is an image with no source", card.id))
+}
+
+/// The report stage name of a card kind.
+fn stage_of(kind: &CardKind) -> &'static str {
+    match kind {
+        CardKind::Cover => "cover",
+        CardKind::Divider => "divider",
+        CardKind::Narrative => "narrative",
+        CardKind::Table => "table",
+        CardKind::Image => "image",
+        CardKind::Toc => "toc",
+        CardKind::Chart | CardKind::MapChart => "charts",
+    }
+}
+
+fn file_name(rel: &str) -> String {
+    PathBuf::from(rel).file_name().and_then(|n| n.to_str()).unwrap_or("content").to_string()
+}
+
+fn place_bytes(host: &mut dyn CompileHost, bytes: &[u8], name: &str, autoflow: bool) -> Result<(), String> {
+    clear_selection(host)?;
+    let page = page_count(host).max(1);
+    run(host, "file.place", json!({"base64": base64_encode(bytes), "name": name, "autoflow": autoflow, "page": page}))?;
+    clear_selection(host)
+}
+
+fn table(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProject, card: &PublicationCard) -> Result<(), String> {
+    let bytes = table_csv(project, stage, card)?;
+    let data = TableData::from_csv_bytes(&bytes).map_err(|e| format!("card {}: {e}", card.id))?;
+    // An English publication gets the English stacked headers; everything else keeps the Indonesian ones.
+    let headers = if project.metadata.language == Language::En { data.stacked_leaf_headers_en() } else { data.stacked_leaf_headers_id() };
+    let columns = headers.len().max(data.rows.iter().map(Vec::len).max().unwrap_or(0)).max(1);
+    let mut grid: Vec<Vec<String>> = Vec::new();
+    let has_header = headers.iter().any(|h| !h.trim().is_empty());
+    if has_header {
+        let mut row = headers;
+        row.resize(columns, String::new());
+        grid.push(row);
+    }
+    for row in &data.rows {
+        let mut row = row.clone();
+        row.resize(columns, String::new());
+        grid.push(row);
+    }
+    if grid.is_empty() {
+        grid.push(vec![String::new(); columns]);
+    }
+    let (spread, rect) = page_rect(host, true)?;
+    run(host, "frame.create", json!({"spread": {"kind": "doc", "index": spread}, "rect": rect, "content": "text", "caret": true}))?;
+    let created = run(host, "table.insert", json!({"rows": grid.len(), "cols": columns, "headerRows": usize::from(has_header)}))?;
+    let table_id = created.get("table").cloned().ok_or_else(|| format!("table.insert: no table id for card {}", card.id))?;
+    for (r, row) in grid.iter().enumerate() {
+        for (c, text) in row.iter().enumerate() {
+            if text.trim().is_empty() {
+                continue;
+            }
+            run(host, "table.setCell", json!({"table": table_id, "row": r, "col": c, "text": text}))?;
+        }
+    }
+    clear_selection(host)
+}
+
+fn table_csv(project: &OpenedProject, stage: &StagedProject, card: &PublicationCard) -> Result<Vec<u8>, String> {
+    if let Some(source) = card.source.as_deref().filter(|s| !s.trim().is_empty()) {
+        return fs::read(stage.path(source)).map_err(|e| format!("card {}: cannot read {}: {e}", card.id, source));
+    }
+    match card.card_source.as_ref() {
+        Some(CardSource::ExternalPath(path)) if !path.trim().is_empty() => {
+            fs::read(path).map_err(|e| format!("card {}: cannot read {path}: {e}", card.id))
+        }
+        Some(CardSource::EmbeddedCsv(text)) => Ok(text.clone().into_bytes()),
+        Some(CardSource::EmbeddedTable(_)) => {
+            let table = project.content.get_table(&card.id).map_err(|e| format!("card {}: {e}", card.id))?;
+            let table = table.ok_or_else(|| format!("card {}: no table payload in the container", card.id))?;
+            table.to_csv_bytes()
+        }
+        _ => Err(format!("card {} is a table with no source", card.id)),
+    }
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk.first().copied().unwrap_or(0) as u32;
+        let b1 = chunk.get(1).copied().unwrap_or(0) as u32;
+        let b2 = chunk.get(2).copied().unwrap_or(0) as u32;
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        // A group of n bytes carries n + 1 base64 characters, then 3 - n '=' padding: index 0..=n
+        // is data, the rest is padding.
+        for index in 0..4 {
+            let shift = 18 - index * 6;
+            if index <= chunk.len() {
+                out.push(ALPHABET[((triple >> shift) & 0x3f) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}

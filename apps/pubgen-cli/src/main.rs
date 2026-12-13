@@ -1,6 +1,7 @@
 //! Headless DesignCraft publication compiler.
 //!
 //! ```text
+//! pubgen-cli build <PROJECT.pubgen> [OPTIONS]
 //! pubgen-cli compile <MANIFEST> [OPTIONS]
 //! pubgen-cli info <MANIFEST>
 //! pubgen-cli validate <MANIFEST>
@@ -18,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use designcraft_translate::mask::{mask as mask_text, unmask_tolerant};
 use designcraft_translate::{Lang, OnlineTranslator};
+use pubgen_compile::{BuildOptions, build_project, report_to_json};
 use pubgen_core::glossary_fix;
 use pubgen_core::translation::{TmEntry, TmOrigin, TranslationMemory, now_stamp};
 use pubgen_core::translation_units::{TransUnit, collect_units};
@@ -29,12 +31,22 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 const USAGE: &str = "\
-usage: pubgen-cli compile <MANIFEST> [OPTIONS]
+usage: pubgen-cli build <PROJECT.pubgen> [OPTIONS]
+       pubgen-cli compile <MANIFEST> [OPTIONS]
        pubgen-cli info <MANIFEST>
        pubgen-cli validate <MANIFEST>
        pubgen-cli translate <PROJECT.pubgen> [OPTIONS]
        pubgen-cli profiles
        pubgen-cli --version
+
+Build options (headless, no designcraft binary):
+  --out <DIR>                Directory for the artifacts (default: dist)
+  --no-pdf                   Do not export a PDF
+  --no-document              Do not save the .designcraft document
+  --strict                   Stop before writing anything when the preflight reports an error
+  --allow-preflight-errors   Exit 0 even when the preflight reports an error
+  --json                     Print the compile report as JSON on stdout
+  --report <PATH>            Also write the compile report JSON to this path
 
 Compile options:
   --pdf <PATH>               Export PDF to specified path
@@ -62,6 +74,7 @@ fn main() {
             println!("pubgen-cli {}", env!("CARGO_PKG_VERSION"));
             0
         }
+        Some("build") => report(run_build(&args[1..])),
         Some("compile") => report(run_compile(&args[1..])),
         Some("info") => report(run_info(&args[1..])),
         Some("validate") => report(run_validate(&args[1..])),
@@ -144,8 +157,95 @@ fn parse_compile_options(args: &[String]) -> Result<CompileOptions, String> {
     Ok(opts)
 }
 
-/// `compile <MANIFEST> [OPTIONS]`.
+/// CLI options for the `build` command.
+#[derive(Default)]
+struct BuildCliOptions {
+    project: Option<PathBuf>,
+    out_dir: PathBuf,
+    pdf: bool,
+    document: bool,
+    strict: bool,
+    allow_preflight_errors: bool,
+    json_output: bool,
+    report_path: Option<PathBuf>,
+}
+
+/// `build <PROJECT.pubgen> [OPTIONS]`: compile a publication with no GUI binary.
+fn run_build(args: &[String]) -> Result<(), String> {
+    let mut opts = BuildCliOptions { out_dir: PathBuf::from("dist"), pdf: true, document: true, ..Default::default() };
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" | "--output-dir" => {
+                i = i.saturating_add(1);
+                let dir = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--out needs a directory")?;
+                opts.out_dir = PathBuf::from(dir);
+            }
+            "--no-pdf" => opts.pdf = false,
+            "--no-document" => opts.document = false,
+            "--strict" => opts.strict = true,
+            "--allow-preflight-errors" => opts.allow_preflight_errors = true,
+            "--json" => opts.json_output = true,
+            "--report" => {
+                i = i.saturating_add(1);
+                let path = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--report needs a path")?;
+                opts.report_path = Some(PathBuf::from(path));
+            }
+            a if a.starts_with('-') => return Err(format!("unknown option {a}")),
+            a if opts.project.is_none() => opts.project = Some(PathBuf::from(a)),
+            a => return Err(format!("unexpected argument {a}")),
+        }
+        i = i.saturating_add(1);
+    }
+
+    let project = opts.project.ok_or("missing PROJECT.pubgen")?;
+    if !project.is_file() {
+        return Err(format!("{}: no such file", project.display()));
+    }
+
+    let started = Instant::now();
+    let report = build_project(
+        &project,
+        &BuildOptions { out_dir: opts.out_dir.clone(), export_pdf: opts.pdf, save_document: opts.document, strict: opts.strict, fixed_now: None },
+    )
+    .map_err(|e| e.to_string())?;
+
+    let json = report_to_json(&report).map_err(|e| e.to_string())?;
+    if let Some(path) = &opts.report_path {
+        std::fs::write(path, &json).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    if opts.json_output {
+        println!("{json}");
+    } else {
+        let elapsed = if report.elapsed_ms == 0 { started.elapsed().as_millis() as u64 } else { report.elapsed_ms };
+        println!("built {} in {} ms: {} pages, {} chapters [{}]", project.display(), elapsed, report.pages, report.chapters.len(), report.status);
+        if let Some(doc) = &report.outputs.document {
+            println!("  document: {doc}");
+        }
+        if let Some(pdf) = &report.outputs.pdf {
+            println!("  pdf: {pdf}");
+        }
+        for w in &report.warnings {
+            eprintln!("  warning: {w}");
+        }
+        for d in &report.diagnostics {
+            eprintln!("  {:?}: [{}] {}", d.severity, d.stage, d.message);
+        }
+        for e in &report.errors {
+            eprintln!("  error: {e}");
+        }
+    }
+
+    if !report.errors.is_empty() && !opts.allow_preflight_errors {
+        return Err(format!("preflight reported {} error(s); see above or --allow-preflight-errors", report.errors.len()));
+    }
+    Ok(())
+}
+
+/// `compile <MANIFEST> [OPTIONS]`: the legacy manifest path. It needs a running designcraft
+/// binary, so it is deprecated in favour of `build <PROJECT.pubgen>`, which compiles in-process.
 fn run_compile(args: &[String]) -> Result<(), String> {
+    eprintln!("pubgen-cli: compile is deprecated; use: pubgen-cli build <PROJECT.pubgen> [--out DIR]");
     let opts = parse_compile_options(args)?;
     let manifest = opts.manifest.ok_or("missing MANIFEST (pubgen_project.json)")?;
     if !manifest.is_file() {

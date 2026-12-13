@@ -124,7 +124,7 @@ Everything above is also a panel, opened from **Window ▸ PubGen Panel**. The p
 | Area | What it does |
 |---|---|
 | **Header band** | Profile selector with a one-line summary of the active profile, **AI Translator**, **Translate this Page** (or *Translate Review / Translate Table on this Page*), **Fix Terms**, **Retranslate (Glossary)**, **Translate Tables…**, **Audit Publication**, **Set Page Margin** and the Single/Dual Lang badge. |
-| **Publication Compiler** | One manifest → the whole publication (§10), desktop only. |
+| **Publication Compiler** | One manifest → the whole publication (§10), in the window; `pubgen-cli build` compiles a `.pubgen` container without one. |
 | **1. Data Source & Generate (Master Excel)** | The one-button workbook workflow (§7). |
 | **2. Table of Contents** | TOC style, title, layout and **Add TOC / Rebuild TOC** (§6). |
 | **3. Manual Import & Fine-Tuning** | A collapsible group holding **Page from CSV** (§4) and **Table from CSV** (§5) for hand-driven work. |
@@ -917,12 +917,15 @@ The Publication Compiler can apply a preset for you: `"headerFooter": { "preset"
 The **Publication Compiler** card (top of the panel) builds an entire publication from one manifest. Instead of opening ten chapter workbooks one after another, you describe them once in `pubgen_project.json` and press **Compile**.
 
 > [!NOTE]
-> **The compiler needs the desktop app.** It runs inside `pgs`/`designcraft` and drives the
-> generation code through the window; `pubgen-cli compile` reaches it by spawning a
-> `pubgen`-enabled `designcraft` binary and speaking its control protocol over TCP. There is no
-> build that produces pages with the GUI absent yet. A headless `pubgen-cli build` — one command,
-> no window, a machine-readable report and a non-zero exit on any preflight error — is milestone
-> **M1** of the [publication generator roadmap](plans/2026-12-13-publication-generator-roadmap.md).
+> **Two paths, one of them headless.** The compiler card runs inside `pgs`/`designcraft` and drives
+> the older generation code through the window; `pubgen-cli compile` reaches it by spawning a
+> `pubgen`-enabled `designcraft` binary over TCP. Separately, `pubgen-cli build <PROJECT.pubgen>
+> --out dist` compiles the container in-process through `crates/pubgen-compile` with no GUI binary:
+> it prints a machine-readable report and exits non-zero on any preflight error. That headless path
+> reaches 27 pages on the committed BRS sample where the panel reaches 36, because cover art, chart
+> cards and the preset page recipes are still in the UI crate; every card it cannot draw is reported
+> as a warning diagnostic and the report says `partial` instead of `success`. Milestone **M1** of the
+> [publication generator roadmap](plans/2026-12-13-publication-generator-roadmap.md) tracks the rest.
 
 - **Manifest** — type the path, or use **Open…**. The last manifest you opened is remembered and used when the field is empty. Opening a version 2 manifest restores its embedded profile and generation settings back into the panel.
 - **New…** — the project builder form: publication title, bilingual flag, save path, cover style and theme, chapter list, margins, pagination and PDF export. It writes a ready-to-run `pubgen_project.json`.

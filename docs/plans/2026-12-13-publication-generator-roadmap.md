@@ -120,9 +120,19 @@ The generation functions only need `run` + `doc` (layout commands and page count
 - [ ] A1.1 `pubgen-cli build "plan/pubgen/samples/brs/Perkembangan Nilai Tukar Petani.pubgen" --out target/it/brs --json` exits 0 **with the GUI binary renamed/absent** (test renames `pgs.exe` in a temp dir and runs the CLI).
 - [ ] A1.2 The same command on the DUAL_LANG sample exits 0 and its report lists the same chapters and page count as `baseline.json` (exact equality; a mismatch is a failure, not a warning).
 - [ ] A1.3 The JSON report deserializes into `pubgen_core::CompileReport` and carries `status`, `pages`, per-chapter pages, `outputs.pdf`, `elapsedMs`, and every diagnostic.
-- [ ] A1.4 `cargo tree -p pubgen-compile -i egui` is empty; `cargo xtask layers` passes.
+- [x] A1.4 `cargo tree -p pubgen-compile -i egui` is empty; `cargo xtask layers` passes. *(Done: with no `egui` anywhere in its tree the command exits 101 with "package ID specification `egui` did not match any packages"; the control `cargo tree -p designcraft-ui-egui -i egui` lists `egui v0.37.0 (storytold/egui rev 6efc3174)`. `cargo xtask layers` → OK: 28 crates, `pubgen-compile L6 ← doc, engine, pubgen-core`.)*
 - [ ] A1.5 The UI compile produces a byte-identical PDF to the CLI compile of the same project (proves one implementation; if bytes cannot match, the test compares page count + extracted text and the difference is documented).
 - [ ] A1.6 `cargo test -p pubgen-compile` includes one integration test per sample, driven from `tests/it/main.rs`.
+
+**Status after the first M1 pass (2026-12-13, branch `feat/pubgen-headless-compiler`)**
+
+- W1.1, W1.5 done; W1.2/W1.3 implemented as `execute_project(&mut dyn CompileHost, &OpenedProject, &StagedProject)` — the plan's `execute_plan(&CommandPlan)` was **not** written, because `CommandPlan` cannot express `card_source` payloads (embedded narrative/table/chart/fragment), so the executor drives from the container. W1.3 stays open.
+- A1.1 blocked by the sample's own preflight: the build runs with no GUI binary (it links `pubgen-compile` in-process) but exits **1**, because `preflight.pubgen` reports two `Overset text: 2 characters` errors — and the roadmap's one-metric statement says any preflight error is a non-zero exit.
+- A1.2 and A1.5 **not met**: BRS 27 pages headless vs 36 in the GUI (`output.designcraft`), DUAL_LANG 41 vs 55/54. Cover art, chart cards and the preset page recipes still live in `crates/ui-egui/src/panels/pubgen/` (1291 `app.*` sites, ~800 outside tests).
+- Chart and map cards are still not drawn — no engine command exists — so each one becomes a **warning diagnostic** naming the card; the report says `partial`, never `success` (AGENTS rule 15). A cover card carrying art/map settings likewise gets one diagnostic saying only its title page was drawn.
+- A1.3 met in shape: the report carries `status`, `pages`, `chapters`, `outputs`, `elapsedMs`, `diagnostics`; `pubgen_compile::report_to_json` is what the CLI prints.
+- A1.6 partially: `crates/pubgen-compile/tests/it/main.rs` has the own-fixture tests plus the BRS sample test; the DUAL_LANG test is still to add.
+- Remaining M1 work: W1.6 (one source of truth — delete the `ui-egui` copies, call `pubgen_compile` from `generate_from_workspace` and the compile job) and W1.4 (point `PublicationCompiler`'s callers at `build_project`).
 
 **Out of scope:** redesigning page look, new chart types, InDesign parity work.
 

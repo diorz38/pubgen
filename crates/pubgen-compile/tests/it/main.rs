@@ -1,0 +1,164 @@
+//! Headless compiler integration tests: one binary, tests/it/main.rs per AGENTS rule 30.
+//!
+//! These guard the contract pubgen-cli build relies on: a .pubgen container compiles with no GUI,
+//! unsupported cards are reported instead of dropped, and the report serializes.
+
+use std::path::{Path, PathBuf};
+
+use pubgen_compile::{BuildOptions, build_project, report_to_json};
+use pubgen_core::container::ProjectContent;
+use pubgen_core::translation::TranslationMemory;
+use pubgen_core::workspace::{
+    CardKind, CardScope, Glossary, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata,
+};
+use pubgen_core::{open_pubgen, save_pubgen};
+
+// A scratch directory no other test shares, removed when the test ends.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("pubgen-compile-it-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            panic!("cannot create scratch dir {}: {e}", dir.display());
+        }
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn card(id: &str, kind: CardKind, scope: CardScope, source: Option<&str>, title: &str) -> PublicationCard {
+    PublicationCard {
+        id: id.to_string(),
+        kind,
+        scope,
+        source: source.map(str::to_string),
+        card_source: None,
+        title: title.to_string(),
+        settings: Default::default(),
+    }
+}
+
+// Writes a publication: a cover, a divider, one table from CSV and one chart.
+// The chart is the point: the engine has no chart command, so the build must say so.
+fn write_sample(dir: &Path) -> PathBuf {
+    let mut content = ProjectContent::default();
+    content.csv.push(("T1.csv".into(), b"Wilayah;Nilai\nJawa Barat;72,4\nIndonesia;70,1\n".to_vec()));
+    let metadata = PublicationMetadata {
+        profile_id: "bps_brs".into(),
+        layout: PageLayout::Double,
+        language: Language::Id,
+        title: "Uji Kompilasi".into(),
+        title_en: None,
+        cards: vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("DIV1", CardKind::Divider, CardScope::NewPage, None, "Bab Satu"),
+            card("T1", CardKind::Table, CardScope::NewObject, Some("csv/T1.csv"), "Tabel 1"),
+            card("C1", CardKind::Chart, CardScope::NewObject, Some("csv/T1.csv"), "Grafik 1"),
+        ],
+        extra: Default::default(),
+    };
+    let manifest = ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "Uji Kompilasi".into(), template: false, slots: Vec::new() };
+    let path = dir.join("sample.pubgen");
+    if let Err(e) = save_pubgen(&path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content) {
+        panic!("cannot write sample container: {e}");
+    }
+    path
+}
+
+// A publication builds with no GUI and writes both artifacts the report names.
+#[test]
+fn builds_a_publication_and_writes_the_artifacts_it_reports() {
+    let scratch = Scratch::new("builds");
+    let container = write_sample(scratch.path());
+    let options =
+        BuildOptions { out_dir: scratch.path().join("dist"), export_pdf: true, save_document: true, strict: false, fixed_now: Some(1_700_000_000) };
+
+    let report = match build_project(&container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("build failed: {e}"),
+    };
+
+    assert!(report.pages > 0, "a built publication has pages, got {}", report.pages);
+    assert!(!report.chapters.is_empty(), "each divider starts a chapter");
+    for artifact in [report.outputs.document.as_deref(), report.outputs.pdf.as_deref()] {
+        let Some(artifact) = artifact else { continue };
+        let path = Path::new(artifact);
+        let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        assert!(size > 0, "reported artifact {} should exist and hold data", path.display());
+    }
+}
+
+// The chart card cannot be drawn headlessly; the build must report that, not skip it.
+#[test]
+fn reports_cards_the_engine_cannot_draw_instead_of_dropping_them() {
+    let scratch = Scratch::new("charts");
+    let container = write_sample(scratch.path());
+    let options = BuildOptions { out_dir: scratch.path().join("dist"), export_pdf: true, save_document: true, strict: false, fixed_now: None };
+
+    let report = match build_project(&container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("build failed: {e}"),
+    };
+
+    let mentioned = report.diagnostics.iter().any(|d| d.message.contains("C1"));
+    assert!(mentioned, "the chart card C1 must appear in a diagnostic, got {:?}", report.diagnostics);
+    assert_ne!(report.status, "success", "a build that could not draw a card must not report plain success");
+}
+
+// The report the CLI prints is JSON that parses and carries the page count.
+#[test]
+fn report_serializes_with_the_fields_the_cli_reads() {
+    let scratch = Scratch::new("json");
+    let container = write_sample(scratch.path());
+    let options = BuildOptions { out_dir: scratch.path().join("dist"), export_pdf: false, save_document: true, strict: false, fixed_now: None };
+    let report = match build_project(&container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("build failed: {e}"),
+    };
+
+    let json = match report_to_json(&report) {
+        Ok(json) => json,
+        Err(e) => panic!("report did not serialize: {e}"),
+    };
+    let value: serde_json::Value = match serde_json::from_str(&json) {
+        Ok(value) => value,
+        Err(e) => panic!("report is not valid JSON: {e}"),
+    };
+    assert_eq!(value.get("pages").and_then(|p| p.as_u64()), Some(report.pages as u64));
+    assert!(value.get("status").and_then(|s| s.as_str()).is_some());
+}
+
+// The committed real sample compiles; skipped when the sample is not in the tree.
+#[test]
+fn builds_the_brs_sample() {
+    let container = Path::new("../../plan/pubgen/samples/brs/Perkembangan Nilai Tukar Petani.pubgen");
+    if !container.is_file() {
+        eprintln!("skipping: {} is not in the tree", container.display());
+        return;
+    }
+    let scratch = Scratch::new("brs");
+    let options = BuildOptions { out_dir: scratch.path().join("dist"), export_pdf: true, save_document: true, strict: false, fixed_now: None };
+    let report = match build_project(container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("BRS sample failed to build: {e}"),
+    };
+    assert!(report.pages > 0, "the BRS sample has pages, got {}", report.pages);
+    let opened = match open_pubgen(container) {
+        Ok(opened) => opened,
+        Err(e) => panic!("cannot reopen the sample: {e}"),
+    };
+    let charts = opened.metadata.cards.iter().filter(|c| matches!(c.kind, CardKind::Chart | CardKind::MapChart)).count();
+    let reported = report.diagnostics.iter().filter(|d| d.stage.contains("chart")).count();
+    assert_eq!(reported, charts, "every chart card must be reported, {reported} of {charts}");
+}

@@ -6871,10 +6871,23 @@ name = "pubgen-cli"
 version = "0.22.0-pgs.0.10.7"
 dependencies = [
  "designcraft-translate",
+ "pubgen-compile",
  "pubgen-core",
  "serde",
  "serde_json",
  "zip 9.8.2",
+]
+
+[[package]]
+name = "pubgen-compile"
+version = "0.22.0-pgs.0.10.7"
+dependencies = [
+ "designcraft-doc",
+ "designcraft-engine",
+ "pubgen-core",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
