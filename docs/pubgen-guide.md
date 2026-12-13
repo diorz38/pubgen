@@ -952,6 +952,30 @@ The **Publication Compiler** card (top of the panel) builds an entire publicatio
 - **Compile** — runs the pipeline with a progress bar and a working **Cancel**. A dot marks the Publication menu row while it runs.
 - A build that fails or is cancelled leaves the previous document untouched: the compiled file is saved second-to-last. A document already open in a tab is never overwritten — the build is skipped instead.
 
+### Headless build with `pubgen-cli build`
+
+```sh
+pubgen-cli build "C:/Projects/NTP/BRS_NTO.pubgen" --out dist --epub --html --json
+```
+
+| Argument | Effect |
+|---|---|
+| `<PROJECT.pubgen>` | the container to compile |
+| `--out DIR` | where the artifacts land (default `dist`) |
+| `--no-document`, `--no-pdf` | skip the `.designcraft` or the PDF; `--epub` and `--html` add the reader channels |
+| `--standard x4\|x1a\|a2b\|none` | PDF/X declaration for `file.exportPdf` (default `x4`) |
+| `--bleed-mm MM`, `--no-marks` | bleed in millimetres (default 3, converted to points for the engine) and printer marks |
+| `--compress-images`, `--tagged` | passed through to the export |
+| `--digital` | digital profile: the preflight floor becomes 150 ppi instead of 300 |
+| `--strict` | refuse a build that has warnings: exit 2, nothing written |
+| `--allow-preflight-errors` | carry on and still exit 0 |
+| `--json`, `--report FILE` | print the report, or write it to a file |
+
+Exit code `0` means success, or a `partial` build with no preflight error; `2` means a preflight error, or warnings under `--strict`; `1` is any other failure (missing container, staging, engine, I/O). A `2` still writes the document and the PDF, unless an `input.` finding stopped the export — the report then says so and writes no PDF.
+
+The report is the machine-readable part: `status` (`success`/`partial`/`failed`), `pages`, `chapters[]`, `outputs`, `elapsedMs`, `warnings`, `errors`, and `diagnostics[]` where each finding carries a stable `code`, its `stage`, the `message` and, when it is about one card, the card `id`. Every file the build wrote is named in `outputs`; a channel it skipped names its reason in `errors`.
+
+The PDF carries `created` = the build time, so two runs are not byte-identical; the test suite pins the stamp and compares fixture bytes. Page count, chapter counts and text are stable across runs.
 ### The manifest
 
 ```json

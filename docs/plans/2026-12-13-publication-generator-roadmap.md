@@ -220,7 +220,7 @@ The generation functions only need `run` + `doc` (layout commands and page count
 - W5.2 Accessibility per `standards/accessibility.md`: role, translated name starting with the visible label, state, editability on every card control; focus moves with keyboard navigation; live-region announcements on step change.
 - W5.3 *(done)* EPUB from the card model: `pubgen-cli build --epub` → `file.exportEpub` with `split: {style: "Heading 1"}`, `identifier: urn:pubgen:<stem>`, the document language from the publication metadata, and the engine's warnings surfaced. The compiler now defines `Heading 1`/`Heading 2` at `file.new`, because `toc.generate` collects only styles the document already has and the EPUB split needs the style to exist even when no narrative heading uses it. Cover *art* is not built (M1 W1.2 draws a plain title page), so the EPUB carries the same title page as the PDF.
 - W5.4 *(done, narrower than written)* HTML export (`--html`) through `file.exportHtml`. The premise was wrong: the engine writes **one self-contained page** (styles inline, images embedded), not one file per chapter plus an index — see A5.4.
-- W5.5 *(partial)* Docs: `README-PUBGEN.md` shows the one-command build (`build` plus the `--epub`/`--html` pass) and the limits table states the gaps; `docs/pubgen-guide.md` §10 carries the headless note; `WHATS-NEW.md` gained the "Unreleased — headless compiler" section. Still open: a full headless chapter in the guide rather than a note inside §10.
+- ✅ W5.5 Docs: `README-PUBGEN.md` shows the one-command build (`build` plus the `--epub`/`--html` pass) and the limits table states the gaps; `docs/pubgen-guide.md` §10 now has a **`### Headless build with pubgen-cli build`** subsection — the command, every flag, the exit codes (`0`/`1`/`2` and when a `2` still writes files), the report fields and the `created`-stamp reproducibility caveat — beside the existing two-paths note; `WHATS-NEW.md` gained the "Unreleased — headless compiler" section. Remaining doc debt is not on this milestone: the guide's §10 note still describes the panel's compile path as the default, which the §11 fork decides.
 
 **Acceptance**
 - [ ] A5.1 A source scan finds no hardcoded Indonesian UI string in `panels/pubgen/**` outside translation keys (allow-list only for data, e.g. BPS field names).
@@ -346,6 +346,8 @@ Branch `feat/pubgen-headless-compiler`, based on `pgs-dev` `c1187afe9`. Not push
 | `d6612a253` | plan bookkeeping only (W5.5 partial, W1.2 chart note) |
 | `4c318c28f` | W1.2 charts: `chart.rs` draws a payload-backed chart card (`ChartData` → `ChartSpec`, `compute_layout` + `emit_chart`), `CompileHost::session_mut()`, codes `input.missing`/`engine.chart`/`card.failed` |
 | `911e3489c` | W1.2 charts: sheet-backed chart cards drawn through `parse_chart_spec`/`extract_chart_data`; BRS diagnostics 1 → 0 |
+| `c4c1d5da4` | M2/M3 docs: the resolution-floor proof, the severity fact, the W3.3/W3.4/A3.5 premise corrections |
+| `f21197d4e` | W5.5: the guide gains its headless build subsection |
 | `91378a881` | M2 proof: `the_print_floor_reports_a_low_resolution_image_the_digital_profile_accepts` — a 200 dpi image warns under the print floor and not under `--digital`, both builds write their PDF |
 | `ef3d61ec2` | W1.2 charts in CMYK: `ensure_swatch` creates a CMYK swatch in a print document (`to_cmyk`), unit + integration test; BRS warnings 17 → 3, `validate-pdf` clean |
 
