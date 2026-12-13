@@ -929,9 +929,10 @@ The **Publication Compiler** card (top of the panel) builds an entire publicatio
 > as a warning diagnostic and the report says `partial` instead of `success`. That path also owns the
 > print contract: `--standard x4|x1a|a2b|none`, `--bleed-mm` (converted to points for the engine),
 > `--no-marks`, `--compress-images`, `--tagged` and `--digital` reach `file.exportPdf`, the report
-> carries the export's warnings, and a preflight error exits **2**. Chart colour is a print defect the report states: the chart palette is RGB
-> hex, so a drawn chart adds a `preflight: rgbColor` warning per swatch and a `file.exportPdf`
-> PDF/X-4 RGB warning for its page under the CMYK output intent. Every diagnostic also carries a
+> carries the export's warnings, and a preflight error exits **2**. Chart colour follows the document's
+> intent: in a print document a hex chart colour becomes a CMYK swatch (through the active CMS), so a
+> drawn chart adds no `preflight: rgbColor` warning and no PDF/X-4 RGB page finding; an RGB document
+> keeps the hex swatch. Every diagnostic also carries a
 > stable `code` (`input.missing`, `card.failed`, `engine.chart`, `preflight.error`, …) and the card
 > id when it is about one card: a project that cannot supply its own content — a missing asset, an
 > absent narrative — is reported with `input.missing`, the report and the `.designcraft` are written
