@@ -43,6 +43,8 @@ Build options (headless, no designcraft binary):
   --out <DIR>                Directory for the artifacts (default: dist)
   --no-pdf                   Do not export a PDF
   --no-document              Do not save the .designcraft document
+  --epub                     Also write a reflowable EPUB beside the PDF
+  --html                     Also write the self-contained HTML page beside the PDF
   --standard <NAME>          PDF standard: x4 (default), x1a, a2b or none
   --bleed-mm <MM>            Document bleed in millimetres (default: 3; 0 disables bleed and marks)
   --no-marks                 Do not write printer's marks
@@ -206,6 +208,8 @@ struct BuildCliOptions {
     project: Option<PathBuf>,
     out_dir: PathBuf,
     pdf: bool,
+    epub: bool,
+    html: bool,
     document: bool,
     strict: bool,
     allow_preflight_errors: bool,
@@ -222,6 +226,8 @@ impl Default for BuildCliOptions {
             project: None,
             out_dir: PathBuf::from("dist"),
             pdf: true,
+            epub: false,
+            html: false,
             document: true,
             strict: false,
             allow_preflight_errors: false,
@@ -244,6 +250,8 @@ fn run_build(args: &[String]) -> Result<(), CliError> {
                 opts.out_dir = PathBuf::from(dir);
             }
             "--no-pdf" => opts.pdf = false,
+            "--epub" => opts.epub = true,
+            "--html" => opts.html = true,
             "--no-document" => opts.document = false,
             "--standard" => {
                 i = i.saturating_add(1);
@@ -284,6 +292,8 @@ fn run_build(args: &[String]) -> Result<(), CliError> {
     let build = BuildOptions {
         out_dir: opts.out_dir.clone(),
         export_pdf: opts.pdf,
+        export_epub: opts.epub,
+        export_html: opts.html,
         save_document: opts.document,
         strict: opts.strict,
         fixed_now: None,

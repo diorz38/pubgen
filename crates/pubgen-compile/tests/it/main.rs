@@ -100,6 +100,8 @@ fn builds_a_publication_and_writes_the_artifacts_it_reports() {
     let options = BuildOptions {
         out_dir: scratch.path().join("dist"),
         export_pdf: true,
+        export_epub: false,
+        export_html: false,
         save_document: true,
         strict: false,
         fixed_now: Some(1_700_000_000),
@@ -129,6 +131,8 @@ fn reports_cards_the_engine_cannot_draw_instead_of_dropping_them() {
     let options = BuildOptions {
         out_dir: scratch.path().join("dist"),
         export_pdf: true,
+        export_epub: false,
+        export_html: false,
         save_document: true,
         strict: false,
         fixed_now: None,
@@ -153,6 +157,8 @@ fn report_serializes_with_the_fields_the_cli_reads() {
     let options = BuildOptions {
         out_dir: scratch.path().join("dist"),
         export_pdf: false,
+        export_epub: false,
+        export_html: false,
         save_document: true,
         strict: false,
         fixed_now: None,
@@ -198,6 +204,8 @@ fn builds_the_brs_sample() {
     let options = BuildOptions {
         out_dir: scratch.path().join("dist"),
         export_pdf: true,
+        export_epub: false,
+        export_html: false,
         save_document: true,
         strict: false,
         fixed_now: None,
@@ -223,6 +231,8 @@ fn builds_the_dual_lang_sample() {
     let options = BuildOptions {
         out_dir: scratch.path().join("dist"),
         export_pdf: true,
+        export_epub: false,
+        export_html: false,
         save_document: true,
         strict: false,
         fixed_now: None,
@@ -258,8 +268,16 @@ fn fixture_container() -> PathBuf {
 // Build the fixture with the golden stamp; the caller keeps the scratch dir alive if it needs
 // the artifacts, so the reported paths stay readable.
 fn build_fixture(scratch: &Scratch, name: &str, print: PrintOptions) -> pubgen_core::CompileReport {
-    let options =
-        BuildOptions { out_dir: scratch.path().join(name), export_pdf: true, save_document: true, strict: false, fixed_now: Some(0), print };
+    let options = BuildOptions {
+        out_dir: scratch.path().join(name),
+        export_pdf: true,
+        export_epub: false,
+        export_html: false,
+        save_document: true,
+        strict: false,
+        fixed_now: Some(0),
+        print,
+    };
     match build_project(&fixture_container(), &options) {
         Ok(report) => report,
         Err(e) => panic!("the fixture failed to build: {e}"),
@@ -415,6 +433,8 @@ fn fault_build(scratch: &Scratch, name: &str, cards: Vec<PublicationCard>, csv: 
     let options = BuildOptions {
         out_dir: scratch.path().join("dist"),
         export_pdf: true,
+        export_epub: false,
+        export_html: false,
         save_document: true,
         strict: false,
         fixed_now: Some(0),
@@ -521,4 +541,68 @@ fn an_unsupported_chart_is_reported_by_code_and_card() {
     let item = finding(&report, "engine.chart", "C1");
     assert!(!item.blocks_export(), "a missing engine feature must not block the export");
     assert!(report.outputs.pdf.is_some(), "the publication exports with a chart finding");
+}
+
+// ---- W5.3/W5.4: the same chapters in the channels a reader opens ----
+
+fn channel_options(scratch: &Scratch, name: &str) -> BuildOptions {
+    BuildOptions {
+        out_dir: scratch.path().join(name),
+        export_pdf: true,
+        export_epub: true,
+        export_html: true,
+        save_document: true,
+        strict: false,
+        fixed_now: Some(0),
+        print: PrintOptions::default(),
+    }
+}
+
+// `--epub` and `--html` write beside the PDF, and the report names every file it wrote.
+#[test]
+fn channels_are_written_beside_the_pdf() {
+    let scratch = Scratch::new("channels");
+    let options = channel_options(&scratch, "dist");
+    let report = match build_project(&fixture_container(), &options) {
+        Ok(report) => report,
+        Err(e) => panic!("the fixture failed to build: {e}"),
+    };
+
+    // An EPUB is a zip whose first member is the media type; checking the stored bytes keeps the
+    // test free of an unzip dependency.
+    let epub = read_artifact(report.outputs.epub.as_deref());
+    let epub = epub.as_slice();
+    let contains = |haystack: &[u8], needle: &[u8]| haystack.windows(needle.len()).any(|window| window == needle);
+    assert!(contains(epub, b"application/epub+zip"), "the EPUB does not declare its media type");
+    assert!(contains(epub, b"META-INF/container.xml"), "the EPUB has no container.xml");
+
+    let html = read_artifact(report.outputs.html.as_deref());
+    assert!(contains(&html, b"<html"), "the HTML export is not an HTML page");
+
+    assert_ne!(report.status, "failed", "a channel build is not a failure: {:?}", report.errors);
+}
+
+// A channel follows the PDF's rule: a publication that cannot supply its own content gets no EPUB
+// and no HTML either, and the report says which channel was skipped instead of staying silent.
+#[test]
+fn channels_are_not_written_for_an_incomplete_publication() {
+    let scratch = Scratch::new("channels-incomplete");
+    let container = write_publication(
+        scratch.path(),
+        "channels",
+        vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("IMG1", CardKind::Image, CardScope::NewObject, Some("assets/hilang.png"), "Gambar 1"),
+        ],
+        Vec::new(),
+    );
+    let options = channel_options(&scratch, "dist");
+    let report = match build_project(&container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("a fault build must report the fault, not fail outright: {e}"),
+    };
+
+    assert!(report.outputs.epub.is_none(), "no EPUB may be written for an incomplete publication");
+    assert!(report.outputs.html.is_none(), "no HTML may be written for an incomplete publication");
+    assert!(report.errors.iter().any(|error| error.contains("the EPUB was not written")), "the EPUB skip must be named: {:?}", report.errors);
 }

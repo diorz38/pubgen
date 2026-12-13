@@ -7,6 +7,7 @@
 use crate::executor::{ExecOutcome, execute_project};
 use crate::host::{CompileHost, HeadlessHost};
 use crate::stage::StagedProject;
+use pubgen_core::workspace::Language;
 use pubgen_core::{CompileReport, DiagnosticItem, DiagnosticSeverity, OutputArtifacts};
 use serde_json::{Value, json};
 use std::fmt;
@@ -90,6 +91,10 @@ impl PrintOptions {
 pub struct BuildOptions {
     pub out_dir: PathBuf,
     pub export_pdf: bool,
+    /// Write a reflowable EPUB beside the PDF (roadmap M5 W5.3).
+    pub export_epub: bool,
+    /// Write the self-contained HTML page beside the PDF (roadmap M5 W5.4).
+    pub export_html: bool,
     pub save_document: bool,
     pub strict: bool,
     pub fixed_now: Option<i64>,
@@ -98,7 +103,16 @@ pub struct BuildOptions {
 
 impl Default for BuildOptions {
     fn default() -> Self {
-        Self { out_dir: PathBuf::from("dist"), export_pdf: true, save_document: true, strict: false, fixed_now: None, print: PrintOptions::default() }
+        Self {
+            out_dir: PathBuf::from("dist"),
+            export_pdf: true,
+            export_epub: false,
+            export_html: false,
+            save_document: true,
+            strict: false,
+            fixed_now: None,
+            print: PrintOptions::default(),
+        }
     }
 }
 
@@ -200,6 +214,52 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
         outputs.pdf = Some(path);
     }
 
+    // Reach: the same chapters in the channels an EPUB or HTML reader opens (roadmap M5 W5.3/W5.4).
+    // A channel the caller asked for follows the PDF's rule: it is written for a complete
+    // publication, and a request that produced nothing is named in the report instead of dropped.
+    if opts.export_epub && !incomplete.is_empty() {
+        errors.push("export skipped: the EPUB was not written because the publication is incomplete".to_string());
+    }
+    if opts.export_html && !incomplete.is_empty() {
+        errors.push("export skipped: the HTML was not written because the publication is incomplete".to_string());
+    }
+    if opts.export_epub && incomplete.is_empty() {
+        let path = opts.out_dir.join(format!("{stem}.epub"));
+        let path = path.to_string_lossy().into_owned();
+        // One content file per Heading 1 keeps a chapter card a chapter in the reader's table of
+        // contents; the identifier is derived from the project, so two builds of one project match.
+        let result = host
+            .run(
+                "file.exportEpub",
+                json!({
+                    "path": path,
+                    "title": project.metadata.title,
+                    "language": language_tag(&project.metadata.language),
+                    "identifier": format!("urn:pubgen:{stem}"),
+                    "split": {"style": "Heading 1"},
+                }),
+            )
+            .map_err(|e| BuildError::Engine(format!("file.exportEpub: {e}")))?;
+        warnings.extend(named_issues(&result, "warnings", "file.exportEpub"));
+        outputs.epub = Some(path);
+    }
+    if opts.export_html && incomplete.is_empty() {
+        let path = opts.out_dir.join(format!("{stem}.html"));
+        let path = path.to_string_lossy().into_owned();
+        let result = host
+            .run(
+                "file.exportHtml",
+                json!({
+                    "path": path,
+                    "title": project.metadata.title,
+                    "language": language_tag(&project.metadata.language),
+                }),
+            )
+            .map_err(|e| BuildError::Engine(format!("file.exportHtml: {e}")))?;
+        warnings.extend(named_issues(&result, "warnings", "file.exportHtml"));
+        outputs.html = Some(path);
+    }
+
     let ExecOutcome { pages, chapters, diagnostics, warnings: exec_warnings } = outcome;
     warnings.extend(exec_warnings);
     // A build that could not draw a card is not a plain success. The status is machine-readable, so
@@ -226,6 +286,16 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
         errors,
         diagnostics,
     })
+}
+
+/// The language tag an EPUB or HTML file declares.
+fn language_tag(language: &Language) -> &'static str {
+    match language {
+        Language::Id => "id",
+        Language::En => "en",
+        // A bilingual publication carries both; the document language is the Indonesian half.
+        Language::IdEn => "id",
+    }
 }
 
 /// The messages of a preflight result with the given severity, tagged with where they came from.

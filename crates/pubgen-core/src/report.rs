@@ -37,6 +37,12 @@ pub struct OutputArtifacts {
     pub document: Option<String>,
     #[serde(default)]
     pub pdf: Option<String>,
+    /// The reflowable EPUB, when the build was asked for one (roadmap M5 W5.3).
+    #[serde(default)]
+    pub epub: Option<String>,
+    /// The self-contained HTML page, when the build was asked for one (roadmap M5 W5.4).
+    #[serde(default)]
+    pub html: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

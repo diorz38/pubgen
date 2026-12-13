@@ -76,6 +76,12 @@ pub fn execute_project(host: &mut dyn CompileHost, project: &OpenedProject, stag
         }),
     )?;
 
+    // The heading styles exist before any narrative is placed: `toc.generate` collects only styles
+    // the document already has, and the EPUB channel splits the book on `Heading 1`, so a document
+    // whose narratives carry no headings of their own still needs both defined.
+    ensure_style(host, "Heading 1", 24.0)?;
+    ensure_style(host, "Heading 2", 18.0)?;
+
     let mut header = serde_json::Map::new();
     if !profile.running_header_template.trim().is_empty() {
         header.insert("left".into(), json!(profile.running_header_template));
@@ -165,7 +171,7 @@ fn render_card(
             Ok(())
         }
         CardKind::Table => table(host, project, stage, card),
-        CardKind::Toc => Ok(toc(host, card, outcome)?),
+        CardKind::Toc => Ok(toc(host, card)?),
         CardKind::Chart | CardKind::MapChart => {
             // The engine has no chart command: never silent, never faked.
             let message = format!(
@@ -250,18 +256,8 @@ fn ensure_style(host: &mut dyn CompileHost, name: &str, size: f64) -> Result<(),
     Ok(())
 }
 
-fn toc(host: &mut dyn CompileHost, card: &PublicationCard, outcome: &mut ExecOutcome) -> Result<(), String> {
-    let styles: Vec<String> = ["Heading 1", "Heading 2"]
-        .iter()
-        .filter(|name| host.doc().is_some_and(|d| d.doc.styles.paragraph.iter().any(|s| s.name == **name)))
-        .map(|name| (*name).to_string())
-        .collect();
-    if styles.is_empty() {
-        // ponytail: the engine collects a TOC from existing paragraph styles only; once the compiler
-        // creates its heading styles before the narratives, drop this guard.
-        outcome.warnings.push(format!("table of contents card {} was skipped: the document has no heading styles yet", card.id));
-        return Ok(());
-    }
+fn toc(host: &mut dyn CompileHost, card: &PublicationCard) -> Result<(), String> {
+    let styles: Vec<String> = vec!["Heading 1".to_string(), "Heading 2".to_string()];
     let title = if card.title.trim().is_empty() { "Daftar Isi".to_string() } else { card.title.clone() };
     let page = page_count(host).max(1);
     run(host, "toc.generate", json!({"styles": styles, "title": title, "pageNumbers": true, "page": page}))?;
