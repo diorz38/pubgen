@@ -922,12 +922,16 @@ The **Publication Compiler** card (top of the panel) builds an entire publicatio
 > `pubgen`-enabled `designcraft` binary over TCP. Separately, `pubgen-cli build <PROJECT.pubgen>
 > --out dist` compiles the container in-process through `crates/pubgen-compile` with no GUI binary:
 > it prints a machine-readable report and exits non-zero on any preflight error. That headless path
-> reaches 27 pages on the committed BRS sample where the panel reaches 36, because cover art, chart
-> cards and the preset page recipes are still in the UI crate; every card it cannot draw is reported
+> reaches 27 pages on the committed BRS sample where the panel reaches 36, because cover art
+> and the preset page recipes are still in the UI crate; chart cards it can draw are drawn as native
+> vector frames, from the container payload or from the card's `csv` sheet, and every card it cannot
+> draw is reported
 > as a warning diagnostic and the report says `partial` instead of `success`. That path also owns the
 > print contract: `--standard x4|x1a|a2b|none`, `--bleed-mm` (converted to points for the engine),
 > `--no-marks`, `--compress-images`, `--tagged` and `--digital` reach `file.exportPdf`, the report
-> carries the export's warnings, and a preflight error exits **2**. Every diagnostic also carries a
+> carries the export's warnings, and a preflight error exits **2**. Chart colour is a print defect the report states: the chart palette is RGB
+> hex, so a drawn chart adds a `preflight: rgbColor` warning per swatch and a `file.exportPdf`
+> PDF/X-4 RGB warning for its page under the CMYK output intent. Every diagnostic also carries a
 > stable `code` (`input.missing`, `card.failed`, `engine.chart`, `preflight.error`, …) and the card
 > id when it is about one card: a project that cannot supply its own content — a missing asset, an
 > absent narrative — is reported with `input.missing`, the report and the `.designcraft` are written
