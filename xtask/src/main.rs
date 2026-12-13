@@ -9,6 +9,7 @@ mod ico;
 mod layers;
 mod parity;
 mod pdf_deps;
+mod pubgen_lints;
 mod stats;
 mod version;
 
@@ -25,13 +26,14 @@ commands:
   wasm            cargo check --target wasm32-unknown-unknown for the wasm-safe crates (one call)
   test            workspace tests (cargo nextest when installed, else cargo test), then doctests
   i18n-report     list the interface strings each language shows in English (always passes)
-  ci              fmt --check, pdf-deps, clippy -D warnings, test, pubgen clippy, i18n-report,
+  ci              fmt --check, pdf-deps, clippy -D warnings, test, pubgen clippy, pubgen-lints, i18n-report,
                   doctest, assets, layers, wasm (stops at first failure)
   corpus [--download]
                   show where test corpora live; --download fetches PngSuite into corpus/pngsuite
   stats [--exact] count tests and lines per crate (--exact: ask the test harness via `-- --list`)
   parity          recompute the InDesign feature-parity summary in docs/parity-checklist.md
   pubgen          run clippy -D warnings across all pubgen crates and feature targets
+  pubgen-lints    count swallowed results in the generation path and fail above the budget
   ico <out.ico> <in.png>...
                   pack square PNGs (<= 256 px) into a Windows .ico (see packaging/icons.sh)
   diff-dock       detect drift between upstream dock.rs and dock_extended.rs
@@ -52,6 +54,7 @@ fn main() -> ExitCode {
         Some("stats") => stats::run(&root(), rest.contains(&"--exact")),
         Some("parity") => parity::run(&root()),
         Some("pubgen") => cmd_pubgen(),
+        Some("pubgen-lints") => pubgen_lints::run(&root()),
         Some("ico") => ico::run(&rest),
         Some("version") => version::run(&root(), &rest),
         Some("diff-dock") => diff_dock::run(&root()),
@@ -255,6 +258,7 @@ fn cmd_ci() -> Result<(), String> {
         ),
         ("test", Box::new(cmd_test)),
         ("pubgen", Box::new(cmd_pubgen)),
+        ("pubgen-lints", Box::new(|| pubgen_lints::run(&root()))),
         ("i18n-report", Box::new(cmd_i18n_report)),
         ("doctest", Box::new(cmd_doctest)),
         ("assets", Box::new(|| assets::run(&root()))),
