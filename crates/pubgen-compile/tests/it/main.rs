@@ -6,7 +6,10 @@
 use std::path::{Path, PathBuf};
 
 use pubgen_compile::{BuildOptions, PrintOptions, build_project, report_to_json};
+use pubgen_core::charts::parse_chart_spec;
 use pubgen_core::container::ProjectContent;
+use pubgen_core::csv_matrix::{detect_delimiter, parse_csv_content_with_delim};
+use pubgen_core::excel::ExcelSheetData;
 use pubgen_core::translation::TranslationMemory;
 use pubgen_core::workspace::{
     CardKind, CardScope, CardSource, Glossary, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata,
@@ -109,13 +112,19 @@ fn build_publication(scratch: &Scratch, name: &str, cards: Vec<PublicationCard>,
     }
 }
 
-// A container holding the chart payload under C1, the card the tests give it to.
+// A container holding the chart payload under C1, and a csv sheet that is not a chart: the payload
+// must win, so a card naming both still draws its chart.
 fn chart_content() -> ProjectContent {
-    let mut content = ProjectContent::default();
+    let mut content = sheet_content("Keterangan;Sumber\nData ini bukan grafik\n");
     if let Err(e) = content.put_chart("C1", &chart_data()) {
         panic!("cannot put the chart payload: {e}");
     }
     content
+}
+
+// A container whose only chart data is the csv sheet card C1 points at through its source name.
+fn sheet_content(csv: &str) -> ProjectContent {
+    ProjectContent { csv: vec![("C1.csv".into(), csv.as_bytes().to_vec())], ..ProjectContent::default() }
 }
 
 // The payload a chart card draws from: one line series over three categories.
@@ -234,11 +243,31 @@ fn assert_every_chart_card_is_drawn_or_reported(container: &Path, report: &pubge
                 Some(CardSource::EmbeddedChart(name)) if !name.trim().is_empty() => name.trim().trim_end_matches(".json").to_string(),
                 _ => card.id.clone(),
             };
-            opened.content.get_chart(&key).ok().flatten().is_some()
+            opened.content.get_chart(&key).ok().flatten().is_some() || sheet_holds_a_chart(&opened.content, card)
         })
         .count();
     let reported = report.diagnostics.iter().filter(|d| d.stage.contains("chart")).count();
     assert_eq!(drawn + reported, charts.len(), "every chart card must be drawn or reported, {drawn} drawn + {reported} reported of {}", charts.len());
+}
+
+// True when the card's own csv entry is a chart the parser can draw (a chart_type row, or a table
+// it normalises into one): a legacy sheet is a drawable chart exactly like a native payload.
+fn sheet_holds_a_chart(content: &ProjectContent, card: &PublicationCard) -> bool {
+    if card.kind != CardKind::Chart {
+        return false;
+    }
+    let Some(source) = card.source.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return false;
+    };
+    let name = source.strip_prefix("csv/").unwrap_or(source);
+    let Some((_, bytes)) = content.csv.iter().find(|(entry, _)| entry == name) else {
+        return false;
+    };
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
+    let grid = parse_csv_content_with_delim(text, detect_delimiter(text));
+    parse_chart_spec(&ExcelSheetData { name: card.id.clone(), grid, merges: Vec::new() }).is_some()
 }
 
 // The committed real sample compiles; skipped when the sample is not in the tree.
@@ -600,11 +629,18 @@ fn an_unsupported_chart_is_reported_by_code_and_card() {
 fn a_chart_with_its_payload_is_drawn_and_reports_nothing() {
     let scratch = Scratch::new("chart-drawn");
     let cards = || {
+        vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("C1", CardKind::Chart, CardScope::NewObject, Some("csv/C1.csv"), "Grafik 1"),
+        ]
+    };
+    // The blank build names no payload and no sheet, so nothing is drawn: its page is the control.
+    let blank_cards = || {
         vec![card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"), card("C1", CardKind::Chart, CardScope::NewObject, None, "Grafik 1")]
     };
     let drawn = build_publication(&scratch, "drawn", cards(), chart_content());
     let again = build_publication(&scratch, "drawn-again", cards(), chart_content());
-    let blank = build_publication(&scratch, "blank", cards(), ProjectContent::default());
+    let blank = build_publication(&scratch, "blank", blank_cards(), ProjectContent::default());
 
     assert!(drawn.diagnostics.is_empty(), "a drawn chart card is not a finding: {:?}", drawn.diagnostics);
     let drawn_pdf = read_artifact(drawn.outputs.pdf.as_deref());
@@ -616,6 +652,51 @@ fn a_chart_with_its_payload_is_drawn_and_reports_nothing() {
         blank_pdf.len()
     );
     assert_eq!(drawn_pdf, read_artifact(again.outputs.pdf.as_deref()), "two builds of the same chart card must be byte identical");
+}
+
+// A chart card whose data lives only in a legacy csv sheet is drawn by the same parser the GUI uses,
+// so it reports nothing either: the same publication without the sheet exports a smaller PDF.
+#[test]
+fn a_chart_backed_only_by_a_csv_sheet_is_drawn_and_reports_nothing() {
+    let scratch = Scratch::new("chart-sheet");
+    let with_sheet = || {
+        vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("C1", CardKind::Chart, CardScope::NewObject, Some("csv/C1.csv"), "Grafik 1"),
+        ]
+    };
+    let without_sheet = || {
+        vec![card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"), card("C1", CardKind::Chart, CardScope::NewObject, None, "Grafik 1")]
+    };
+    let drawn = build_publication(&scratch, "sheet", with_sheet(), sheet_content("type,line\nindeks,Jan,Feb,Mar\nNTP,101.5,102.0,103.2\n"));
+    let blank = build_publication(&scratch, "blank", without_sheet(), ProjectContent::default());
+
+    assert!(drawn.diagnostics.is_empty(), "a sheet-backed chart card is not a finding: {:?}", drawn.diagnostics);
+    let drawn_pdf = read_artifact(drawn.outputs.pdf.as_deref());
+    let blank_pdf = read_artifact(blank.outputs.pdf.as_deref());
+    assert!(
+        drawn_pdf.len() > blank_pdf.len(),
+        "the chart drawn from the sheet must put content on the page: {} bytes drawn, {} blank",
+        drawn_pdf.len(),
+        blank_pdf.len()
+    );
+}
+
+// A csv that is not a chart - its own chart_type row or a table the parser can normalise - stays a
+// finding for its card: the compiler says what is missing instead of drawing an empty chart.
+#[test]
+fn a_chart_whose_csv_is_not_a_chart_definition_is_reported() {
+    let scratch = Scratch::new("chart-sheet-plain");
+    let cards = || {
+        vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("C1", CardKind::Chart, CardScope::NewObject, Some("csv/C1.csv"), "Grafik 1"),
+        ]
+    };
+    let report = build_publication(&scratch, "plain", cards(), sheet_content("Keterangan;Sumber\nData ini bukan grafik\n"));
+    let item = finding(&report, "engine.chart", "C1");
+    assert!(item.message.contains("chart definition"), "the finding says the sheet is not a chart: {}", item.message);
+    assert!(report.outputs.pdf.is_some(), "a chart card with no chart stays a finding, not a fatal error");
 }
 
 // Nothing to draw stays a finding for the card, and a payload the project cannot supply is its own

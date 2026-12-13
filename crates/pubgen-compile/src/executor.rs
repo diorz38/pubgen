@@ -7,6 +7,8 @@
 
 use crate::host::CompileHost;
 use crate::stage::StagedProject;
+use pubgen_core::csv_matrix::{detect_delimiter, parse_csv_content_with_delim};
+use pubgen_core::excel::ExcelSheetData;
 use pubgen_core::profiles::ProfileManager;
 use pubgen_core::{
     CardKind, CardScope, CardSource, ChapterReport, ChartData, DiagnosticItem, DiagnosticSeverity, Language, OpenedProject, ProfileId,
@@ -179,7 +181,7 @@ fn render_card(
         }
         CardKind::Table => table(host, project, stage, card),
         CardKind::Toc => Ok(toc(host, card)?),
-        CardKind::Chart | CardKind::MapChart => chart(host, project, card),
+        CardKind::Chart | CardKind::MapChart => chart(host, project, stage, card),
     }
 }
 
@@ -192,29 +194,62 @@ fn chart_key(card: &PublicationCard) -> String {
     }
 }
 
-/// Draws a chart card from its container payload with the UI-free chart emitter.
+/// Draws a chart card with the UI-free chart emitter.
 ///
-/// The emitter is not an engine command, so it needs the host's session. A host that keeps none,
-/// a container holding no payload, and a payload that cannot be laid out all stay diagnostics.
-fn chart(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCard) -> Result<(), Fault> {
+/// The native `charts/<id>.json` payload comes first; a legacy card whose data lives only in a
+/// `csv/` sheet is parsed the same way the GUI parses it. The emitter is not an engine command, so
+/// it needs the host's session. A host that keeps none, a container holding neither payload nor
+/// chart sheet, and data that cannot be laid out all stay diagnostics.
+fn chart(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProject, card: &PublicationCard) -> Result<(), Fault> {
     let key = chart_key(card);
-    let data: ChartData = project
-        .content
-        .get_chart(&key)
-        .map_err(|e| Fault::input(format!("charts/{key}.json cannot be read: {e}")))?
-        .ok_or_else(|| Fault::engine(format!("the container holds no chart payload (charts/{key}.json)")))?;
+    let data: Option<ChartData> = project.content.get_chart(&key).map_err(|e| Fault::input(format!("charts/{key}.json cannot be read: {e}")))?;
+    let sheet = match &data {
+        Some(_) => None,
+        None if card.kind == CardKind::Chart => Some(chart_sheet(stage, card, &key)?),
+        None => None,
+    };
     let (spread, rect) = page_rect(host, true).map_err(Fault::from)?;
     let bilingual = project.metadata.language == Language::IdEn;
     let font = ProfileManager::get_profile(&project.metadata.profile_id).typography.body_font;
     let frames = {
         let session = host.session_mut().ok_or_else(|| Fault::from("this host keeps no engine session, so the chart cannot be drawn".to_string()))?;
-        crate::chart::draw(session, spread, rect, &data, bilingual, &font)?
+        match (&data, &sheet) {
+            (Some(data), _) => crate::chart::draw(session, spread, rect, data, bilingual, &font)?,
+            (None, Some(sheet)) => match crate::chart::draw_sheet(session, spread, rect, sheet, bilingual, &font) {
+                Ok(frames) => frames,
+                Err(crate::chart::SheetError::NoDefinition) => {
+                    return Err(Fault::engine(format!("the csv sheet of card {} carries no chart definition", card.id)));
+                }
+                Err(crate::chart::SheetError::Failed(reason)) => return Err(Fault::from(reason)),
+            },
+            (None, None) => {
+                return Err(Fault::engine(format!("the container holds no chart payload (charts/{key}.json) and the card names no csv sheet")));
+            }
+        }
     };
     if frames == 0 {
         return Err(Fault::from("the chart payload produced no frames".to_string()));
     }
     clear_selection(host)?;
     Ok(())
+}
+
+/// The `csv/` sheet a chart card draws from, as the parser wants it.
+///
+/// The staged file is the card's own `source`, so a card naming no sheet, an unreadable one, and
+/// one that is not UTF-8 text each get their own reason.
+fn chart_sheet(stage: &StagedProject, card: &PublicationCard, key: &str) -> Result<ExcelSheetData, Fault> {
+    let source = card.source.as_deref().filter(|s| !s.trim().is_empty());
+    let Some(source) = source else {
+        return Err(Fault::engine(format!("the container holds no chart payload (charts/{key}.json) and card {} names no csv sheet", card.id)));
+    };
+    let bytes = fs::read(stage.path(source)).map_err(|e| Fault::input(format!("card {}: cannot read {source}: {e}", card.id)))?;
+    let text = String::from_utf8(bytes).map_err(|e| Fault::input(format!("card {}: {source} is not UTF-8 text: {e}", card.id)))?;
+    let grid = parse_csv_content_with_delim(&text, detect_delimiter(&text));
+    if grid.iter().all(|row| row.iter().all(|cell| cell.trim().is_empty())) {
+        return Err(Fault::input(format!("card {}: {source} is empty", card.id)));
+    }
+    Ok(ExcelSheetData { name: card.id.clone(), grid, merges: Vec::new() })
 }
 
 fn run(host: &mut dyn CompileHost, id: &str, params: Value) -> Result<Value, String> {

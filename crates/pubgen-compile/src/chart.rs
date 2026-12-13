@@ -1,8 +1,12 @@
-//! Drawing a chart card from the payload the container holds.
+//! Drawing a chart card from the data the container holds.
 //!
 //! `pubgen-core`'s chart stack is UI-free: `compute_layout` turns data into coordinates and
 //! `emit_chart` creates the native vector frames, so the compiler draws a chart card the same
 //! way the GUI does, from the same data, with no window and no raster fallback.
+//!
+//! Two shapes of data reach this module: a native `charts/<id>.json` payload, and a legacy `csv/`
+//! sheet that the same `parse_chart_spec` / `extract_chart_data` pair the GUI uses turns into a
+//! spec. Both end in the one `emit` below, so layout is written once.
 //!
 //! A card this module cannot draw stays a diagnostic; it is never dropped silently.
 
@@ -10,7 +14,8 @@ use designcraft_engine::Session;
 use designcraft_geom::Rect;
 use pubgen_core::ChartData;
 use pubgen_core::charts::spec::index_to_col_letter;
-use pubgen_core::charts::{ChartSpec, ChartType, SeriesSpec, ValueFormat, compute_layout, emit_chart};
+use pubgen_core::charts::{ChartSpec, ChartType, SeriesSpec, ValueFormat, compute_layout, emit_chart, extract_chart_data, parse_chart_spec};
+use pubgen_core::excel::ExcelSheetData;
 
 /// The archetype spellings `ChartType` accepts.
 ///
@@ -85,7 +90,51 @@ fn spec(data: &ChartData) -> Result<ChartSpec, String> {
 pub(crate) fn draw(session: &mut Session, spread: usize, rect: [f64; 4], data: &ChartData, bilingual: bool, font: &str) -> Result<usize, String> {
     let spec = spec(data)?;
     let series_values: Vec<Vec<f64>> = data.series.iter().map(|series| series.values.clone()).collect();
+    emit(session, spread, rect, &spec, Values { categories: &data.categories, series: &series_values }, bilingual, font)
+}
+
+/// Why a sheet-backed chart card could not be drawn.
+pub(crate) enum SheetError {
+    /// The sheet is not a chart: no `chart_type` and no table the parser normalises into one.
+    NoDefinition,
+    /// The sheet is a chart, but its data or layout could not be read.
+    Failed(String),
+}
+
+/// Draws a chart card whose only data is a `csv/` sheet, returning the number of frames created.
+///
+/// This is the GUI's path: the same parser turns the sheet into a spec, the same extractor reads
+/// the category and series columns out of it, and the same layout and emitter draw the result.
+pub(crate) fn draw_sheet(
+    session: &mut Session,
+    spread: usize,
+    rect: [f64; 4],
+    sheet: &ExcelSheetData,
+    bilingual: bool,
+    font: &str,
+) -> Result<usize, SheetError> {
+    let spec = parse_chart_spec(sheet).ok_or(SheetError::NoDefinition)?;
+    let (categories, series_values) = extract_chart_data(sheet, &spec).map_err(SheetError::Failed)?;
+    emit(session, spread, rect, &spec, Values { categories: &categories, series: &series_values }, bilingual, font).map_err(SheetError::Failed)
+}
+
+/// The category names and per-series values a spec addresses.
+struct Values<'a> {
+    categories: &'a [String],
+    series: &'a [Vec<f64>],
+}
+
+/// Lays `spec` out over `rect` and emits its frames, returning how many were created.
+fn emit(
+    session: &mut Session,
+    spread: usize,
+    rect: [f64; 4],
+    spec: &ChartSpec,
+    values: Values<'_>,
+    bilingual: bool,
+    font: &str,
+) -> Result<usize, String> {
     let margin = Rect { x0: rect[0], y0: rect[1], x1: rect[2], y1: rect[3] };
-    let layout = compute_layout(&spec, &data.categories, &series_values, margin, bilingual)?;
-    emit_chart(session, spread, &spec, &layout, &[], bilingual, font)
+    let layout = compute_layout(spec, values.categories, values.series, margin, bilingual)?;
+    emit_chart(session, spread, spec, &layout, &[], bilingual, font)
 }
