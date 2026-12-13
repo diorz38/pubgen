@@ -682,6 +682,30 @@ fn a_chart_backed_only_by_a_csv_sheet_is_drawn_and_reports_nothing() {
     );
 }
 
+// A chart drawn into a print document colours itself with CMYK swatches, so the publication keeps a
+// clean CMYK output intent instead of gaining an RGB swatch from its chart.
+#[test]
+fn a_chart_in_a_print_document_adds_no_rgb_swatch() {
+    let scratch = Scratch::new("chart-cmyk");
+    let cards = || {
+        vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("C1", CardKind::Chart, CardScope::NewObject, Some("csv/C1.csv"), "Grafik 1"),
+        ]
+    };
+    let blank_cards = || vec![card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul")];
+    let drawn = build_publication(&scratch, "cmyk", cards(), sheet_content("type,line\nindeks,Jan,Feb,Mar\nNTP,101.5,102.0,103.2\n"));
+    let blank = build_publication(&scratch, "cmyk-blank", blank_cards(), ProjectContent::default());
+    assert!(drawn.diagnostics.is_empty(), "the chart is drawn: {:?}", drawn.diagnostics);
+    let rgb_warnings = |warnings: &[String]| warnings.iter().filter(|w| w.contains("rgbColor")).count();
+    assert_eq!(
+        rgb_warnings(&drawn.warnings),
+        rgb_warnings(&blank.warnings),
+        "drawing the chart must not add an RGB swatch to a print document: {:?}",
+        drawn.warnings
+    );
+}
+
 // A csv that is not a chart - its own chart_type row or a table the parser can normalise - stays a
 // finding for its card: the compiler says what is missing instead of drawing an empty chart.
 #[test]
