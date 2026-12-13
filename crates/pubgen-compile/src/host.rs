@@ -1,13 +1,15 @@
 //! The host surface the publication compiler runs against.
 //!
 //! Generation used to live behind `&mut DesignApp`, which tied every compile to a
-//! running window. The compiler only ever needs three things from its host:
+//! running window. The compiler only ever needs four things from its host:
 //!
 //! * `run` — execute one registered engine command (the same mutation surface a
 //!   panel uses through `DesignApp::run`),
-//! * `doc` — read the open document (page count, margins, page labels), and
+//! * `doc` — read the open document (page count, margins, page labels),
 //! * `now_unix` — the current time, fixed by tests so PDF timestamps stay
-//!   reproducible.
+//!   reproducible, and
+//! * `session_mut` — the engine session, for the work that is not a command: the
+//!   chart emitter mutates stories directly.
 //!
 //! Anything UI-only (dialogs, previews, repaint) stays in `ui-egui`; the compiler
 //! itself never touches a window.
@@ -29,6 +31,15 @@ pub trait CompileHost {
     /// Unix seconds for timestamps. Hosts that must produce reproducible files
     /// return a fixed value; the desktop host returns the real clock.
     fn now_unix(&self) -> i64;
+
+    /// The engine session behind this host, when it keeps one.
+    ///
+    /// The chart emitter is not an engine command: it creates stories directly, so a
+    /// chart card needs the session itself. The provided `None` keeps existing hosts
+    /// compiling; such a host reports the chart card instead of drawing it.
+    fn session_mut(&mut self) -> Option<&mut Session> {
+        None
+    }
 }
 
 /// A headless host: a bare engine `Session` with no window behind it.
@@ -76,6 +87,10 @@ impl CompileHost for HeadlessHost {
 
     fn doc(&self) -> Option<&DocState> {
         self.session.active()
+    }
+
+    fn session_mut(&mut self) -> Option<&mut Session> {
+        Some(&mut self.session)
     }
 
     fn now_unix(&self) -> i64 {

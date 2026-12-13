@@ -1,14 +1,16 @@
 //! Headless execution of a staged publication through the engine commands.
 //!
 //! Every card is driven through CompileHost::run, so the same code runs against a GUI session and
-//! the headless engine. What the engine cannot do yet (charts) becomes a diagnostic rather than a
-//! silent omission.
+//! the headless engine. A chart card is drawn with `pubgen-core`'s UI-free emitter, which mutates
+//! the session directly. A card the compiler cannot draw becomes a diagnostic rather than a silent
+//! omission.
 
 use crate::host::CompileHost;
 use crate::stage::StagedProject;
+use pubgen_core::profiles::ProfileManager;
 use pubgen_core::{
-    CardKind, CardScope, CardSource, ChapterReport, DiagnosticItem, DiagnosticSeverity, Language, OpenedProject, ProfileId, ProfileService,
-    PublicationCard, PublicationMetadata, TableData,
+    CardKind, CardScope, CardSource, ChapterReport, ChartData, DiagnosticItem, DiagnosticSeverity, Language, OpenedProject, ProfileId,
+    ProfileService, PublicationCard, PublicationMetadata, TableData,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -32,6 +34,11 @@ struct Fault {
 impl Fault {
     fn input(message: String) -> Self {
         Self { code: "input.missing", message }
+    }
+
+    /// Nothing to draw and no payload in the container: the compiler's reach, not the project.
+    fn engine(message: String) -> Self {
+        Self { code: "engine.chart", message }
     }
 }
 
@@ -172,22 +179,42 @@ fn render_card(
         }
         CardKind::Table => table(host, project, stage, card),
         CardKind::Toc => Ok(toc(host, card)?),
-        CardKind::Chart | CardKind::MapChart => {
-            // The engine has no chart command: never silent, never faked.
-            let message = format!(
-                "card {} ({}) was not rendered: the engine has no chart command yet; its data is in the container and the chart must be placed by the GUI",
-                card.id, card.title
-            );
-            outcome.diagnostics.push(DiagnosticItem {
-                severity: DiagnosticSeverity::Warning,
-                stage: "charts".into(),
-                message,
-                code: "engine.chart".into(),
-                card: Some(card.id.clone()),
-            });
-            Ok(())
-        }
+        CardKind::Chart | CardKind::MapChart => chart(host, project, card),
     }
+}
+
+/// The container key a chart card's payload is stored under: the `EmbeddedChart` reference a
+/// workbook-synced card carries, else the card id.
+fn chart_key(card: &PublicationCard) -> String {
+    match card.card_source.as_ref() {
+        Some(CardSource::EmbeddedChart(name)) if !name.trim().is_empty() => name.trim().trim_end_matches(".json").to_string(),
+        _ => card.id.clone(),
+    }
+}
+
+/// Draws a chart card from its container payload with the UI-free chart emitter.
+///
+/// The emitter is not an engine command, so it needs the host's session. A host that keeps none,
+/// a container holding no payload, and a payload that cannot be laid out all stay diagnostics.
+fn chart(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCard) -> Result<(), Fault> {
+    let key = chart_key(card);
+    let data: ChartData = project
+        .content
+        .get_chart(&key)
+        .map_err(|e| Fault::input(format!("charts/{key}.json cannot be read: {e}")))?
+        .ok_or_else(|| Fault::engine(format!("the container holds no chart payload (charts/{key}.json)")))?;
+    let (spread, rect) = page_rect(host, true).map_err(Fault::from)?;
+    let bilingual = project.metadata.language == Language::IdEn;
+    let font = ProfileManager::get_profile(&project.metadata.profile_id).typography.body_font;
+    let frames = {
+        let session = host.session_mut().ok_or_else(|| Fault::from("this host keeps no engine session, so the chart cannot be drawn".to_string()))?;
+        crate::chart::draw(session, spread, rect, &data, bilingual, &font)?
+    };
+    if frames == 0 {
+        return Err(Fault::from("the chart payload produced no frames".to_string()));
+    }
+    clear_selection(host)?;
+    Ok(())
 }
 
 fn run(host: &mut dyn CompileHost, id: &str, params: Value) -> Result<Value, String> {

@@ -9,9 +9,9 @@ use pubgen_compile::{BuildOptions, PrintOptions, build_project, report_to_json};
 use pubgen_core::container::ProjectContent;
 use pubgen_core::translation::TranslationMemory;
 use pubgen_core::workspace::{
-    CardKind, CardScope, Glossary, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata,
+    CardKind, CardScope, CardSource, Glossary, Language, PUBGEN_FORMAT_VERSION, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata,
 };
-use pubgen_core::{open_pubgen, save_pubgen};
+use pubgen_core::{ChartData, ChartSeries, open_pubgen, save_pubgen};
 
 // A scratch directory no other test shares, removed when the test ends.
 struct Scratch(PathBuf);
@@ -74,6 +74,12 @@ fn write_publication(dir: &Path, stem: &str, cards: Vec<PublicationCard>, csv: V
     for file in csv {
         content.csv.push(file);
     }
+    write_publication_content(dir, stem, cards, content)
+}
+
+// The same publication, with a container the caller filled itself: a chart payload has no CSV to
+// put in it, so the chart tests build their content directly.
+fn write_publication_content(dir: &Path, stem: &str, cards: Vec<PublicationCard>, content: ProjectContent) -> PathBuf {
     let metadata = PublicationMetadata {
         profile_id: "bps_brs".into(),
         layout: PageLayout::Double,
@@ -90,6 +96,37 @@ fn write_publication(dir: &Path, stem: &str, cards: Vec<PublicationCard>, csv: V
         panic!("cannot write sample container: {e}");
     }
     path
+}
+
+// Builds a publication from a container the caller filled, into an export directory of its own so
+// two builds of the same cards can be compared.
+fn build_publication(scratch: &Scratch, name: &str, cards: Vec<PublicationCard>, content: ProjectContent) -> pubgen_core::CompileReport {
+    let container = write_publication_content(scratch.path(), name, cards, content);
+    let options = BuildOptions { out_dir: scratch.path().join(format!("dist-{name}")), fixed_now: Some(0), ..Default::default() };
+    match build_project(&container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("the {name} build failed: {e}"),
+    }
+}
+
+// A container holding the chart payload under C1, the card the tests give it to.
+fn chart_content() -> ProjectContent {
+    let mut content = ProjectContent::default();
+    if let Err(e) = content.put_chart("C1", &chart_data()) {
+        panic!("cannot put the chart payload: {e}");
+    }
+    content
+}
+
+// The payload a chart card draws from: one line series over three categories.
+fn chart_data() -> ChartData {
+    ChartData {
+        archetype: "line".into(),
+        title_id: "Grafik 1".into(),
+        categories: vec!["Jan".into(), "Feb".into(), "Mar".into()],
+        series: vec![ChartSeries { name: "NTP".into(), values: vec![101.5, 102.0, 103.2] }],
+        ..Default::default()
+    }
 }
 
 // A publication builds with no GUI and writes both artifacts the report names.
@@ -181,15 +218,27 @@ fn report_serializes_with_the_fields_the_cli_reads() {
     assert!(value.get("status").and_then(|s| s.as_str()).is_some());
 }
 
-// Every chart or map card must appear in a diagnostic: none may be dropped silently.
-fn assert_every_chart_card_is_reported(container: &Path, report: &pubgen_core::CompileReport) {
+// Every chart or map card is either drawn from the payload in the container or reported: none may
+// be dropped silently. A card whose payload the container holds is drawn, so it carries no finding;
+// the payload key here is the one the compiler uses (an EmbeddedChart reference, else the card id).
+fn assert_every_chart_card_is_drawn_or_reported(container: &Path, report: &pubgen_core::CompileReport) {
     let opened = match open_pubgen(container) {
         Ok(opened) => opened,
         Err(e) => panic!("cannot reopen the sample: {e}"),
     };
-    let charts = opened.metadata.cards.iter().filter(|c| matches!(c.kind, CardKind::Chart | CardKind::MapChart)).count();
+    let charts: Vec<&PublicationCard> = opened.metadata.cards.iter().filter(|c| matches!(c.kind, CardKind::Chart | CardKind::MapChart)).collect();
+    let drawn = charts
+        .iter()
+        .filter(|card| {
+            let key = match card.card_source.as_ref() {
+                Some(CardSource::EmbeddedChart(name)) if !name.trim().is_empty() => name.trim().trim_end_matches(".json").to_string(),
+                _ => card.id.clone(),
+            };
+            opened.content.get_chart(&key).ok().flatten().is_some()
+        })
+        .count();
     let reported = report.diagnostics.iter().filter(|d| d.stage.contains("chart")).count();
-    assert_eq!(reported, charts, "every chart card must be reported, {reported} of {charts}");
+    assert_eq!(drawn + reported, charts.len(), "every chart card must be drawn or reported, {drawn} drawn + {reported} reported of {}", charts.len());
 }
 
 // The committed real sample compiles; skipped when the sample is not in the tree.
@@ -216,7 +265,7 @@ fn builds_the_brs_sample() {
         Err(e) => panic!("BRS sample failed to build: {e}"),
     };
     assert!(report.pages > 0, "the BRS sample has pages, got {}", report.pages);
-    assert_every_chart_card_is_reported(container, &report);
+    assert_every_chart_card_is_drawn_or_reported(container, &report);
 }
 
 // A1.6: the second committed sample. The bilingual container carries dividers, so chapters are real here.
@@ -247,7 +296,7 @@ fn builds_the_dual_lang_sample() {
     assert!(report.chapters.len() >= 4, "the DUAL_LANG sample has four divider cards, got {} chapters", report.chapters.len());
     let covered: usize = report.chapters.iter().map(|c| c.pages).sum();
     assert!(covered <= report.pages, "chapter pages ({covered}) cannot exceed the document pages ({})", report.pages);
-    assert_every_chart_card_is_reported(container, &report);
+    assert_every_chart_card_is_drawn_or_reported(container, &report);
 }
 
 // ---- Golden fixture (W2.5), reproducibility (A2.3), PDF/X (W2.6), profile floor (W2.3) ----
@@ -539,8 +588,65 @@ fn an_unsupported_chart_is_reported_by_code_and_card() {
     };
 
     let item = finding(&report, "engine.chart", "C1");
-    assert!(!item.blocks_export(), "a missing engine feature must not block the export");
+    assert!(!item.blocks_export(), "a missing chart payload is reported, not fatal");
     assert!(report.outputs.pdf.is_some(), "the publication exports with a chart finding");
+}
+
+// ---- W4.4: chart cards are drawn by the UI-free emitter ----
+
+// A chart card whose container holds its payload is drawn, so it reports nothing. The drawn frames
+// are the relation that matters: the same publication without the payload exports a smaller PDF.
+#[test]
+fn a_chart_with_its_payload_is_drawn_and_reports_nothing() {
+    let scratch = Scratch::new("chart-drawn");
+    let cards = || {
+        vec![card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"), card("C1", CardKind::Chart, CardScope::NewObject, None, "Grafik 1")]
+    };
+    let drawn = build_publication(&scratch, "drawn", cards(), chart_content());
+    let again = build_publication(&scratch, "drawn-again", cards(), chart_content());
+    let blank = build_publication(&scratch, "blank", cards(), ProjectContent::default());
+
+    assert!(drawn.diagnostics.is_empty(), "a drawn chart card is not a finding: {:?}", drawn.diagnostics);
+    let drawn_pdf = read_artifact(drawn.outputs.pdf.as_deref());
+    let blank_pdf = read_artifact(blank.outputs.pdf.as_deref());
+    assert!(
+        drawn_pdf.len() > blank_pdf.len(),
+        "the drawn chart must put content on the page: {} bytes drawn, {} blank",
+        drawn_pdf.len(),
+        blank_pdf.len()
+    );
+    assert_eq!(drawn_pdf, read_artifact(again.outputs.pdf.as_deref()), "two builds of the same chart card must be byte identical");
+}
+
+// Nothing to draw stays a finding for the card, and a payload the project cannot supply is its own
+// fault: neither chart disappears silently (AGENTS rule 15).
+#[test]
+fn a_chart_without_a_readable_payload_is_reported_for_its_card() {
+    let scratch = Scratch::new("chart-missing");
+    let cards = || {
+        vec![card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"), card("C1", CardKind::Chart, CardScope::NewObject, None, "Grafik 1")]
+    };
+    let absent = build_publication(&scratch, "absent", cards(), ProjectContent::default());
+    let item = finding(&absent, "engine.chart", "C1");
+    assert!(item.message.contains("charts/C1.json"), "the finding names the payload the container should hold: {}", item.message);
+    assert!(absent.outputs.pdf.is_some(), "the rest of the publication still exports");
+
+    let mut content = ProjectContent::default();
+    content.charts.push(("C1.json".into(), b"{ not a chart".to_vec()));
+    let unreadable = build_publication(&scratch, "unreadable", cards(), content);
+    let item = finding(&unreadable, "input.missing", "C1");
+    assert!(item.blocks_export(), "a payload the project cannot supply stops the finished PDF");
+
+    let mut broken = chart_data();
+    broken.series[0].values.pop();
+    let mut content = ProjectContent::default();
+    if let Err(e) = content.put_chart("C1", &broken) {
+        panic!("cannot put the chart payload: {e}");
+    }
+    let failed = build_publication(&scratch, "failed", cards(), content);
+    let item = finding(&failed, "card.failed", "C1");
+    assert!(item.message.contains("categories"), "the finding carries the real reason: {}", item.message);
+    assert!(failed.outputs.pdf.is_some(), "a chart that cannot be laid out does not stop the publication");
 }
 
 // ---- W5.3/W5.4: the same chapters in the channels a reader opens ----
