@@ -278,6 +278,36 @@ pub fn download_and_install(entry: &MarketAddonEntry, addons_dir: &Path) -> Resu
     install_addon_zip(tmp.path(), addons_dir)
 }
 
+/// Download a free market add-on over HTTPS, verify its SHA-256 digest, and save it to `dest`.
+pub fn download_to_path(entry: &MarketAddonEntry, dest: &Path) -> Result<std::path::PathBuf, AddonError> {
+    if entry.is_paid() {
+        return Err(AddonError::InvalidManifest(format!("add-on '{}' requires purchase", entry.id)));
+    }
+    let url = entry.download_url.as_deref().ok_or_else(|| AddonError::InvalidManifest(format!("add-on '{}' has no download_url", entry.id)))?;
+    validate_https_url(url, "download_url")?;
+    let expected_sha = entry.sha256.as_deref().ok_or_else(|| AddonError::InvalidManifest(format!("add-on '{}' is missing sha256", entry.id)))?;
+
+    let parent = dest.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)?;
+    let resp = http_agent().get(url.trim()).call().map_err(|e| AddonError::InvalidManifest(format!("download failed for '{}': {e}", entry.id)))?;
+
+    let mut reader = resp.into_reader().take(MAX_ADDON_TOTAL_BYTES + 1);
+    let copied = std::io::copy(&mut reader, &mut tmp)?;
+    if copied > MAX_ADDON_TOTAL_BYTES {
+        return Err(AddonError::LimitExceeded(format!("downloaded add-on '{}' exceeds {MAX_ADDON_TOTAL_BYTES} bytes", entry.id)));
+    }
+    tmp.flush()?;
+    verify_sha256(tmp.path(), expected_sha)?;
+    let final_path = if dest.extension().is_some_and(|e| e.eq_ignore_ascii_case("pgsaddon")) {
+        dest.to_path_buf()
+    } else {
+        dest.with_extension("pgsaddon")
+    };
+    tmp.persist(&final_path).map_err(|e| AddonError::Io(e.error))?;
+    Ok(final_path)
+}
+
 /// Hard limit for a single downloaded market thumbnail/preview image (2 MiB).
 const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024;
 

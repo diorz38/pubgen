@@ -22,6 +22,7 @@ struct MarketState {
     error: Option<String>,
     rx_fetch: Option<Receiver<Result<MarketRegistry, String>>>,
     rx_install: Option<Receiver<Result<InstalledAddon, String>>>,
+    rx_download: Option<Receiver<Result<PathBuf, String>>>,
 }
 
 #[derive(Default)]
@@ -229,6 +230,7 @@ fn queue_market_updates(ctx: &egui::Context, entries: Vec<MarketAddonEntry>) {
 struct PreviewPopupActions {
     close: bool,
     install: Option<MarketAddonEntry>,
+    download: Option<MarketAddonEntry>,
     remove_id: Option<String>,
 }
 
@@ -420,6 +422,13 @@ fn show_market_preview_popup(
                             }
                         }
                     }
+                    if ui
+                        .add_enabled(downloading_id.is_none() && entry.download_url.is_some(), egui::Button::new("Download (.pgsaddon)"))
+                        .on_hover_text("Save the .pgsaddon package file to disk")
+                        .clicked()
+                    {
+                        actions.download = Some(entry.clone());
+                    }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("Close").clicked() {
@@ -504,6 +513,24 @@ fn trigger_market_install(ctx: &egui::Context, entry: MarketAddonEntry) {
     });
 }
 
+fn trigger_market_download(ctx: &egui::Context, entry: MarketAddonEntry, dest: PathBuf) {
+    let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if guard.downloading_id.is_some() {
+        return;
+    }
+    guard.downloading_id = Some(entry.id.clone());
+    let (tx, rx) = mpsc::channel();
+    guard.rx_download = Some(rx);
+    drop(guard);
+
+    let ctx_bg = ctx.clone();
+    let _ = std::thread::Builder::new().name("pgs-market-download".into()).spawn(move || {
+        let res = addons_market::download_to_path(&entry, &dest).map_err(|e| e.to_string());
+        let _ = tx.send(res);
+        ctx_bg.request_repaint();
+    });
+}
+
 fn poll_market_tasks(ctx: &egui::Context, status: &mut Option<(String, bool)>) {
     let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(rx) = guard.rx_fetch.as_ref()
@@ -534,6 +561,21 @@ fn poll_market_tasks(ctx: &egui::Context, status: &mut Option<(String, bool)>) {
             }
             Err(err) => {
                 *status = Some((format!("Market install failed: {err}"), false));
+            }
+        }
+        ctx.request_repaint();
+    }
+    if let Some(rx) = guard.rx_download.as_ref()
+        && let Ok(res) = rx.try_recv()
+    {
+        guard.downloading_id = None;
+        guard.rx_download = None;
+        match res {
+            Ok(path) => {
+                *status = Some((format!("Downloaded .pgsaddon to {}", path.display()), true));
+            }
+            Err(err) => {
+                *status = Some((format!("Download failed: {err}"), false));
             }
         }
         ctx.request_repaint();
@@ -1154,6 +1196,7 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
     let mut should_install = false;
     let mut should_reload = false;
     let mut remove_id: Option<String> = None;
+    let mut download_entry: Option<MarketAddonEntry> = None;
 
     egui::Frame::NONE.fill(t.pasteboard).inner_margin(egui::Margin::symmetric(28, 22)).show(ui, |ui| {
         // Header bar
@@ -1286,7 +1329,13 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                 }
             }
             AddonsPageTab::Market => {
-                show_addons_market_tab(&ctx, ui, &q, &t, &mut status, &mut should_install, &mut remove_id);
+                let mut tab_actions = MarketTabActions {
+                    status: &mut status,
+                    should_install: &mut should_install,
+                    remove_id: &mut remove_id,
+                    download_entry: &mut download_entry,
+                };
+                show_addons_market_tab(&ctx, ui, &q, &t, &mut tab_actions);
             }
         });
     });
@@ -1297,6 +1346,14 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
     }
     if should_install {
         let _ = cmd_install_addon(app, &serde_json::Value::Null);
+    }
+    if let Some(entry) = download_entry {
+        let ctx_save = ctx.clone();
+        let entry_save = entry.clone();
+        let _ = app.ask_save("pubgenAddon", crate::app::file_dialogs::Bound::App, move |_app, path| {
+            trigger_market_download(&ctx_save, entry_save, PathBuf::from(path));
+            Ok(serde_json::Value::Null)
+        });
     }
     if let Some(id) = remove_id {
         match remove_addon(&id) {
@@ -1313,16 +1370,54 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
     });
 }
 
+struct MarketTabActions<'a> {
+    status: &'a mut Option<(String, bool)>,
+    should_install: &'a mut bool,
+    remove_id: &'a mut Option<String>,
+    download_entry: &'a mut Option<MarketAddonEntry>,
+}
+
+fn collect_market_categories(
+    reg_opt: Option<&MarketRegistry>,
+    installed: &[InstalledAddon],
+    cur_pgs: &str,
+) -> (std::collections::BTreeMap<String, usize>, Vec<(String, usize)>, Vec<MarketAddonEntry>) {
+    let mut cat_counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    let mut pending_updates: Vec<MarketAddonEntry> = Vec::new();
+    if let Some(reg) = reg_opt {
+        for e in &reg.addons {
+            for p in &e.provides {
+                let trimmed = p.trim();
+                if !trimmed.is_empty() {
+                    *cat_counts.entry(trimmed.to_string()).or_insert(0) += 1;
+                }
+            }
+            if matches!(addons_market::compare_status(e, installed, cur_pgs), MarketStatus::UpdateAvailable { .. }) && !e.is_paid() {
+                pending_updates.push(e.clone());
+            }
+        }
+    }
+    let mut dropdown_categories: Vec<(String, usize)> = Vec::new();
+    for cat in ["Maps", "Covers", "Templates", "Themes", "Glossary", "AI Presets", "Profiles"] {
+        let count = cat_counts.iter().find(|(k, _)| k.eq_ignore_ascii_case(cat)).map_or(0, |(_, c)| *c);
+        dropdown_categories.push((cat.to_string(), count));
+    }
+    for (cat, count) in &cat_counts {
+        if !dropdown_categories.iter().any(|(c, _)| c.eq_ignore_ascii_case(cat)) {
+            dropdown_categories.push((cat.clone(), *count));
+        }
+    }
+    (cat_counts, dropdown_categories, pending_updates)
+}
+
 fn show_addons_market_tab(
     ctx: &egui::Context,
     ui: &mut egui::Ui,
     q: &str,
     t: &crate::theme::Tokens,
-    status: &mut Option<(String, bool)>,
-    should_install: &mut bool,
-    remove_id: &mut Option<String>,
+    tab_actions: &mut MarketTabActions<'_>,
 ) {
-                poll_market_tasks(ctx, status);
+                poll_market_tasks(ctx, tab_actions.status);
                 poll_market_images(ctx);
                 let should_auto_fetch = {
                     let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1361,22 +1456,8 @@ fn show_addons_market_tab(
                 let installed = installed_addons();
                 let cur_pgs = env!("CARGO_PKG_VERSION");
 
-                // Count categories & pending updates.
-                let mut cat_counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
-                let mut pending_updates: Vec<MarketAddonEntry> = Vec::new();
-                if let Some(ref reg) = reg_opt {
-                    for e in &reg.addons {
-                        for p in &e.provides {
-                            let trimmed = p.trim();
-                            if !trimmed.is_empty() {
-                                *cat_counts.entry(trimmed.to_string()).or_insert(0) += 1;
-                            }
-                        }
-                        if matches!(addons_market::compare_status(e, &installed, cur_pgs), MarketStatus::UpdateAvailable { .. }) && !e.is_paid() {
-                            pending_updates.push(e.clone());
-                        }
-                    }
-                }
+                // Count categories & pending updates (keep chips in sync with the Category dropdown).
+                let (cat_counts, dropdown_categories, pending_updates) = collect_market_categories(reg_opt.as_ref(), &installed, cur_pgs);
 
                 // Updates Available Banner
                 if !pending_updates.is_empty() && show_market_updates_banner(ui, pending_updates.len(), downloading_id.is_none(), t) {
@@ -1401,7 +1482,7 @@ fn show_addons_market_tab(
                     ui.add_space(6.0);
                 }
 
-                // Filter bar (Access + Status + Sort + Actions)
+                // Filter bar (Access + Category + Status + Sort + Actions)
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
                     ui.label(egui::RichText::new("Access:").size(11.5).color(t.text_dim));
@@ -1410,6 +1491,24 @@ fn show_addons_market_tab(
                     ui.selectable_value(&mut access_filter, 2, egui::RichText::new("Paid").size(11.5));
 
                     ui.add_space(6.0);
+                    ui.label(egui::RichText::new("Category:").size(11.5).color(t.text_dim));
+                    let cat_label = if category_filter.is_empty() { "All Categories".to_string() } else { category_filter.clone() };
+                    crate::widgets::ComboBox::from_id_salt("pubgen_market_category_combo")
+                        .selected_text(cat_label)
+                        .width(135.0)
+                        .show_ui(ui, |ui| {
+                            if ui.selectable_label(category_filter.is_empty(), "All Categories").clicked() {
+                                category_filter.clear();
+                            }
+                            for (cat, count) in &dropdown_categories {
+                                let is_sel = category_filter.eq_ignore_ascii_case(cat);
+                                let lbl = if *count > 0 { format!("{cat} ({count})") } else { cat.clone() };
+                                if ui.selectable_label(is_sel, lbl).clicked() {
+                                    category_filter = cat.clone();
+                                }
+                            }
+                        });
+
                     let status_label = match status_filter {
                         1 => "Installed",
                         2 => "Not Installed",
@@ -1444,7 +1543,7 @@ fn show_addons_market_tab(
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(egui::RichText::new("Local .pgsaddon…").size(11.5)).clicked() {
-                            *should_install = true;
+                            *tab_actions.should_install = true;
                         }
                         if ui
                             .add_enabled(!loading, egui::Button::new(egui::RichText::new(if loading { "Refreshing…" } else { "Refresh" }).size(11.5)))
@@ -1593,8 +1692,10 @@ fn show_addons_market_tab(
                                                 ui.add_space(4.0);
 
                                                 ui.horizontal(|ui| {
-                                                    let preview_w = 58.0;
-                                                    let main_w = (ui.available_width() - preview_w - 6.0).max(70.0);
+                                                    let preview_w = 54.0;
+                                                    let dl_w = if !entry.is_paid() && entry.download_url.is_some() { 30.0 } else { 0.0 };
+                                                    let gap_w = if dl_w > 0.0 { 10.0 } else { 5.0 };
+                                                    let main_w = (ui.available_width() - preview_w - dl_w - gap_w).max(60.0);
                                                     if entry.is_paid() {
                                                         let lbl = entry.price_label.as_deref().unwrap_or("Buy");
                                                         if let Some(ref url) = entry.buy_url
@@ -1654,6 +1755,17 @@ fn show_addons_market_tab(
                                                             }
                                                         }
                                                     }
+                                                    if !entry.is_paid() && entry.download_url.is_some()
+                                                        && ui
+                                                            .add_enabled(
+                                                                downloading_id.is_none(),
+                                                                egui::Button::new(egui::RichText::new("⬇").size(12.0)).min_size(egui::vec2(30.0, 26.0)),
+                                                            )
+                                                            .on_hover_text("Download .pgsaddon file")
+                                                            .clicked()
+                                                    {
+                                                        *tab_actions.download_entry = Some(entry.clone());
+                                                    }
                                                     if ui.add_sized([preview_w, 26.0], egui::Button::new(egui::RichText::new("Preview").size(11.0))).clicked() {
                                                         preview_entry_id = Some(entry.id.clone());
                                                     }
@@ -1685,7 +1797,10 @@ fn show_addons_market_tab(
                             install_entry = Some(e);
                         }
                         if let Some(id) = actions.remove_id {
-                            *remove_id = Some(id);
+                            *tab_actions.remove_id = Some(id);
+                        }
+                        if let Some(dl) = actions.download {
+                            *tab_actions.download_entry = Some(dl);
                         }
                     }
                 } else if loading {

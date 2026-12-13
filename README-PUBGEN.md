@@ -3,19 +3,19 @@
 **Pubgen** is the canonical automated publication pipeline built on top of the native **DesignCraft** page-layout engine. It transforms raw statistical datasets (BPS BRS, BPS DDA, corporate annual reports, academic monographs) into production-ready layouts and PDFs.
 
 The codebase provides two primary interaction models sharing the exact same layout compiler:
-1. **Interactive Dual-Mode GUI (`pubgen-studio`)**: A unified application featuring the **Publication Orchestrator** workspace and the full **DesignCraft Layout** canvas.
+1. **Interactive Dual-Mode GUI (`pgs` / `apps/pubgen-studio`)**: A unified application featuring the **Publication Orchestrator** workspace, the **Add-ons & Market** browser, and the full **DesignCraft Layout** canvas.
 2. **Headless Compilation Pipeline (`pubgen-cli` & `pubgen-export`)**: Scriptable, deterministic CLI tools for CI/CD, batch processing, and server-side compilation with 100% panel parity.
 
 ```
                       ┌────────────────────────────────────────────────────────┐
-                      │    pubgen-studio  (Dual-Mode Publication Studio)       │
-                      │  [ 📊 Orchestrator Mode ]   [ 🎨 DesignCraft Layout ]  │
+                      │         pgs  (Dual-Mode Publication Studio)            │
+                      │  [ 📊 Orchestrator ] [ 🧩 Add-ons ] [ 🎨 Layout Mode ] │
                       └──────────────────────────┬─────────────────────────────┘
                                                  │
                  ┌───────────────────────────────┴───────────────────────────────┐
                  ▼                                                               ▼
       MODE 1 — Interactive Studio                                     MODE 2 — Headless CLI
-     (Dual Workspace in pubgen-studio)                               (pubgen-cli & pubgen-export)
+        (Dual Workspace in pgs)                                     (pubgen-cli & pubgen-export)
                  │                                                               │
   ┌──────────────┴──────────────┐                                                │
   │ 📊 ORCHESTRATOR WORKSPACE   │                                                │
@@ -24,16 +24,17 @@ The codebase provides two primary interaction models sharing the exact same layo
   │ • Right Dock (InDesign Look)│                                 pubgen-export project.pubgen
   │   - Tab 1: Sumber & Konten  │                                        │
   │   - Tab 2: Profil & Eksekusi│                                        ▼
-  │   - Collapse/Expand Icons   │                                 pubgen_project.json (v1/v2)
-  └──────────────┬──────────────┘                                        │
-                 │ [🚀 Generate / Compile]                               ▼
-                 ▼                                                pubgen-cli compile
-  ┌─────────────────────────────┐                                 (spawns engine, calls
-  │ 🎨 DESIGNCRAFT LAYOUT MODE  │                                  pubgen.compileProject)
-  │ Full native InDesign parity:│                                        │
-  │ canvas, dock, rulers, tools │                                        ▼
-  └──────────────┬──────────────┘                                 out.designcraft + PDF
-                 │ [File › Export]                               (exact byte-for-byte panel parity)
+  │   - Tab 3: Terjemahan       │                                 pubgen_project.json (v1/v2/v3)
+  │   - Collapse/Expand Icons   │                                        │
+  └──────────────┬──────────────┘                                        ▼
+                 │ [🚀 Generate / Compile]                        pubgen-cli compile
+                 ▼                                                (spawns engine, calls
+  ┌─────────────────────────────┐                                  pubgen.compileProject)
+  │ 🎨 DESIGNCRAFT LAYOUT MODE  │                                        │
+  │ Full native InDesign parity:│                                        ▼
+  │ canvas, dock, rulers, tools │                                 out.designcraft + PDF
+  └──────────────┬──────────────┘                               (exact byte-for-byte panel parity)
+                 │ [File › Export]
                  ▼
           out.designcraft + PDF
 ```
@@ -44,17 +45,17 @@ The codebase provides two primary interaction models sharing the exact same layo
 
 | Binary / Crate | Role | Primary Workflow |
 |---|---|---|
-| **`pubgen-studio`** (`apps/pubgen-studio`) | **Unified Dual-Mode GUI** | Interactive publication ingestion, card sequencing, metadata editing, live QA, and direct switching to native DesignCraft canvas. |
+| **`pgs`** (`apps/pubgen-studio`) | **Unified Dual-Mode GUI** | Interactive publication ingestion, card sequencing, metadata editing, translation review, Add-ons & Market management, live QA, and direct switching to the native DesignCraft canvas. |
 | **`pubgen-cli`** (`apps/pubgen-cli`) | **Headless Compiler CLI** | Automation driver that probes and spawns `designcraft` with the `pubgen` feature on an ephemeral port to compile manifests. |
 | **`pubgen-export`** (`apps/pubgen-cli`) | **Manifest Exporter** | Converts `.pubgen` container files and Excel workbooks into normalized `pubgen_project.json` manifests. |
-| **`designcraft`** (`apps/designcraft --features pubgen`) | **Core Layout Engine** | Adobe InDesign-class layout engine exposing native `pubgen` commands and UI dialogs (covers, charts, tables, TOC). |
+| **`designcraft`** (`apps/designcraft --features pubgen`) | **Core Layout Engine** | Adobe InDesign-class layout engine exposing native `pubgen` commands and UI dialogs (covers, charts, tables, TOC, per-page headers/footers). |
 | **`designcraft-cli`** (`apps/designcraft-cli`) | **Engine Script Runner** | Headless runner for executing raw engine scripts and command streams. |
 
 ---
 
 ## Orchestrator Workspace Architecture
 
-The **Orchestrator Workspace** inside `pubgen-studio` follows an ergonomic, high-density layout designed for efficient publication assembly:
+The **Orchestrator Workspace** inside `pgs` follows an ergonomic, high-density layout designed for efficient publication assembly:
 
 ```
 ┌───────────────────────────────────────────────────┬────────────────────────────────┐
@@ -63,16 +64,20 @@ The **Orchestrator Workspace** inside `pubgen-studio` follows an ergonomic, high
 ├───────────────────────────────────────────────────┼──┬─────────────────────────────┤
 │ • Header/Footer Live Configuration & Geometry     │» │ Tab 1: Sumber & Konten      │
 │ • QA Preflight Audit Status & Diagnostics         │  │ Tab 2: Profil & Eksekusi    │
-│ • Tab Strip:                                      ├──┴─────────────────────────────┤
-│   - [Struktur Halaman]: Page layout cards         │ [Tab 1 Active]                 │
-│   - [Visual Live Preview]: Real-time page proof   │ • Pohon Konten (CSV / MD tree) │
-│   - [Log Eksekusi]: Real-time compilation stream  │ • Import buttons (Word/Excel)  │
+│ • Tab Strip:                                      │  │ Tab 3: Terjemahan           │
+│   - [Struktur Halaman]: Page layout cards         ├──┴─────────────────────────────┤
+│   - [Visual Live Preview]: Real-time page proof   │ [Tab 1 Active]                 │
+│   - [Log Eksekusi]: Real-time compilation stream  │ • Pohon Konten (CSV / MD tree) │
+│                                                   │ • Import buttons (Word/Excel)  │
 │                                                   │ • Publication Metadata Editor  │
 │                                                   │ [Tab 2 Active]                 │
 │                                                   │ • Publication Profile (BRS/DDA)│
 │                                                   │ • ⚡ Generate & 🚀 Publish      │
 │                                                   │ • Layout Engine Status         │
 │                                                   │ • Slot Character Budget Meter  │
+│                                                   │ [Tab 3 Active]                 │
+│                                                   │ • Translation Review & TM      │
+│                                                   │ • Bilingual EN/ID controls     │
 └───────────────────────────────────────────────────┴────────────────────────────────┘
 ```
 
@@ -84,7 +89,7 @@ The **Orchestrator Workspace** inside `pubgen-studio` follows an ergonomic, high
   * **Log Eksekusi:** Detailed step-by-step diagnostic logging of compilation, slot resolution, and asset ingestion.
 
 ### 2. InDesign-Parity Right Dock
-Implements Adobe InDesign / DesignCraft native docking principles ([`crates/ui-egui/src/panels/pubgen/workspace.rs`](crates/ui-egui/src/panels/pubgen/workspace.rs)):
+Implements Adobe InDesign / DesignCraft native docking principles ([`crates/ui-egui/src/panels/pubgen/workspace/home.rs`](crates/ui-egui/src/panels/pubgen/workspace/home.rs)):
 * **Tab 1: "Sumber & Konten" (`OrchestratorRightTab::SumberKonten`):**
   * Hierarchical content tree tracking all imported CSV tables and Markdown narratives.
   * Ingestion action triggers (`+ Impor Sumber`, `📊 Impor Excel`, `🎨 Impor Meta`).
@@ -97,15 +102,41 @@ Implements Adobe InDesign / DesignCraft native docking principles ([`crates/ui-e
     * **`🚀 Generate & Publish` (Emerald `#166534`):** Compiles and exports directly to ready-to-release PDF.
   * **Engine Integration Status:** Displays live engine connectivity (`● Terintegrasi (DesignCraft Native OK)`).
   * **Slot Terdeteksi:** Character budget meter comparing text against frame limits (`● OK` / `● Over` with live character counts).
+* **Tab 3: "Terjemahan" (`OrchestratorRightTab::Terjemahan`):**
+  * Bilingual translation review and Translation Memory (TM) workflow for ID/EN publications.
+  * Preserves heading paragraph styles (`Heading 1`, `Heading 2`) across translated RTF round-trips so bilingual Daftar Isi (TOC) entries pair Indonesian and English cleanly.
 * **Collapse to Icons & Expand:**
   * **Expanded Mode:** Full 320 pt dock with tab strip (`tab_height = 27 pt`), active tab accent indicators (`t.accent`), and collapse button (`»`).
-  * **Collapsed Mode:** Collapses into a 38 pt vertical strip (`ICON_WIDTH`) showing the expand button (`«`) and vertical icon buttons (`panel-articles` for Tab 1, `panel-properties` for Tab 2). Clicking either icon immediately switches to that tab and expands the dock.
+  * **Collapsed Mode:** Collapses into a 38 pt vertical strip (`ICON_WIDTH`) showing the expand button (`«`) and vertical icon buttons for Tab 1, Tab 2, and Tab 3. Clicking any icon immediately switches to that tab and expands the dock.
+
+---
+
+## Add-ons & Market (`.pgsaddon`)
+
+`pgs` supports modular extension packages (`.pgsaddon`) for maps, covers, templates, themes, glossaries, AI presets, and publication profiles ([`crates/pubgen-core/src/addons_market.rs`](crates/pubgen-core/src/addons_market.rs), [`crates/ui-egui/src/panels/pubgen/addons.rs`](crates/ui-egui/src/panels/pubgen/addons.rs)):
+
+* **Built-in & External Packages:** Combine bundled add-ons with locally installed `.pgsaddon` archives.
+* **Online Market Registry:** Reads a static HTTPS catalog (default: `https://diorz38.github.io/pgs-addons-market/registry.json`), caches it locally for offline browsing, and verifies downloads with HTTPS validation, size limits, and SHA-256 checksums.
+* **Rich Discovery UI:**
+  * **Category Chips & Dropdown:** Clickable category chips with item counts kept in sync with an explicit `Category:` dropdown (`Maps`, `Covers`, `Templates`, `Themes`, `Glossary`, `AI Presets`, `Profiles`).
+  * **Filtering & Sorting:** Filter by Access and Status, sort catalog results, and retry cleanly on network errors with registry URL tooltip.
+  * **Thumbnails & Preview Popup:** Lazy-loaded card banner thumbnails with styled category fallbacks; clicking a card opens a compact **Preview & Details** popup window with full-size preview images, metadata, changelog, and action buttons.
+  * **Updates Available Banner:** Detects newer versions of installed add-ons and offers a queued **Update All** action.
+  * **Install or Download Locally:** Each free Market card (and preview popup) provides both **Install** (direct install into the local add-ons directory) and **Download (`.pgsaddon`)** (save the verified package locally via a save dialog).
+
+---
+
+## Project Container (`.pubgen` v3), Bilingual TOC & Per-Page Headers/Footers
+
+* **v3 `.pubgen` Container:** Stores structured `narratives/` and `fragments/` alongside native style definitions. On open, `heal_stylesheetless_rtfs_from_fragments` restores missing RTF stylesheets so `Heading 1`/`Heading 2`/`Heading 3` styles remain intact during editing, translation, and TOC generation.
+* **Cover Title Sanitization:** UI labels such as `Cover Release:` / `Sampul Rilis:` are stripped from generated cover titles and translation units so they never leak into rendered covers.
+* **Per-Page Header/Footer Isolation:** Each scoped header/footer override (`This Page Only`, `This Page Forward`, `All Pages`) receives its own parent spread so adjacent pages with different configurations do not clobber each other. Applying with an empty page scope returns an explicit error instead of reporting false success.
 
 ---
 
 ## Dual-Mode Switching & Safety Guard
 
-`pubgen-studio` allows bidirectional toggling between modes via the top bar pills:
+`pgs` allows bidirectional toggling between modes via the top bar pills:
 * **Switch to DesignCraft Layout:** Inspect and manually edit the compiled pages on the high-fidelity vector canvas.
 * **Re-compilation Safety Guard:** If manual layout edits were made in DesignCraft mode, clicking "Generate" or "Compile" in Orchestrator mode triggers a 3-way guard dialog:
   1. *Overwrite Layout*: Recompile and discard manual changes.
@@ -143,7 +174,7 @@ The driver probes candidate binaries with `--control` and inspects `engine.comma
 
 ```
 PubgenStudio/
-├── pubgen-studio.exe       Unified dual-mode GUI application
+├── pgs.exe                 Unified dual-mode GUI application
 ├── designcraft.exe         Pubgen-enabled core engine (serves CLI & studio)
 ├── designcraft-cli.exe     Stock engine script runner
 ├── pubgen-cli.exe          Headless compiler driver
@@ -156,11 +187,15 @@ PubgenStudio/
 
 * **Version 1 (`"version": 1`)**: Standard manifest defining publication profile by ID (`bps_dda`, `bps_brs`, `academic_monograph`, `corporate_annual`), metadata, document geometry, chapter list, and TOC config.
 * **Version 2 (`"version": 2`)**: Extensible manifest including `profileData`, `generateSettings`, and round-trip `pagePlan` overrides.
+* **Container v3 (`.pubgen`)**: Embeds structured `narratives/` and `fragments/` with native style preservation and automatic stylesheet healing on load.
 
 ---
 
 ## Version History
 
+- **v0.22.0-pgs.0.10.7** — Richer **Add-ons & Market** page with lazy-loaded card thumbnails and category fallbacks, popup **Preview & Details** window, category chips synced with an explicit `Category:` dropdown, Status/Sort filters, `Updates Available` banner with `Update All` queue, and local **Download (`.pgsaddon`)** alongside **Install**.
+- **v0.22.0-pgs.0.10.6** — Per-page header/footer isolation (independent parent spreads per scope, `resolve_card_doc_page`, explicit error on empty scope); bilingual Daftar Isi (TOC) fix preserving `Heading 1`/`Heading 2` across RTF export, translation, and `.pubgen` container open; cover UI prefix sanitization (`Cover Release:` / `Sampul Rilis:`); Orchestrator UI lag fixes (avoided per-frame deep clones, cached CSV preview grids, add-on map lists, and style thumbnails).
+- **v0.22.0-pgs.0.10.0–0.10.5** — Introduced `.pgsaddon` add-ons architecture, per-card header/footer overrides during `Generate Publication`, and updated bilingual publication workflows.
 - **pubgen.0.8.6+** — Unified `pubgen-studio` application with dual-mode shell (`Orchestrator` ↔ `DesignCraft`), wide center canvas, and InDesign-parity Right Panel Dock (tabbed "Sumber & Konten" / "Profil & Eksekusi", collapse to icons & expand).
 - **pubgen.0.8.6** — Double approach formalized: `apps/pubgen-cli` crate (`pubgen-cli`, `pubgen-export`), candidate probing for portable distribution.
 - **pubgen.0.8.5** — Manifest version 2 recipe (`profileData`, `generateSettings`, `pagePlan` write-back) in the panel compiler; v1 manifests compile with full backward compatibility.
