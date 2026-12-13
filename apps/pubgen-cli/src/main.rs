@@ -826,7 +826,7 @@ mod tests {
     /// units (title, headers, row labels), the shape the GUI's translation stage consumes.
     fn write_fixture_package(path: &Path) {
         use pubgen_core::workspace::{CardKind, CardScope, Language, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata};
-        let manifest = ProjectManifest { format_version: 1, name: "CLI translate".into(), template: false, slots: Vec::new() };
+        let manifest = ProjectManifest { format_version: 1, name: "CLI translate".into(), template: false, slots: Vec::new(), catalog: None };
         let metadata = PublicationMetadata {
             profile_id: "bps_dda".into(),
             layout: PageLayout::Single,

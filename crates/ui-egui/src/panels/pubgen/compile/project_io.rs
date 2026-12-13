@@ -157,7 +157,7 @@ fn export_workspace_xlsx_to(app: &mut DesignApp, save_path: &Path) -> Result<Val
     }
     let project_name = save_path.file_stem().and_then(|s| s.to_str()).unwrap_or("publication").to_string();
     let draft = pubgen_core::WorkspaceDraft {
-        manifest: pubgen_core::ProjectManifest { format_version: 1, name: project_name, template: false, slots: Vec::new() },
+        manifest: pubgen_core::ProjectManifest { format_version: 1, name: project_name, template: false, slots: Vec::new(), catalog: None },
         metadata,
         glossary: pubgen_core::Glossary::default(),
         tm: orch.tm.clone(),
@@ -337,6 +337,8 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
                 replacement: if s.text.is_empty() { None } else { Some(s.text.clone()) },
             })
             .collect(),
+        // The workspace has no explicit mapping yet (roadmap M3 W3.4 derives and writes it on open).
+        catalog: None,
     };
 
     let metadata = orch.to_metadata();

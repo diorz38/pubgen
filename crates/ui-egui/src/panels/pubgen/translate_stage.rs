@@ -669,7 +669,7 @@ mod tests {
     /// Same explicit builder as Task 5: `WorkspaceDraft` has no `Default`.
     fn draft() -> WorkspaceDraft {
         WorkspaceDraft {
-            manifest: ProjectManifest { format_version: 1, name: "test".into(), template: false, slots: Vec::new() },
+            manifest: ProjectManifest { format_version: 1, name: "test".into(), template: false, slots: Vec::new(), catalog: None },
             metadata: PublicationMetadata {
                 profile_id: "bps_dda".into(),
                 layout: PageLayout::Single,
