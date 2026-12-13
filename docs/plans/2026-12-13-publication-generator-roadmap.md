@@ -1,7 +1,7 @@
 # Publication Generator Roadmap — Mini Plan
 
 **Date:** 2026-12-13
-**Status:** In progress — M0, the first M1 pass, M2, M3 slice A and the M4 trust loop landed on `feat/pubgen-headless-compiler` (commits `e97640e0b`, `5ab3e597a`, `d3f0de6f4`, `e8030e159`, `cf8601d50`, `c74bbb9e8`, `c1f720739`, `55a3ac17b`); M1 W1.2/W1.3/W1.6, M2 W2.6, M3's generation half and M4 W4.1's UI half/W4.4 open, M5 not started. Nothing is pushed.
+**Status:** In progress — M0, the first M1 pass, M2, M3 slice A, the M4 trust loop and M5's multi-channel half landed on `feat/pubgen-headless-compiler` (commits `e97640e0b`, `5ab3e597a`, `d3f0de6f4`, `e8030e159`, `cf8601d50`, `c74bbb9e8`, `c1f720739`, `55a3ac17b`, `0231d262f`, `fb303d5be`); M1 W1.2/W1.3/W1.6, M2 W2.6, M3's generation half, M4 W4.1's UI half/W4.4 and M5 W5.1/W5.2/W5.5 open. Nothing is pushed.
 **Source:** [docs/reviews/publication-generator-assessment-2026-12-13.md](../reviews/publication-generator-assessment-2026-12-13.md)
 **Base:** `pgs-dev` (`0.22.0-pgs.0.10.7`)
 **Scope:** make PGS a generator that produces a production-ready publication from a `.pubgen` project with one command, no window, and a contract that can be tested in CI.
@@ -119,7 +119,7 @@ The generation functions only need `run` + `doc` (layout commands and page count
 - W1.2 *(not done as written; this is the §11 fork)* Move the generation units, keeping behaviour: page pipeline (`pages/generate.rs`), RTF page emit (`page_utils.rs`), tables and notes, covers/inside/back, TOC generation, section/page numbering and header/footer application, charts/maps/images. Rewrite `&mut DesignApp` → `&mut dyn CompileHost`.
 - W1.3 *(open, deviation)* Extend `PublicationOp`/`CommandPlan` until it can express a full workspace: front cover, inside cover, back cover, front matter, per-card header/footer scope, page numbering formats, table footer shading, chart data, notes; add `pubgen_compile::execute_plan(&mut dyn CompileHost, &CommandPlan)`.
 - W1.4 *(done by deletion)* Replace `PublicationCompiler`'s stub body: compile an `OpenedProject` (`.pubgen` v3 container) — not a manifest — using the real plan; drop the hardcoded cover strings and the literal `"0.17.0"` (`env!("CARGO_PKG_VERSION")` for both versions, or read the engine crate version).
-- W1.5 *(done, narrower flags)* `apps/pubgen-cli`: new `build <PROJECT.pubgen> [--out DIR] [--json] [--pdf-only] [--epub] [--strict]`, linking `pubgen-compile`. Keep `compile` (manifest) as a deprecated alias that prints a notice; keep the TCP runtime only for live-window preview, behind `--connect`. Shipped flags: `--out`/`--output-dir`, `--no-pdf`, `--no-document`, `--strict`, `--allow-preflight-errors`, `--json`, `--report`; `--epub`/`--pdf-only` are not wired yet (EPUB is M5 W5.3).
+- W1.5 *(done, narrower flags)* `apps/pubgen-cli`: new `build <PROJECT.pubgen> [--out DIR] [--json] [--pdf-only] [--epub] [--strict]`, linking `pubgen-compile`. Keep `compile` (manifest) as a deprecated alias that prints a notice; keep the TCP runtime only for live-window preview, behind `--connect`. Shipped flags: `--out`/`--output-dir`, `--no-pdf`, `--no-document`, `--strict`, `--allow-preflight-errors`, `--json`, `--report`; `--epub` and `--html` landed with M5 W5.3/W5.4; `--pdf-only` was dropped in favour of `--no-pdf`/`--no-document`.
 - W1.6 *(open)* `ui-egui`: delete the moved copies and call `pubgen_compile` from `generate_from_workspace` and the compile job, so there is one source of truth.
 
 **Acceptance**
@@ -213,20 +213,20 @@ The generation functions only need `run` + `doc` (layout commands and page count
 
 **Objective:** the generator is usable outside one language region, by keyboard and screen reader, and ships more than PDF.
 
-**State:** not started.
+**State:** the multi-channel half landed (W5.3, W5.4) on `feat/pubgen-headless-compiler`; i18n (W5.1), accessibility (W5.2) and the docs sweep (W5.5) are untouched. The channels reuse the compiler's own chapter mapping, so they follow M1: they are honest about what the headless executor draws, not page-identical to the GUI pipeline.
 
 **Work**
 - W5.1 Route every pubgen string through `i18n::tr` with English keys (64/64 panel files); delete ad-hoc `lang.starts_with("id")` branches.
 - W5.2 Accessibility per `standards/accessibility.md`: role, translated name starting with the visible label, state, editability on every card control; focus moves with keyboard navigation; live-region announcements on step change.
-- W5.3 EPUB from the card model: `pubgen-cli build --epub` → `file.exportEpub` with `split: {style: "Heading 1"}`, cover from the cover card, warnings surfaced (missing alt text, unembeddable fonts).
-- W5.4 HTML export (`--html`) reusing the same chapter mapping.
+- W5.3 *(done)* EPUB from the card model: `pubgen-cli build --epub` → `file.exportEpub` with `split: {style: "Heading 1"}`, `identifier: urn:pubgen:<stem>`, the document language from the publication metadata, and the engine's warnings surfaced. The compiler now defines `Heading 1`/`Heading 2` at `file.new`, because `toc.generate` collects only styles the document already has and the EPUB split needs the style to exist even when no narrative heading uses it. Cover *art* is not built (M1 W1.2 draws a plain title page), so the EPUB carries the same title page as the PDF.
+- W5.4 *(done, narrower than written)* HTML export (`--html`) through `file.exportHtml`. The premise was wrong: the engine writes **one self-contained page** (styles inline, images embedded), not one file per chapter plus an index — see A5.4.
 - W5.5 Docs: `docs/pubgen-guide.md` gains a headless chapter; `README-PUBGEN.md` shows the one-command build; `WHATS-NEW.md` entry.
 
 **Acceptance**
 - [ ] A5.1 A source scan finds no hardcoded Indonesian UI string in `panels/pubgen/**` outside translation keys (allow-list only for data, e.g. BPS field names).
 - [ ] A5.2 The accessibility checklist in the PR covers every card panel; a keyboard-only script (control channel) opens, edits and compiles without a mouse.
-- [ ] A5.3 `--epub` output opens as a valid EPUB (mimetype first, one TOC entry per chapter card, no absolute paths) and contains the same chapter titles as the PDF.
-- [ ] A5.4 `--html` output has one file per chapter card plus an index, no external references.
+- [x] A5.3 `--epub` output opens as a valid EPUB (mimetype first, one TOC entry per chapter card, no absolute paths) and contains the same chapter titles as the PDF. *Evidence:* DUAL_LANG build — first three members `mimetype`, `META-INF/container.xml`, `OEBPS/content.opf`; `mimetype` stored uncompressed as `application/epub+zip`; `OEBPS/nav.xhtml` has one entry per chapter card (`content5.xhtml#s9 Bab 01 Geografi`, `content6.xhtml#s13 Bab 02 Pemerintahan`, `content7.xhtml#s18 Bab 03 Kependudukan`, `content8.xhtml#s23 Bab 04 Sosial`) matching the four `chapters` titles in the same build's report; no `src`/`href` in the package is a drive-absolute or `file://` path (0 found).
+- [~] A5.4 *(premise corrected)* `--html` writes one self-contained page — the engine's `file.exportHtml` has no per-chapter option — so the acceptance becomes "no external references and the chapter titles are present". *Evidence:* DUAL_LANG HTML is 89,504 bytes with zero `src`/`href` values that are not `#` fragments or `data:` URIs. One file per chapter in HTML would need a new engine command, which is out of M5's scope.
 
 ---
 
@@ -336,6 +336,12 @@ Branch `feat/pubgen-headless-compiler`, based on `pgs-dev` `c1187afe9`. Not push
 | `5ab3e597a` | M1: `crates/pubgen-compile` (host, stage, executor, build), `pubgen-cli build` + report + exit rules, re-pointed docs (18 files, +1094/−69) |
 | `d3f0de6f4` | `PublicationCompiler` stub deleted (W1.4 by deletion), DUAL_LANG integration test (A1.6) |
 | `cf8601d50` | this plan updated with the M0/M1 state, the §11 fork and the §12 log |
-| `e8030e159` | M2: `PrintOptions` + PDF/X/bled/marks contract in `build_project`, located preflight findings, `--strict`/exit 2 CLI flags, `brs-mini` golden fixture (`expected.json` + `expected.pdf`), CLI integration tests |
+| `e8030e159` | M2: `PrintOptions` + PDF/X/bleed/marks contract in `build_project`, located preflight findings, `--strict`/exit 2 CLI flags, `brs-mini` golden fixture (`expected.json` + `expected.pdf`), CLI integration tests |
+| `53d50f4fe` | M2 docs: README limits, guide §10, this plan's M2 state and the A2.4 premise correction |
+| `c74bbb9e8` | M4 W4.2: `cargo xtask pubgen-lints`, a budget for swallowed results in the generation path, wired into `cargo xtask ci` |
+| `c1f720739` | M3 slice A: `pubgen-core::catalog` (roles, mapping, resolver, `catalog.missingColumn`), `ProjectManifest.catalog`, seven resolver/migration tests |
+| `55a3ac17b` | M4 W4.3: coded findings (`input.missing`, `card.failed`, `engine.chart`, `cover.plain`), `blocks_export()`, no PDF for an incomplete publication, four fault tests + one end-to-end CLI test |
+| `0231d262f` | M3/M4 docs: plan state, README row, guide note, `ROADMAP-PGS.md` entry |
+| `fb303d5be` | M5 W5.3/W5.4: `--epub`/`--html` channels, `Heading 1`/`Heading 2` defined at `file.new`, `OutputArtifacts.epub`/`.html`, two channel tests |
 
-Verified on that branch (2026-12-13): `cargo test -p pubgen-core` 163 lib + 3 integration pass; `cargo test -p pubgen-compile` 2 + 10 integration pass (golden fixture, reproducibility, PDF/X-4, boxes, digital floor, samples); `cargo test -p pubgen-cli` 8 + 3 + 4 integration pass (exit codes, `--strict`, unknown option); `cargo clippy -p pubgen-core -p pubgen-compile -p pubgen-cli --all-targets -- -D warnings` clean; `cargo fmt` clean for the two new/changed crates; `cargo xtask layers` OK, 28 crates, `pubgen-compile L6 <- doc, engine, pubgen-core, pdf (dev)`. Run by hand: `designcraft-cli validate-pdf` on the X4 and X1a builds, and three BRS builds comparing boxes and sizes. Not run: the CI workflows (no push), any Linux build, and no run has yet made the 150 ppi digital floor bite.
+Verified on that branch (2026-12-13, latest run after the M5 channels): `cargo test -p pubgen-core` 163 lib + 10 integration pass; `cargo test -p pubgen-compile` 2 + 16 integration pass; `cargo test -p pubgen-cli` 8 + 3 + 5 integration pass; `cargo clippy -p pubgen-core -p pubgen-compile -p pubgen-cli --all-targets -- -D warnings` clean; `cargo fmt -p pubgen-compile -p pubgen-cli` clean; `cargo xtask layers` OK, 28 crates; `cargo xtask pubgen-lints` 61 files, 473 sites, no tree over budget (ui-egui 372/101, pubgen-compile 0/0). Run by hand on the DUAL_LANG sample: EPUB member order and `nav.xhtml` entries per chapter card, no absolute paths, HTML with zero external references. Earlier in the same day: `cargo test -p pubgen-core` 163 lib + 3 integration pass; `cargo test -p pubgen-compile` 2 + 10 integration pass (golden fixture, reproducibility, PDF/X-4, boxes, digital floor, samples); `cargo test -p pubgen-cli` 8 + 3 + 4 integration pass (exit codes, `--strict`, unknown option); `cargo clippy -p pubgen-core -p pubgen-compile -p pubgen-cli --all-targets -- -D warnings` clean; `cargo fmt` clean for the two new/changed crates; `cargo xtask layers` OK, 28 crates, `pubgen-compile L6 <- doc, engine, pubgen-core, pdf (dev)`. Run by hand: `designcraft-cli validate-pdf` on the X4 and X1a builds, and three BRS builds comparing boxes and sizes. Not run: the CI workflows (no push), any Linux build, an EPUB reader that opens the file end to end (only the container, the nav and the paths were checked by hand), and no run has yet made the 150 ppi digital floor bite.

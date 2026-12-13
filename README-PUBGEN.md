@@ -160,7 +160,12 @@ pubgen-export "C:/Projects/NTP/BRS_NTO.pubgen" --workbook "C:/Projects/NTP/ntp20
 pubgen-cli build "C:/Projects/NTP/BRS_NTO.pubgen" --out dist --json
 # → dist/<stem>.designcraft, dist/<stem>.pdf and a JSON report on stdout
 
-# 3. Compile a publication manifest (deprecated; needs a running designcraft binary)
+# 3. The reader channels, in the same pass
+pubgen-cli build "C:/Projects/NTP/BRS_NTO.pubgen" --out dist --epub --html
+# → adds dist/<stem>.epub (split on Heading 1, one entry per chapter card)
+#   and dist/<stem>.html (the engine writes one self-contained page)
+
+# 4. Compile a publication manifest (deprecated; needs a running designcraft binary)
 pubgen-cli compile "C:/Projects/NTP/pubgen_project.json"
 ```
 
@@ -194,6 +199,7 @@ What the pipeline does **not** do yet, stated plainly so nothing downstream assu
 | A finding has a code, and an incomplete build has no PDF | Every entry in the report's `diagnostics` carries a stable `code` (`input.missing`, `card.failed`, `engine.chart`, `cover.plain`, `preflight.error`, …) and the card id when it is about one card. A code starting `input.` means the project could not supply its own content (a missing asset, an absent narrative): the report and the `.designcraft` are still written so the fault can be inspected, the PDF is not, and the CLI exits 2. `cargo xtask pubgen-lints` counts `let _ =` and `.unwrap_or_default()` in the generation path and fails when a tree grows past its budget. | Roadmap M4 W4.2/W4.3 |
 | The print contract is CLI-only | `pubgen-cli build` passes the PDF/X standard, bleed, marks, image compression, tagging and a fixed `created` stamp into `file.exportPdf`, gates on `preflight.pubgen` at the profile's resolution floor, reports every finding with its rule, page and item, exits 2 on a preflight error and lists the export's own warnings in the report. The panel's export step still passes a path only. | Roadmap M2 |
 | The golden fixture covers two pages | `crates/pubgen-compile/tests/it/fixtures/brs-mini/` is a four-card reduced sample (cover, divider, table, chart) whose `expected.json` and `expected.pdf` are committed and compared byte for byte. The full BRS and DUAL_LANG samples are checked on report shape, not on bytes, and `designcraft-cli validate-pdf` is not yet part of CI. | Roadmap M2 W2.5, W2.6 |
+| The reader channels follow the headless executor | `--epub` and `--html` are written by the same pass as the PDF, so they carry the same content: a plain title page instead of cover art, no charts, no preset page recipes. The EPUB splits on `Heading 1`, which the compiler now defines in every document because the TOC and the split both need the style to exist. `--html` is one self-contained page — the engine's `file.exportHtml` has no per-chapter option — so it is not a per-chapter site. Neither channel is written for a publication with an `input.` finding, and the report lists every channel it wrote. | Roadmap M5 W5.3/W5.4 |
 | Stock map assets are not in the repository | `assets/pubgen/maps` is empty, so choropleth and cover maps resolve only from disk next to the executable; every build prints `no GeoJSON stock maps found`. | Roadmap M0 note |
 
 

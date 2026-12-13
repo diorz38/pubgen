@@ -932,8 +932,14 @@ The **Publication Compiler** card (top of the panel) builds an entire publicatio
 > id when it is about one card: a project that cannot supply its own content — a missing asset, an
 > absent narrative — is reported with `input.missing`, the report and the `.designcraft` are written
 > so the fault can be inspected, and **no PDF** is produced, so an incomplete publication is never
-> handed out looking finished. Milestones **M1** and **M4** of the
-> [publication generator roadmap](plans/2026-12-13-publication-generator-roadmap.md) tracks the rest.
+> handed out looking finished. The same pass can write the reader channels: `--epub` adds an EPUB
+> split on `Heading 1` with one entry per chapter card (the compiler defines `Heading 1` and
+> `Heading 2` in every document, because both `toc.generate` and the split need the styles to
+> exist), and `--html` adds the engine's self-contained HTML page — one page, not one file per
+> chapter, because `file.exportHtml` has no per-chapter option. Neither channel is written for a
+> publication with an `input.` finding, and the report lists every file it wrote. Milestones **M1**,
+> **M4** and the rest of **M5** of the
+> [publication generator roadmap](plans/2026-12-13-publication-generator-roadmap.md) track the rest.
 
 - **Manifest** — type the path, or use **Open…**. The last manifest you opened is remembered and used when the field is empty. Opening a version 2 manifest restores its embedded profile and generation settings back into the panel.
 - **New…** — the project builder form: publication title, bilingual flag, save path, cover style and theme, chapter list, margins, pagination and PDF export. It writes a ready-to-run `pubgen_project.json`.
