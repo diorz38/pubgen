@@ -203,6 +203,11 @@ fn chart_key(card: &PublicationCard) -> String {
 fn chart(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProject, card: &PublicationCard) -> Result<(), Fault> {
     let key = chart_key(card);
     let data: Option<ChartData> = project.content.get_chart(&key).map_err(|e| Fault::input(format!("charts/{key}.json cannot be read: {e}")))?;
+    // A project-carried map: the payload names the geojson, the emitter needs its staged path.
+    let data = data.map(|mut data| {
+        stage_geojson(&mut data, stage);
+        data
+    });
     let sheet = match &data {
         Some(_) => None,
         None if card.kind == CardKind::Chart => Some(chart_sheet(stage, card, &key)?),
@@ -232,6 +237,22 @@ fn chart(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProj
     }
     clear_selection(host)?;
     Ok(())
+}
+
+/// Points a map payload's `map_geojson_id` at the staged copy of the map the project carries.
+///
+/// No GeoJSON map ships in this repository (`assets/pubgen/maps` is gitignored), so a map card
+/// draws only from a file the container holds; the emitter resolves a raw path or one of its own
+/// stock-map ids, so an asset name has to become the staged path or the map cannot load at all.
+fn stage_geojson(data: &mut ChartData, stage: &StagedProject) {
+    let Some(id) = data.map_geojson_id.as_deref().map(str::trim).filter(|id| !id.is_empty()) else { return };
+    for candidate in [id.to_string(), format!("assets/{id}")] {
+        let path = stage.path(&candidate);
+        if path.is_file() {
+            data.map_geojson_id = Some(path.to_string_lossy().into_owned());
+            return;
+        }
+    }
 }
 
 /// The `csv/` sheet a chart card draws from, as the parser wants it.

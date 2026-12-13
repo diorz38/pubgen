@@ -195,6 +195,40 @@ fn reports_cards_the_engine_cannot_draw_instead_of_dropping_them() {
     assert_ne!(report.status, "success", "a build that could not draw a card must not report plain success");
 }
 
+// No GeoJSON map ships in this repository (`assets/pubgen/maps/` is gitignored, and the emitter's
+// own map test skips without one), so a map card can only draw from a map the project carries: the
+// payload names the file, and the compiler has to point the emitter at the staged copy of it.
+#[test]
+fn a_map_card_draws_from_the_geojson_the_project_carries() {
+    let scratch = Scratch::new("map-asset");
+    let mut data = chart_data();
+    data.archetype = "map".into();
+    data.categories = vec!["CINTAASIH".into(), "MULANGSARI".into()];
+    data.series = vec![ChartSeries { name: "NTP".into(), values: vec![101.5, 102.0] }];
+    data.map_geojson_id = Some("peta.geojson".into());
+    let mut content = ProjectContent { assets: vec![("peta.geojson".into(), box_geojson().into_bytes())], ..ProjectContent::default() };
+    if let Err(e) = content.put_chart("M1", &data) {
+        panic!("cannot put the map payload: {e}");
+    }
+    let cards =
+        vec![card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"), card("M1", CardKind::MapChart, CardScope::NewObject, None, "Peta 1")];
+    let report = build_publication(&scratch, "map-asset", cards, content);
+    let complained: Vec<&pubgen_core::DiagnosticItem> = report.diagnostics.iter().filter(|item| item.card.as_deref() == Some("M1")).collect();
+    assert!(complained.is_empty(), "the map card draws from the geojson it carries, yet the report holds {complained:?}");
+}
+
+// Two village polygons carrying the properties the map reader matches chart categories against.
+fn box_geojson() -> String {
+    let feature = |name: &str, x: f64| {
+        format!(
+            r#"{{"type":"Feature","properties":{{"nmdesa":"{name}"}},"geometry":{{"type":"Polygon","coordinates":[[[{x},0.0],[{},0.0],[{},1.0],[{x},1.0],[{x},0.0]]]}}}}"#,
+            x + 1.0,
+            x + 1.0
+        )
+    };
+    format!(r#"{{"type":"FeatureCollection","name":"Peta Uji","features":[{},{}]}}"#, feature("CINTAASIH", 0.0), feature("MULANGSARI", 2.0))
+}
+
 // The report the CLI prints is JSON that parses and carries the page count.
 #[test]
 fn report_serializes_with_the_fields_the_cli_reads() {
