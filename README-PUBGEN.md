@@ -2,9 +2,11 @@
 
 **Pubgen** is the canonical automated publication pipeline built on top of the native **DesignCraft** page-layout engine. It transforms raw statistical datasets (BPS BRS, BPS DDA, corporate annual reports, academic monographs) into production-ready layouts and PDFs.
 
-The codebase provides two primary interaction models sharing the exact same layout compiler:
+The codebase provides two primary interaction models. They reach the same layout engine, but they
+do not yet share a process: the CLI drives the desktop app over a control port, so "headless" today
+means *no window to watch*, not *no GUI binary* (see [Current limits](#current-limits)).
 1. **Interactive Dual-Mode GUI (`pgs` / `apps/pubgen-studio`)**: A unified application featuring the **Publication Orchestrator** workspace, the **Add-ons & Market** browser, and the full **DesignCraft Layout** canvas.
-2. **Headless Compilation Pipeline (`pubgen-cli` & `pubgen-export`)**: Scriptable, deterministic CLI tools for CI/CD, batch processing, and server-side compilation with 100% panel parity.
+2. **Scripted Compilation Pipeline (`pubgen-cli` & `pubgen-export`)**: Scriptable CLI tools for CI/CD, batch processing and server-side compilation. They drive the same generation code the panel uses, by spawning a `pubgen`-enabled `designcraft` binary and speaking its control protocol over TCP.
 
 ```
                       ┌────────────────────────────────────────────────────────┐
@@ -33,7 +35,7 @@ The codebase provides two primary interaction models sharing the exact same layo
   │ 🎨 DESIGNCRAFT LAYOUT MODE  │                                        │
   │ Full native InDesign parity:│                                        ▼
   │ canvas, dock, rulers, tools │                                 out.designcraft + PDF
-  └──────────────┬──────────────┘                               (exact byte-for-byte panel parity)
+  └──────────────┬──────────────┘                          (same generation code as the panel)
                  │ [File › Export]
                  ▼
           out.designcraft + PDF
@@ -155,7 +157,7 @@ pubgen-export "C:/Projects/NTP/BRS_NTO.pubgen" --workbook "C:/Projects/NTP/ntp20
 
 # 2. Compile publication manifest headlessly
 pubgen-cli compile "C:/Projects/NTP/pubgen_project.json"
-# → Produces <stem>.designcraft and <stem>.pdf with exact panel parity
+# → Produces <stem>.designcraft and <stem>.pdf
 ```
 
 ### Candidate Probing
@@ -167,6 +169,22 @@ pubgen-cli compile "C:/Projects/NTP/pubgen_project.json"
 5. System `PATH`
 
 The driver probes candidate binaries with `--control` and inspects `engine.commands` for `pubgen.compileProject`. If an engine build lacks the pubgen feature, `pubgen-cli` cleanly skips it and continues to the next candidate. Ports never clash because `pubgen-cli` binds an ephemeral free port per invocation.
+
+---
+
+## Current limits
+
+What the pipeline does **not** do yet, stated plainly so nothing downstream assumes it:
+
+| Limit | Detail | Tracked by |
+|---|---|---|
+| No headless build | `pubgen-cli compile` needs a `pubgen`-enabled `designcraft` binary running. There is no build that produces pages with the GUI absent. | Roadmap M1 (`crates/pubgen-compile` + `pubgen-cli build`) |
+| Generation lives in the UI crate | `generate_from_workspace`, `execute_generate_pages`, `generate_toc` and `execute_generate_front_cover` all take `&mut DesignApp` (`crates/ui-egui/src/panels/pubgen/`), so the panel and any future headless host must be kept in step by hand. | Roadmap M1 (`CompileHost`) |
+| The plan has no executor | `CommandPlan` carries `CreateCover`, `CreateDivider`, `InsertStory`, `InsertTable`, `InsertChart`, `GenerateToc`, `ApplyHeaderFooter` and `ExportPdf`, but only `file.new` is executed today (`crates/pubgen-core/src/compiler.rs`). | Roadmap M1 |
+| Column positions are magic numbers | The worksheet reader hard-codes columns 0-6 (type, number, title, file, template, title_en, file_en) instead of reading them from the manifest. | Roadmap M3 |
+| No PDF/X contract on export | Export passes a path only; bleed, marks, PDF/X standard and the reproducible `created` stamp the engine already supports are not part of the publication contract. | Roadmap M2 |
+| Stock map assets are not in the repository | `assets/pubgen/maps` is empty, so choropleth and cover maps resolve only from disk next to the executable; every build prints `no GeoJSON stock maps found`. | Roadmap M0 note |
+
 
 ---
 

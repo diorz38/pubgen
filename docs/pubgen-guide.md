@@ -916,6 +916,14 @@ The Publication Compiler can apply a preset for you: `"headerFooter": { "preset"
 
 The **Publication Compiler** card (top of the panel) builds an entire publication from one manifest. Instead of opening ten chapter workbooks one after another, you describe them once in `pubgen_project.json` and press **Compile**.
 
+> [!NOTE]
+> **The compiler needs the desktop app.** It runs inside `pgs`/`designcraft` and drives the
+> generation code through the window; `pubgen-cli compile` reaches it by spawning a
+> `pubgen`-enabled `designcraft` binary and speaking its control protocol over TCP. There is no
+> build that produces pages with the GUI absent yet. A headless `pubgen-cli build` — one command,
+> no window, a machine-readable report and a non-zero exit on any preflight error — is milestone
+> **M1** of the [publication generator roadmap](plans/2026-12-13-publication-generator-roadmap.md).
+
 - **Manifest** — type the path, or use **Open…**. The last manifest you opened is remembered and used when the field is empty. Opening a version 2 manifest restores its embedded profile and generation settings back into the panel.
 - **New…** — the project builder form: publication title, bilingual flag, save path, cover style and theme, chapter list, margins, pagination and PDF export. It writes a ready-to-run `pubgen_project.json`.
 - **Save / Save As** — **Publication ▸ Save Publication Project** (`Ctrl+Shift+S`) writes the panel back to the manifest you opened, or, when the publication was generated straight from Excel, builds a new manifest from the current workbook list. **Save Publication Project As…** (**Publication ▸ Save Publication Project As…**) always asks for a path. Saving stamps the full version 2 recipe (§below), so the file alone is enough to reproduce the publication.
