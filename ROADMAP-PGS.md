@@ -7,6 +7,13 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: Tindak lanjut **W1.2** — kartu peta menggambar dari GeoJSON milik proyek (commit `a5020be50`):
+  - ***Perubahan:*** `ChartData::map_geojson_id` yang menamai berkas di dalam container kini diarahkan ke salinan bertahap oleh `stage_geojson` (`crates/pubgen-compile/src/executor.rs`); emitter (`load_chart_geo_map`) menerima path langsung, jadi peta yang dibawa proyek tergambar tanpa perintah baru di engine.
+  - ***Temuan nyata:*** repositori ini **tidak mengirim data peta** — `assets/pubgen/maps/` di-.gitignore dan `*.geojson` diabaikan, sehingga `list_stock_map_charts()` kosong, uji peta milik emitter sendiri ter-skip ("skipping: no embedded GeoJSON maps"), dan satu-satunya jalan kartu peta tergambar adalah berkas yang dibawa proyek (paket peta datang lewat market add-on).
+  - ***Uji:*** `a_map_card_draws_from_the_geojson_the_project_carries` (23 tes integrasi `crates/pubgen-compile/tests/it`) — sebelum perubahan kartu M1 dilaporkan `card.failed` ("Stock chart GeoJSON map 'peta.geojson' ... not found"), sesudahnya tanpa temuan.
+  - ***Angka nyata:*** DUAL_LANG tetap 41 halaman, 4 bab, 2 diagnostik (`cover.plain` COVER dan `engine.chart` M03_02 yang memang tanpa payload).
+  - ***Pemeriksaan:*** `cargo test -p pubgen-compile` 2 + 23 lulus; `cargo clippy -p pubgen-compile -p pubgen-core -p pubgen-cli --all-targets -- -D warnings` bersih; `cargo xtask layers` OK 28 crate; `cargo xtask pubgen-lints` 0/0 di pubgen-compile.
+  - ***Dokumen:*** `README-PUBGEN.md` (baris limit grafik), `WHATS-NEW.md`, `docs/plans/2026-12-13-publication-generator-roadmap.md` (§12).
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **W3.4 (M3) — impor pemetaan katalog** lewat `pubgen-cli catalog` (commit `c377cd82b`):
   - ***Perintah:*** `pubgen-cli catalog <project.pubgen> --catalog <FILE.csv> [--write] [--force] [--json]` menurunkan peran dari baris header (`CatalogMapping::from_headers`), mengisi `kind`/`number`/`title` dari nama kolom yang dulu dibaca posisional oleh GUI, mencetak pemetaan, dan memperingatkan setiap peran yang tidak disebut header.
   - ***Temuan nyata:*** menulis ulang container lewat `save_pubgen` **menghilangkan** entri yang tidak dimodelkannya — contoh BRS menyimpan cermin `md/*.md` (writer hanya menulis `text/*.md`) dan selalu menambah `translation_memory.json`. Karena itu `--write` menulis ke berkas sementara, membandingkan daftar entri, dan **menolak** (exit 1) bila ada yang akan hilang; `--force` menerima dan melaporkan daftar `dropped`.
