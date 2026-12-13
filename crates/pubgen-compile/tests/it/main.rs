@@ -58,23 +58,33 @@ fn write_sample(dir: &Path) -> PathBuf {
 // The same four-card publication under a given file stem. The golden fixture and the
 // in-memory tests share it, so the fixture is exactly what the tests above build.
 fn write_sample_named(dir: &Path, stem: &str) -> PathBuf {
+    let cards = vec![
+        card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+        card("DIV1", CardKind::Divider, CardScope::NewPage, None, "Bab Satu"),
+        card("T1", CardKind::Table, CardScope::NewObject, Some("csv/T1.csv"), "Tabel 1"),
+        card("C1", CardKind::Chart, CardScope::NewObject, Some("csv/T1.csv"), "Grafik 1"),
+    ];
+    write_publication(dir, stem, cards, vec![("T1.csv".into(), b"Wilayah;Nilai\nJawa Barat;72,4\nIndonesia;70,1\n".to_vec())])
+}
+
+// Writes a publication with the given cards and container CSV files; the fault-injection tests use
+// it to leave a card's content out on purpose.
+fn write_publication(dir: &Path, stem: &str, cards: Vec<PublicationCard>, csv: Vec<(String, Vec<u8>)>) -> PathBuf {
     let mut content = ProjectContent::default();
-    content.csv.push(("T1.csv".into(), b"Wilayah;Nilai\nJawa Barat;72,4\nIndonesia;70,1\n".to_vec()));
+    for file in csv {
+        content.csv.push(file);
+    }
     let metadata = PublicationMetadata {
         profile_id: "bps_brs".into(),
         layout: PageLayout::Double,
         language: Language::Id,
         title: "Uji Kompilasi".into(),
         title_en: None,
-        cards: vec![
-            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
-            card("DIV1", CardKind::Divider, CardScope::NewPage, None, "Bab Satu"),
-            card("T1", CardKind::Table, CardScope::NewObject, Some("csv/T1.csv"), "Tabel 1"),
-            card("C1", CardKind::Chart, CardScope::NewObject, Some("csv/T1.csv"), "Grafik 1"),
-        ],
+        cards,
         extra: Default::default(),
     };
-    let manifest = ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "Uji Kompilasi".into(), template: false, slots: Vec::new() };
+    let manifest =
+        ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "Uji Kompilasi".into(), template: false, slots: Vec::new(), catalog: None };
     let path = dir.join(format!("{stem}.pubgen"));
     if let Err(e) = save_pubgen(&path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content) {
         panic!("cannot write sample container: {e}");
@@ -388,4 +398,127 @@ fn exported_boxes_nest_with_the_bleed() {
     let height = (bleed[3] - bleed[1]) - (trim[3] - trim[1]);
     assert!((width - expected).abs() <= tolerance, "the bleed adds {width:.3} pt across, expected {expected:.3}");
     assert!((height - expected).abs() <= tolerance, "the bleed adds {height:.3} pt down, expected {expected:.3}");
+}
+
+// ---- W4.3 fault injection ----
+//
+// Every finding carries a stable code and, when it is about one card, that card's id, so a caller
+// can act on the report without reading prose. A code starting `input.` means the project could
+// not supply its own content: the report is written, the document is saved, and no PDF that looks
+// finished is handed out (A4.3). `card.*` and `engine.*` are limits of the compiler instead: the
+// build continues and the PDF still appears.
+
+// Builds a publication that contains a deliberate fault. A fault build still returns a report:
+// a missing asset is not an argument error, it is a finding.
+fn fault_build(scratch: &Scratch, name: &str, cards: Vec<PublicationCard>, csv: Vec<(String, Vec<u8>)>) -> pubgen_core::CompileReport {
+    let container = write_publication(scratch.path(), name, cards, csv);
+    let options = BuildOptions {
+        out_dir: scratch.path().join("dist"),
+        export_pdf: true,
+        save_document: true,
+        strict: false,
+        fixed_now: Some(0),
+        ..Default::default()
+    };
+    match build_project(&container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("a fault build must report the fault, not fail outright: {e}"),
+    }
+}
+
+// The one finding with this code about this card, or a panic naming what the report held instead.
+fn finding<'a>(report: &'a pubgen_core::CompileReport, code: &str, card: &str) -> &'a pubgen_core::DiagnosticItem {
+    report
+        .diagnostics
+        .iter()
+        .find(|item| item.code == code && item.card.as_deref() == Some(card))
+        .unwrap_or_else(|| panic!("the report has no {code} finding for card {card}: {:?}", report.diagnostics))
+}
+
+fn pdf_count(dir: &Path) -> usize {
+    std::fs::read_dir(dir)
+        .map(|entries| entries.filter_map(Result::ok).filter(|entry| entry.path().extension().is_some_and(|extension| extension == "pdf")).count())
+        .unwrap_or(0)
+}
+
+// A missing asset is the project's own fault: named, and no PDF is written for it.
+#[test]
+fn a_missing_asset_is_named_and_writes_no_pdf() {
+    let scratch = Scratch::new("fault-asset");
+    let report = fault_build(
+        &scratch,
+        "asset",
+        vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("IMG1", CardKind::Image, CardScope::NewObject, Some("assets/hilang.png"), "Gambar 1"),
+        ],
+        Vec::new(),
+    );
+
+    let item = finding(&report, "input.missing", "IMG1");
+    assert!(item.message.contains("hilang.png"), "the finding must name the missing file: {}", item.message);
+    assert_eq!(report.status, "failed", "an incomplete publication is not a success");
+    assert!(report.outputs.pdf.is_none(), "no PDF may be written for an incomplete publication");
+    let out = scratch.path().join("dist");
+    assert_eq!(pdf_count(&out), 0, "the export directory must hold no PDF");
+    let document = report.outputs.document.as_deref().unwrap_or_else(|| panic!("the document is still saved so the fault can be inspected"));
+    assert!(Path::new(document).is_file(), "the saved document {document} should exist");
+    assert!(report.errors.iter().any(|error| error.contains("export skipped")), "the errors must say the PDF was skipped: {:?}", report.errors);
+}
+
+// A narrative whose text is not in the container is the same kind of fault.
+#[test]
+fn a_missing_narrative_is_named_and_writes_no_pdf() {
+    let scratch = Scratch::new("fault-narrative");
+    let report = fault_build(
+        &scratch,
+        "narrative",
+        vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("N1", CardKind::Narrative, CardScope::NewObject, Some("text/hilang.rtf"), "Uraian"),
+        ],
+        Vec::new(),
+    );
+
+    let item = finding(&report, "input.missing", "N1");
+    assert!(item.message.contains("hilang.rtf"), "the finding must name the missing file: {}", item.message);
+    assert!(report.outputs.pdf.is_none(), "no PDF may be written for an incomplete publication");
+}
+
+// A table the container holds but that will not parse is a compiler finding: the build continues
+// and says which card and why.
+#[test]
+fn an_empty_table_csv_is_reported_and_the_build_continues() {
+    let scratch = Scratch::new("fault-table");
+    let report = fault_build(
+        &scratch,
+        "table",
+        vec![
+            card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+            card("TB1", CardKind::Table, CardScope::NewObject, Some("csv/KOSONG.csv"), "Tabel 1"),
+        ],
+        vec![("KOSONG.csv".into(), Vec::new())],
+    );
+
+    let item = finding(&report, "card.failed", "TB1");
+    assert!(item.message.contains("CSV is empty"), "the finding must carry the parse error: {}", item.message);
+    assert!(!item.blocks_export(), "a table that will not parse is reported, not fatal");
+    assert_ne!(report.status, "success", "a build with a finding is not a plain success");
+    assert!(report.outputs.pdf.is_some(), "the rest of the publication still exports");
+}
+
+// The engine has no chart command: that is a limitation, reported by code and card, not a fault.
+#[test]
+fn an_unsupported_chart_is_reported_by_code_and_card() {
+    let scratch = Scratch::new("fault-chart");
+    let container = write_sample(scratch.path());
+    let options = BuildOptions { out_dir: scratch.path().join("dist"), fixed_now: Some(0), ..Default::default() };
+    let report = match build_project(&container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("the chart build failed: {e}"),
+    };
+
+    let item = finding(&report, "engine.chart", "C1");
+    assert!(!item.blocks_export(), "a missing engine feature must not block the export");
+    assert!(report.outputs.pdf.is_some(), "the publication exports with a chart finding");
 }

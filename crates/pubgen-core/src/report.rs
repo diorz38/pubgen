@@ -44,6 +44,21 @@ pub struct DiagnosticItem {
     pub severity: DiagnosticSeverity,
     pub stage: String,
     pub message: String,
+    /// Stable machine-readable id (`input.missing`, `engine.chart`, `preflight.error`, …): the
+    /// report's contract, so a script can tell a fault from a limitation without reading prose.
+    #[serde(default)]
+    pub code: String,
+    /// The card this finding is about, when it is about one card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
+}
+
+impl DiagnosticItem {
+    /// True for content the project could not supply: the publication is incomplete, so no PDF that
+    /// looks finished may be handed out.
+    pub fn blocks_export(&self) -> bool {
+        self.code.starts_with("input.")
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

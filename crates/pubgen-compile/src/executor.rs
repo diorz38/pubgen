@@ -19,6 +19,28 @@ fn mm_to_pt(mm: f32) -> f32 {
     mm * 72.0 / 25.4
 }
 
+/// Why one card could not be rendered.
+///
+/// `code` separates a project missing its own content (`input.missing`: the output cannot be
+/// trusted) from a limit in the compiler's reach (`card.failed`: the content was there and the
+/// engine refused it).
+struct Fault {
+    code: &'static str,
+    message: String,
+}
+
+impl Fault {
+    fn input(message: String) -> Self {
+        Self { code: "input.missing", message }
+    }
+}
+
+impl From<String> for Fault {
+    fn from(message: String) -> Self {
+        Self { code: "card.failed", message }
+    }
+}
+
 /// What one run of the engine produced.
 #[derive(Debug, Clone, Default)]
 pub struct ExecOutcome {
@@ -89,37 +111,15 @@ pub fn execute_project(host: &mut dyn CompileHost, project: &OpenedProject, stag
         // One card the engine cannot draw is a diagnostic, not the end of the publication: the
         // document still builds and the report says exactly what is missing. Whole-document
         // commands (file.new, header/footer, save, export) stay fatal, above.
-        let rendered = match card.kind {
-            CardKind::Cover => cover(host, metadata, card, &mut outcome),
-            CardKind::Divider => divider(host, card).map(|()| chapter_starts.push((card.title.clone(), page_count(host)))),
-            CardKind::Narrative => {
-                let (bytes, name) = narrative_bytes(project, stage, card)?;
-                let bytes_placed = bytes.len();
-                place_bytes(host, &bytes, &name, true).map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))
-            }
-            CardKind::Image => {
-                let (bytes, name) = asset_bytes(stage, card)?;
-                let bytes_placed = bytes.len();
-                place_bytes(host, &bytes, &name, false).map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))
-            }
-            CardKind::Table => table(host, project, stage, card),
-            CardKind::Toc => toc(host, card, &mut outcome),
-            CardKind::Chart | CardKind::MapChart => {
-                // The engine has no chart command: never silent, never faked.
-                let message = format!(
-                    "card {} ({}) was not rendered: the engine has no chart command yet; its data is in the container and the chart must be placed by the GUI",
-                    card.id, card.title
-                );
-                outcome.diagnostics.push(DiagnosticItem { severity: DiagnosticSeverity::Warning, stage: "charts".into(), message });
-                Ok(())
-            }
-        };
-        if let Err(message) = rendered {
-            let message = format!("card {} ({}) was not rendered: {message}", card.id, card.title);
+        let rendered = render_card(host, project, stage, card, &mut outcome, &mut chapter_starts);
+        if let Err(fault) = rendered {
+            let message = format!("card {} ({}) was not rendered: {}", card.id, card.title, fault.message);
             outcome.diagnostics.push(DiagnosticItem {
                 severity: DiagnosticSeverity::Warning,
                 stage: stage_of(&card.kind).into(),
                 message: message.clone(),
+                code: fault.code.into(),
+                card: Some(card.id.clone()),
             });
             outcome.warnings.push(message);
         }
@@ -133,6 +133,55 @@ pub fn execute_project(host: &mut dyn CompileHost, project: &OpenedProject, stag
     }
     outcome.pages = pages;
     Ok(outcome)
+}
+
+/// Renders one card. An engine command that fails becomes a `Fault` the caller reports, so one
+/// unrenderable card never ends the publication; only the whole-document commands above are fatal.
+fn render_card(
+    host: &mut dyn CompileHost,
+    project: &OpenedProject,
+    stage: &StagedProject,
+    card: &PublicationCard,
+    outcome: &mut ExecOutcome,
+    chapter_starts: &mut Vec<(String, usize)>,
+) -> Result<(), Fault> {
+    match card.kind {
+        CardKind::Cover => Ok(cover(host, &project.metadata, card, outcome)?),
+        CardKind::Divider => {
+            divider(host, card)?;
+            chapter_starts.push((card.title.clone(), page_count(host)));
+            Ok(())
+        }
+        CardKind::Narrative => {
+            let (bytes, name) = narrative_bytes(project, stage, card).map_err(Fault::input)?;
+            let bytes_placed = bytes.len();
+            place_bytes(host, &bytes, &name, true).map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))?;
+            Ok(())
+        }
+        CardKind::Image => {
+            let (bytes, name) = asset_bytes(stage, card).map_err(Fault::input)?;
+            let bytes_placed = bytes.len();
+            place_bytes(host, &bytes, &name, false).map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))?;
+            Ok(())
+        }
+        CardKind::Table => table(host, project, stage, card),
+        CardKind::Toc => Ok(toc(host, card, outcome)?),
+        CardKind::Chart | CardKind::MapChart => {
+            // The engine has no chart command: never silent, never faked.
+            let message = format!(
+                "card {} ({}) was not rendered: the engine has no chart command yet; its data is in the container and the chart must be placed by the GUI",
+                card.id, card.title
+            );
+            outcome.diagnostics.push(DiagnosticItem {
+                severity: DiagnosticSeverity::Warning,
+                stage: "charts".into(),
+                message,
+                code: "engine.chart".into(),
+                card: Some(card.id.clone()),
+            });
+            Ok(())
+        }
+    }
 }
 
 fn run(host: &mut dyn CompileHost, id: &str, params: Value) -> Result<Value, String> {
@@ -164,6 +213,8 @@ fn cover(host: &mut dyn CompileHost, metadata: &PublicationMetadata, card: &Publ
         outcome.diagnostics.push(DiagnosticItem {
             severity: DiagnosticSeverity::Warning,
             stage: "cover".into(),
+            code: "cover.plain".into(),
+            card: Some(card.id.clone()),
             message: format!(
                 "card {} ({}) was rendered as a plain title page: its {} cover setting(s) (image, map, template) are not drawn by the headless compiler yet",
                 card.id,
@@ -291,8 +342,8 @@ fn place_bytes(host: &mut dyn CompileHost, bytes: &[u8], name: &str, autoflow: b
     clear_selection(host)
 }
 
-fn table(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProject, card: &PublicationCard) -> Result<(), String> {
-    let bytes = table_csv(project, stage, card)?;
+fn table(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProject, card: &PublicationCard) -> Result<(), Fault> {
+    let bytes = table_csv(project, stage, card).map_err(Fault::input)?;
     let data = TableData::from_csv_bytes(&bytes).map_err(|e| format!("card {}: {e}", card.id))?;
     // An English publication gets the English stacked headers; everything else keeps the Indonesian ones.
     let headers = if project.metadata.language == Language::En { data.stacked_leaf_headers_en() } else { data.stacked_leaf_headers_id() };
@@ -324,7 +375,7 @@ fn table(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProj
             run(host, "table.setCell", json!({"table": table_id, "row": r, "col": c, "text": text}))?;
         }
     }
-    clear_selection(host)
+    Ok(clear_selection(host)?)
 }
 
 fn table_csv(project: &OpenedProject, stage: &StagedProject, card: &PublicationCard) -> Result<Vec<u8>, String> {

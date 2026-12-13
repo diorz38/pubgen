@@ -7,7 +7,7 @@
 use crate::executor::{ExecOutcome, execute_project};
 use crate::host::{CompileHost, HeadlessHost};
 use crate::stage::StagedProject;
-use pubgen_core::{CompileReport, DiagnosticSeverity, OutputArtifacts};
+use pubgen_core::{CompileReport, DiagnosticItem, DiagnosticSeverity, OutputArtifacts};
 use serde_json::{Value, json};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -142,7 +142,7 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
     let preflight = host
         .run("preflight.pubgen", json!({"profile": print.profile(), "minPpi": print.min_ppi()}))
         .map_err(|e| BuildError::Engine(format!("preflight.pubgen: {e}")))?;
-    let errors = preflight_issues(&preflight, "error");
+    let mut errors = preflight_issues(&preflight, "error");
     let mut warnings = preflight_issues(&preflight, "warning");
     // A build with preflight errors still writes what it built, so the report can name what is
     // wrong and the caller can exit non-zero on it (the CLI exits 2). Strict is the exception: it
@@ -151,6 +151,16 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
         let mut all = errors;
         all.extend(warnings);
         return Err(BuildError::Preflight(format!("strict: {}", all.join("; "))));
+    }
+
+    // Content the project could not supply (a missing asset, a table that will not parse) makes the
+    // publication incomplete. The report is still written and the document still saves, so the fault
+    // can be inspected, but no PDF that looks finished is handed out.
+    let incomplete: Vec<&DiagnosticItem> = outcome.diagnostics.iter().filter(|diagnostic| diagnostic.blocks_export()).collect();
+    if opts.export_pdf {
+        for diagnostic in &incomplete {
+            errors.push(format!("export skipped: {} — the PDF was not written because the publication is incomplete", diagnostic.message));
+        }
     }
 
     std::fs::create_dir_all(&opts.out_dir).map_err(|e| BuildError::Io(format!("{}: {e}", opts.out_dir.display())))?;
@@ -162,7 +172,7 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
         host.run("file.saveAs", json!({"path": path})).map_err(|e| BuildError::Engine(format!("file.saveAs: {e}")))?;
         outputs.document = Some(path);
     }
-    if opts.export_pdf {
+    if opts.export_pdf && incomplete.is_empty() {
         if print.bleed_mm > 0.0 {
             // The engine works in points; the operator asks in millimetres.
             host.run("layout.documentSetup", json!({"bleed": print.bleed_pt()}))
@@ -257,11 +267,11 @@ fn located(issue: &Value, message: &str) -> String {
 
 /// The string entries of an array field, tagged with where they came from.
 fn named_issues(result: &Value, field: &str, source: &str) -> Vec<String> {
-    result
-        .get(field)
-        .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).map(|message| format!("{source}: {message}")).collect())
-        .unwrap_or_default()
+    // An absent field means the command reported none — an empty list, not a swallowed failure.
+    let Some(items) = result.get(field).and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    items.iter().filter_map(Value::as_str).map(|message| format!("{source}: {message}")).collect()
 }
 
 /// The report as pretty JSON.

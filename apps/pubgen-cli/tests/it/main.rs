@@ -95,3 +95,50 @@ fn an_unknown_option_is_refused_before_anything_is_written() {
     assert_eq!(output.status.code(), Some(1));
     assert!(!out.join("Perkembangan Nilai Tukar Petani.pdf").exists(), "nothing is written");
 }
+
+// W4.3/A4.2: a project missing its own asset is a named finding, a non-zero exit and no PDF.
+#[test]
+fn a_build_missing_its_asset_exits_2_and_writes_no_pdf() {
+    let dir = scratch("missing-asset");
+    let project = dir.join("hilang.pubgen");
+    let content = pubgen_core::container::ProjectContent::default();
+    let card = pubgen_core::workspace::PublicationCard {
+        id: "IMG1".into(),
+        kind: pubgen_core::workspace::CardKind::Image,
+        scope: pubgen_core::workspace::CardScope::NewObject,
+        source: Some("assets/hilang.png".into()),
+        card_source: None,
+        title: "Gambar 1".into(),
+        settings: Default::default(),
+    };
+    let metadata = pubgen_core::workspace::PublicationMetadata {
+        profile_id: "bps_brs".into(),
+        layout: pubgen_core::workspace::PageLayout::Double,
+        language: pubgen_core::workspace::Language::Id,
+        title: "Hilang".into(),
+        title_en: None,
+        cards: vec![card],
+        extra: Default::default(),
+    };
+    let manifest = pubgen_core::workspace::ProjectManifest {
+        format_version: pubgen_core::workspace::PUBGEN_FORMAT_VERSION,
+        name: "Hilang".into(),
+        template: false,
+        slots: Vec::new(),
+        catalog: None,
+    };
+    let glossary = pubgen_core::workspace::Glossary::default();
+    pubgen_core::save_pubgen(&project, &manifest, &metadata, &glossary, &pubgen_core::translation::TranslationMemory::default(), &content)
+        .expect("write the fault container");
+
+    let out = dir.join("dist");
+    let (code, report) = build(&project, &out, &[]);
+    assert_eq!(code, 2, "an incomplete publication is a non-zero exit: {report}");
+    assert_eq!(report["status"], "failed");
+    assert!(report["outputs"]["pdf"].is_null(), "no PDF is written: {report}");
+    let diagnostics = report["diagnostics"].as_array().expect("diagnostics");
+    let fault = diagnostics.iter().find(|item| item["code"] == "input.missing").unwrap_or_else(|| panic!("no input.missing finding: {report}"));
+    assert_eq!(fault["card"], "IMG1", "the finding names the card: {report}");
+    let errors = report["errors"].as_array().expect("errors");
+    assert!(errors.iter().any(|error| error.as_str().is_some_and(|text| text.contains("export skipped"))), "the errors say why: {report}");
+}
