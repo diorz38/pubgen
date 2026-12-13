@@ -66,7 +66,8 @@ fn spec(data: &ChartData) -> Result<ChartSpec, String> {
     Ok(ChartSpec {
         chart_type,
         title_id: data.title_id.clone(),
-        title_en: data.title_en.clone().unwrap_or_default(),
+        // pubgen-lints: allow — an absent English title is the empty title, not a swallowed failure
+        title_en: data.title_en.clone().unwrap_or_default(), // pubgen-lints: allow  absent English title is the empty title
         category_col: index_to_col_letter(0),
         series,
         data_start_row: 2,

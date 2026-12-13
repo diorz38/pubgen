@@ -4,6 +4,10 @@
 //! shapes that hide one: `let _ =` (a discarded `Result`) and `.unwrap_or_default()` (a failure
 //! turned into an empty value). Test files are exempt: a test may ignore what it is not asserting.
 //!
+//! A line may opt out with `// pubgen-lints: allow` followed by the reason, for the one case this
+//! cannot tell apart: an `Option` whose default is the value the format wants (an absent English
+//! title is not a swallowed error). The marker carries the reason, so the exception stays visible.
+//!
 //! The budgets are the debt as it stands, not a target: the check fails when a crate grows past its
 //! budget, so the number can only go down. Lowering a budget is a one-line edit; raising one needs
 //! a reason in the pull request (roadmap M4 W4.1).
@@ -77,14 +81,19 @@ fn is_test_file(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name.to_string_lossy().ends_with("tests.rs"))
 }
 
+/// A counted shape on a line carrying this marker is the intended value, not a swallowed failure.
+const ALLOW: &str = "// pubgen-lints: allow";
+
 /// (discarded results, failures turned into defaults) across `files`.
 fn count(files: &[PathBuf]) -> (usize, usize) {
     let mut let_ignore = 0;
     let mut unwrap_or_default = 0;
     for file in files {
         let Ok(text) = std::fs::read_to_string(file) else { continue };
-        let_ignore += text.matches("let _ =").count();
-        unwrap_or_default += text.matches(".unwrap_or_default()").count();
+        for line in text.lines().filter(|line| !line.contains(ALLOW)) {
+            let_ignore += line.matches("let _ =").count();
+            unwrap_or_default += line.matches(".unwrap_or_default()").count();
+        }
     }
     (let_ignore, unwrap_or_default)
 }
