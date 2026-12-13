@@ -139,6 +139,17 @@ fn report_serializes_with_the_fields_the_cli_reads() {
     assert!(value.get("status").and_then(|s| s.as_str()).is_some());
 }
 
+// Every chart or map card must appear in a diagnostic: none may be dropped silently.
+fn assert_every_chart_card_is_reported(container: &Path, report: &pubgen_core::CompileReport) {
+    let opened = match open_pubgen(container) {
+        Ok(opened) => opened,
+        Err(e) => panic!("cannot reopen the sample: {e}"),
+    };
+    let charts = opened.metadata.cards.iter().filter(|c| matches!(c.kind, CardKind::Chart | CardKind::MapChart)).count();
+    let reported = report.diagnostics.iter().filter(|d| d.stage.contains("chart")).count();
+    assert_eq!(reported, charts, "every chart card must be reported, {reported} of {charts}");
+}
+
 // The committed real sample compiles; skipped when the sample is not in the tree.
 #[test]
 fn builds_the_brs_sample() {
@@ -154,11 +165,27 @@ fn builds_the_brs_sample() {
         Err(e) => panic!("BRS sample failed to build: {e}"),
     };
     assert!(report.pages > 0, "the BRS sample has pages, got {}", report.pages);
-    let opened = match open_pubgen(container) {
-        Ok(opened) => opened,
-        Err(e) => panic!("cannot reopen the sample: {e}"),
+    assert_every_chart_card_is_reported(container, &report);
+}
+
+// A1.6: the second committed sample. The bilingual container carries dividers, so chapters are real here.
+#[test]
+fn builds_the_dual_lang_sample() {
+    let container = Path::new("../../plan/pubgen/samples/DUAL_LANG/KCDA_KARTIM_2026_translated.pubgen");
+    if !container.is_file() {
+        eprintln!("skipping: {} is not in the tree", container.display());
+        return;
+    }
+    let scratch = Scratch::new("dual-lang");
+    let options = BuildOptions { out_dir: scratch.path().join("dist"), export_pdf: true, save_document: true, strict: false, fixed_now: None };
+    let report = match build_project(container, &options) {
+        Ok(report) => report,
+        Err(e) => panic!("DUAL_LANG sample failed to build: {e}"),
     };
-    let charts = opened.metadata.cards.iter().filter(|c| matches!(c.kind, CardKind::Chart | CardKind::MapChart)).count();
-    let reported = report.diagnostics.iter().filter(|d| d.stage.contains("chart")).count();
-    assert_eq!(reported, charts, "every chart card must be reported, {reported} of {charts}");
+    assert!(report.pages > 0, "the DUAL_LANG sample has pages, got {}", report.pages);
+    // Four divider cards, so four chapters, and each one is inside the document.
+    assert!(report.chapters.len() >= 4, "the DUAL_LANG sample has four divider cards, got {} chapters", report.chapters.len());
+    let covered: usize = report.chapters.iter().map(|c| c.pages).sum();
+    assert!(covered <= report.pages, "chapter pages ({covered}) cannot exceed the document pages ({})", report.pages);
+    assert_every_chart_card_is_reported(container, &report);
 }

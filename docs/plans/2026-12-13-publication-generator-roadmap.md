@@ -132,7 +132,9 @@ The generation functions only need `run` + `doc` (layout commands and page count
 - Chart and map cards are still not drawn — no engine command exists — so each one becomes a **warning diagnostic** naming the card; the report says `partial`, never `success` (AGENTS rule 15). A cover card carrying art/map settings likewise gets one diagnostic saying only its title page was drawn.
 - A1.3 met in shape: the report carries `status`, `pages`, `chapters`, `outputs`, `elapsedMs`, `diagnostics`; `pubgen_compile::report_to_json` is what the CLI prints.
 - A1.6 partially: `crates/pubgen-compile/tests/it/main.rs` has the own-fixture tests plus the BRS sample test; the DUAL_LANG test is still to add.
-- Remaining M1 work: W1.6 (one source of truth — delete the `ui-egui` copies, call `pubgen_compile` from `generate_from_workspace` and the compile job) and W1.4 (point `PublicationCompiler`'s callers at `build_project`).
+- W1.4 done by deletion: `PublicationCompiler` (`crates/pubgen-core/src/compiler.rs`) had no caller outside its own file and its export — it built a plan, executed only `file.new`, never wrote the paths it reported, and carried the hardcoded cover strings and the literal `"0.17.0"`. The file, its export and its test are gone; the CLI's mock runtime no longer echoes `"0.17.0"` either. `CommandPlan`/`workspace_compile` stay (they build and validate a plan the container path does not use yet).
+- A1.6 met: `tests/it/main.rs` compiles both committed samples (BRS and DUAL_LANG) and asserts every chart/map card appears in a diagnostic.
+- Remaining M1 work: W1.6 (one source of truth — delete the `ui-egui` copies, call `pubgen_compile` from `generate_from_workspace` and the compile job), which cannot start until the headless path reproduces the GUI recipes.
 
 **Out of scope:** redesigning page look, new chart types, InDesign parity work.
 

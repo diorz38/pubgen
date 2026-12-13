@@ -139,7 +139,7 @@ impl DesignCraftRuntime for MockDesignCraftRuntime {
             let pdf = params.get("pdf").and_then(Value::as_str).unwrap_or("output.pdf");
             Ok(json!({
                 "status": "success",
-                "compilerVersion": "0.17.0",
+                "compilerVersion": env!("CARGO_PKG_VERSION"),
                 "pages": 14,
                 "elapsedMs": 42,
                 "document": path,
