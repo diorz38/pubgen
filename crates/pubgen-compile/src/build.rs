@@ -260,6 +260,7 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
         outputs.html = Some(path);
     }
 
+    let text_hash = host.doc().map(|d| pubgen_core::report::compute_text_hash(&d.doc));
     let ExecOutcome { pages, chapters, diagnostics, warnings: exec_warnings } = outcome;
     warnings.extend(exec_warnings);
     // A build that could not draw a card is not a plain success. The status is machine-readable, so
@@ -279,6 +280,7 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
         // it was not built against.
         designcraft_version: env!("CARGO_PKG_VERSION").into(),
         pages,
+        text_hash,
         chapters,
         outputs,
         elapsed_ms: started.elapsed().as_millis() as u64,

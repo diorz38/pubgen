@@ -428,6 +428,33 @@ fn golden_fixture_matches_its_expected_report_and_pdf() {
     assert_eq!(report.chapters.len() as u64, number("chapters"), "the golden chapter count drifted");
     assert_eq!(report.diagnostics.len() as u64, number("diagnostics"), "the golden diagnostic count drifted");
 
+    let actual_hash = report.text_hash.as_deref().unwrap_or_else(|| panic!("report must carry textHash"));
+    if std::env::var_os("PUBGEN_UPDATE_GOLDEN").is_some() {
+        let updated = serde_json::json!({
+            "pages": report.pages,
+            "chapters": report.chapters.len(),
+            "diagnostics": report.diagnostics.len(),
+            "textHash": actual_hash,
+        });
+        let _ = std::fs::write(dir.join("expected.json"), format!("{}\n", serde_json::to_string_pretty(&updated).unwrap_or_default()));
+    } else {
+        let expected_hash = expected
+            .get("textHash")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_else(|| panic!("expected.json has no textHash: {expected_text}"));
+        assert_eq!(actual_hash, expected_hash, "the golden textHash drifted");
+    }
+
+    // A2.5: the saved .designcraft document reloads cleanly in a fresh engine session with the same page count.
+    let doc_path = report.outputs.document.as_deref().unwrap_or_else(|| panic!("fixture build wrote no .designcraft document"));
+    let mut reload_host = pubgen_compile::HeadlessHost::new();
+    use pubgen_compile::CompileHost as _;
+    if let Err(e) = reload_host.run("file.open", serde_json::json!({"path": doc_path})) {
+        panic!("reloading saved document {doc_path} failed: {e}");
+    }
+    let reloaded_pages = reload_host.doc().map(|d| d.doc.page_count()).unwrap_or(0);
+    assert_eq!(reloaded_pages, report.pages, "reloaded .designcraft page count drifted");
+
     let produced = read_artifact(report.outputs.pdf.as_deref());
     if std::env::var_os("PUBGEN_UPDATE_GOLDEN").is_some() {
         let _ = std::fs::write(dir.join("expected.pdf"), &produced);

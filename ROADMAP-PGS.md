@@ -7,6 +7,9 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M2 W2.5 / A2.5 tuntas (`textHash` + reload `.designcraft`)**:
+  - ***`CompileReport.textHash`:*** Menambahkan `pubgen_core::report::compute_text_hash` (SHA-256 deterministik dari seluruh teks story dan sel tabel yang diurutkan) dan field opsional `textHash` pada `CompileReport`, diisi otomatis oleh `pubgen_compile::build_project`.
+  - ***Golden test A2.5:*** `brs-mini/expected.json` kini menyimpan `textHash`; `golden_fixture_matches_its_expected_report_and_pdf` memverifikasi kesamaan `textHash` dan memuat ulang berkas `.designcraft` hasil build pada `HeadlessHost` baru melalui `file.open` untuk memastikan jumlah halaman identik.
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **W5.1 & W5.2 (`workspace/card_modal.rs`)**:
   - ***W5.1:*** Mengganti string/key UI berbahasa Indonesia di `crates/ui-egui/src/panels/pubgen/workspace/card_modal.rs` (`Browse…`, ringkasan aturan TOC, `Layout:`, pesan scope `New Object`, `Change to New Page`) menjadi `crate::i18n::tr(lang, "<English key>")`.
   - ***W5.2:*** Menambahkan `widget_info` (`egui::Role::Button`, label `"Close"`) pada tombol tutup berikon `"×"` di modal edit kartu.
