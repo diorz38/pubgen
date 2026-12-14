@@ -16,7 +16,7 @@ pub(crate) use dialog::{COVER_STYLES, NewProjectDialog, compile_card_ui};
 pub(crate) use job::{CompileJob, page_is_empty};
 pub(crate) use project_io::{
     compile_project, export_xlsx, import_xlsx, new_project, open_project, poll_compile_job, rebuild_project_tocs, save_package_as, save_project,
-    save_project_as, save_pubgen_package_to,
+    save_project_as, save_pubgen_package_to, workspace_to_opened_project,
 };
 
 use std::collections::HashSet;

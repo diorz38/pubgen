@@ -324,6 +324,8 @@ Two ways forward; W1.2/W1.6 stay blocked until one is chosen.
 
 Path B removes review finding 3 (generation logic trapped in the UI) at the root instead of copying it, and it answers the "no chart command" limit permanently. It is more work in `crates/engine` and less in `pubgen-compile`, and it needs its own RFC-sized review because new engine commands are a public surface.
 
+- **2026-12-14 (Path B selected & wired):** `pubgen-compile` now draws cover art via `template.page.apply` (`crates/pubgen-compile/src/cover.rs`), chart titles (`place_chart_title`), bilingual image captions (`place_image_caption`), `table_style` (`BRS6` for `bps_brs`), and sheet-backed charts with `card.settings` (`draw_sheet_for_card`). In `crates/ui-egui`, `DesignApp` implements `pubgen_compile::CompileHost` and `generate_from_workspace` (`workspace/compile_modals.rs`) now calls `pubgen_compile::execute_project` directly through `workspace_to_opened_project` (dropping 4 unused legacy helpers; `ui-egui` `pubgen-lints` dropped 372/101 → 366/85). Legacy `pages/generate.rs`, `excel/`, and `compile/job.rs` remain for the legacy Excel panel and older workspace tests that still assert legacy page counts/TOC pairing.
+
 **Path C — ship both for one release.** Keep the GUI as the full build and document `pubgen-cli build` as "structure and text only, no charts". Cheapest, but it breaks this plan's one-metric statement, and S5/S6 with it. Only acceptable if A1.1 is relaxed to allow chart cards to be absent.
 
 ## 12. Progress log

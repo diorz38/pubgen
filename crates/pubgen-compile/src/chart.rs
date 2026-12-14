@@ -13,7 +13,7 @@
 use designcraft_engine::Session;
 use designcraft_geom::Rect;
 use pubgen_core::ChartData;
-use pubgen_core::charts::spec::index_to_col_letter;
+use pubgen_core::charts::spec::{col_letter_to_index, index_to_col_letter};
 use pubgen_core::charts::{ChartSpec, ChartType, SeriesSpec, ValueFormat, compute_layout, emit_chart, extract_chart_data, parse_chart_spec};
 use pubgen_core::excel::ExcelSheetData;
 
@@ -102,21 +102,160 @@ pub(crate) enum SheetError {
     Failed(String),
 }
 
-/// Draws a chart card whose only data is a `csv/` sheet, returning the number of frames created.
-///
-/// This is the GUI's path: the same parser turns the sheet into a spec, the same extractor reads
-/// the category and series columns out of it, and the same layout and emitter draw the result.
-pub(crate) fn draw_sheet(
+/// Draws a sheet-backed chart card, falling back to `card.settings` when the CSV is a plain
+/// data table without inline `chart_type;` metadata rows.
+pub(crate) fn draw_sheet_for_card(
     session: &mut Session,
     spread: usize,
     rect: [f64; 4],
     sheet: &ExcelSheetData,
+    card: Option<&pubgen_core::PublicationCard>,
     bilingual: bool,
     font: &str,
 ) -> Result<usize, SheetError> {
-    let spec = parse_chart_spec(sheet).ok_or(SheetError::NoDefinition)?;
-    let (categories, series_values) = extract_chart_data(sheet, &spec).map_err(SheetError::Failed)?;
+    let has_explicit_meta = sheet.grid.iter().any(|row| {
+        row.first()
+            .is_some_and(|cell| cell.trim().eq_ignore_ascii_case("chart_type"))
+    });
+    let (spec, categories, series_values) = if has_explicit_meta {
+        let spec = parse_chart_spec(sheet).ok_or(SheetError::NoDefinition)?;
+        let (cats, vals) = extract_chart_data(sheet, &spec).map_err(SheetError::Failed)?;
+        (spec, cats, vals)
+    } else if let Some(spec) = card.and_then(|c| spec_from_card_and_sheet(c, sheet)) {
+        let (cats, vals) = extract_direct_data(sheet, &spec).map_err(SheetError::Failed)?;
+        (spec, cats, vals)
+    } else {
+        let spec = parse_chart_spec(sheet).ok_or(SheetError::NoDefinition)?;
+        let (cats, vals) = extract_chart_data(sheet, &spec).map_err(SheetError::Failed)?;
+        (spec, cats, vals)
+    };
     emit(session, spread, rect, &spec, Values { categories: &categories, series: &series_values }, bilingual, font).map_err(SheetError::Failed)
+}
+
+fn extract_direct_data(sheet: &ExcelSheetData, spec: &ChartSpec) -> Result<(Vec<String>, Vec<Vec<f64>>), String> {
+    let cat_col = col_letter_to_index(&spec.category_col).ok_or_else(|| format!("invalid category_col '{}'", spec.category_col))?;
+    let series_cols: Vec<usize> = spec
+        .series
+        .iter()
+        .map(|s| col_letter_to_index(&s.col).ok_or_else(|| format!("invalid series col '{}'", s.col)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let start_idx = spec.data_start_row.saturating_sub(1);
+    let end_idx = spec.data_end_row.saturating_sub(1).min(sheet.grid.len().saturating_sub(1));
+    if start_idx >= sheet.grid.len() {
+        return Err(format!("data_start_row {} exceeds sheet row count {}", spec.data_start_row, sheet.grid.len()));
+    }
+    let mut categories = Vec::new();
+    let mut series_values = vec![Vec::new(); series_cols.len()];
+    for row in &sheet.grid[start_idx..=end_idx] {
+        let cat = row.get(cat_col).map(|s| s.trim().trim_matches('"').trim()).unwrap_or("").to_string();
+        if cat.is_empty() {
+            continue;
+        }
+        categories.push(cat);
+        for (idx, &col_idx) in series_cols.iter().enumerate() {
+            let raw = row.get(col_idx).map(|s| s.trim().trim_matches('"').trim()).unwrap_or("0");
+            let cleaned = raw.replace([' ', '%'], "").replace(',', ".");
+            let val = cleaned.parse::<f64>().unwrap_or(0.0);
+            series_values[idx].push(val);
+        }
+    }
+    if categories.is_empty() {
+        return Err("no chart data rows found".to_string());
+    }
+    Ok((categories, series_values))
+}
+
+fn spec_from_card_and_sheet(card: &pubgen_core::PublicationCard, sheet: &ExcelSheetData) -> Option<ChartSpec> {
+    let raw_type = card.settings.get("chart_type").and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty())?;
+    let ct = chart_type_from_label(raw_type)?;
+    if sheet.grid.len() < 2 || sheet.grid[0].len() < 2 {
+        return None;
+    }
+    let cat_col = card
+        .settings
+        .get("chart_category_col")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("A")
+        .to_string();
+    let s1_col = card
+        .settings
+        .get("chart_series_1_col")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("B")
+        .to_string();
+    let s1_label = card
+        .settings
+        .get("chart_series_1_label_id")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| sheet.grid[0].get(1).map(String::as_str))
+        .unwrap_or("Series 1")
+        .to_string();
+    let start_row = card.settings.get("chart_data_start_row").and_then(serde_json::Value::as_u64).map(|v| v as usize).unwrap_or(2).max(2);
+    let end_row = card
+        .settings
+        .get("chart_data_end_row")
+        .and_then(serde_json::Value::as_u64)
+        .map(|v| v as usize)
+        .unwrap_or(sheet.grid.len())
+        .max(start_row);
+    let title_en = card.settings.get("title_en").and_then(serde_json::Value::as_str).map(str::trim).unwrap_or("").to_string();
+    Some(ChartSpec {
+        chart_type: ct,
+        title_id: card.title.clone(),
+        title_en,
+        category_col: cat_col,
+        series: vec![SeriesSpec { col: s1_col, label_id: s1_label, label_en: String::new() }],
+        data_start_row: start_row,
+        data_end_row: end_row,
+        value_format: ValueFormat::Number,
+        show_value_labels: false,
+        show_legend: true,
+        show_grid: true,
+        max_value_override: None,
+        geojson_path: None,
+        map_palette_idx: 0,
+        include_data_table: false,
+    })
+}
+
+fn chart_type_from_label(raw: &str) -> Option<ChartType> {
+    if let Some(ct) = chart_type(raw) {
+        return Some(ct);
+    }
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("horizontal") {
+        Some(ChartType::HorizontalBar)
+    } else if lower.contains("stacked") && lower.contains("100") {
+        Some(ChartType::BarStacked100)
+    } else if lower.contains("stacked") {
+        Some(ChartType::BarStacked)
+    } else if lower.contains("bar") || lower.contains("column") {
+        Some(ChartType::BarClustered)
+    } else if lower.contains("spline") || lower.contains("smooth") {
+        Some(ChartType::LineSpline)
+    } else if lower.contains("line") {
+        Some(ChartType::Line)
+    } else if lower.contains("combo") || lower.contains("dual") {
+        Some(ChartType::ComboDualAxis)
+    } else if lower.contains("area") {
+        Some(ChartType::Area)
+    } else if lower.contains("donut") || lower.contains("pie") {
+        Some(ChartType::Donut)
+    } else if lower.contains("pyramid") {
+        Some(ChartType::PopulationPyramid)
+    } else if lower.contains("gauge") {
+        Some(ChartType::Gauge)
+    } else if lower.contains("map") || lower.contains("choropleth") {
+        Some(ChartType::Map)
+    } else {
+        None
+    }
 }
 
 /// The category names and per-series values a spec addresses.

@@ -12,6 +12,7 @@
 
 pub mod build;
 mod chart;
+pub mod cover;
 pub mod executor;
 pub mod host;
 pub mod stage;

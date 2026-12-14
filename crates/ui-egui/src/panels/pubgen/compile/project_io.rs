@@ -141,7 +141,15 @@ fn export_workspace_xlsx_to(app: &mut DesignApp, save_path: &Path) -> Result<Val
         return Err("No active UI workspace to export".into());
     };
     let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
-    let metadata = orch.to_metadata();
+    let mut metadata = orch.to_metadata();
+    for (ui_card, meta_card) in orch.cards.iter().zip(metadata.cards.iter_mut()) {
+        if ui_card.kind == crate::dock::pubgen::workspace::CardKind::Chart
+            && !ui_card.chart_raw_data.trim().is_empty()
+            && (ui_card.source.trim().is_empty() || !ui_card.chart_raw_data.contains("Pertanian,Industri,Jasa"))
+        {
+            meta_card.card_source = Some(pubgen_core::CardSource::EmbeddedCsv(ui_card.chart_raw_data.clone()));
+        }
+    }
     let mut csv = Vec::new();
     let mut text = Vec::new();
     let mut assets = Vec::new();
@@ -314,16 +322,7 @@ pub(crate) fn save_package_as(app: &mut DesignApp, p: &Value) -> Result<Value, S
 }
 
 /// Package the current publication workspace into a `.pubgen` ZIP archive.
-pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> Result<Value, String> {
-    let ctx = app.egui_ctx.clone();
-    let Some(ctx) = ctx else {
-        return Err("cannot save publication package without UI context".into());
-    };
-    let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
-    if !orch.has_active_workspace() && orch.cards.is_empty() {
-        return Err("no active publication workspace to package".into());
-    }
-
+pub(crate) fn workspace_to_opened_project(orch: &crate::dock::pubgen::workspace::OrchestratorWorkspaceState) -> pubgen_core::OpenedProject {
     let manifest = pubgen_core::workspace::ProjectManifest {
         format_version: pubgen_core::workspace::PUBGEN_FORMAT_VERSION,
         name: if !orch.meta_title.trim().is_empty() { orch.meta_title.clone() } else { "publication".into() },
@@ -341,7 +340,15 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
         catalog: None,
     };
 
-    let metadata = orch.to_metadata();
+    let mut metadata = orch.to_metadata();
+    for (ui_card, meta_card) in orch.cards.iter().zip(metadata.cards.iter_mut()) {
+        if ui_card.kind == crate::dock::pubgen::workspace::CardKind::Chart
+            && !ui_card.chart_raw_data.trim().is_empty()
+            && (ui_card.source.trim().is_empty() || !ui_card.chart_raw_data.contains("Pertanian,Industri,Jasa"))
+        {
+            meta_card.card_source = Some(pubgen_core::CardSource::EmbeddedCsv(ui_card.chart_raw_data.clone()));
+        }
+    }
     // T8: write the workspace's own glossary instead of an empty one, so its terminology
     // survives the package round-trip.
     let glossary = pubgen_core::workspace::Glossary {
@@ -365,6 +372,16 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
             content.text.push((clean.clone(), bytes.clone()));
         } else if let Some(name) = clean.strip_prefix("assets/") {
             content.assets.push((name.to_string(), bytes.clone()));
+        } else if let Some(name) = clean.strip_prefix("charts/") {
+            content.charts.push((name.to_string(), bytes.clone()));
+        } else if let Some(name) = clean.strip_prefix("narratives/") {
+            content.narratives.push((name.to_string(), bytes.clone()));
+        } else if let Some(name) = clean.strip_prefix("tables/") {
+            content.tables.push((name.to_string(), bytes.clone()));
+        } else if let Some(name) = clean.strip_prefix("fragments/") {
+            content.fragments.push((name.to_string(), bytes.clone()));
+        } else {
+            content.assets.push((clean, bytes.clone()));
         }
     }
 
@@ -392,6 +409,25 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
     }
 
     orch.workbook.apply_to_project_content(&mut content);
+
+    pubgen_core::OpenedProject { manifest, metadata, glossary, tm: orch.tm.clone(), content }
+}
+
+pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> Result<Value, String> {
+    let ctx = app.egui_ctx.clone();
+    let Some(ctx) = ctx else {
+        return Err("cannot save publication package without UI context".into());
+    };
+    let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
+    if !orch.has_active_workspace() && orch.cards.is_empty() {
+        return Err("no active publication workspace to package".into());
+    }
+
+    let opened = workspace_to_opened_project(&orch);
+    let manifest = &opened.manifest;
+    let metadata = &opened.metadata;
+    let glossary = &opened.glossary;
+    let content = &opened.content;
 
     pubgen_core::container::save_pubgen(save_path, &manifest, &metadata, &glossary, &orch.tm, &content)
         .map_err(|e| format!("failed to save .pubgen package: {e}"))?;

@@ -12,7 +12,7 @@ use pubgen_core::excel::ExcelSheetData;
 use pubgen_core::profiles::ProfileManager;
 use pubgen_core::{
     CardKind, CardScope, CardSource, ChapterReport, ChartData, DiagnosticItem, DiagnosticSeverity, Language, OpenedProject, ProfileId,
-    ProfileService, PublicationCard, PublicationMetadata, TableData,
+    ProfileService, PublicationCard, TableData,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -161,7 +161,7 @@ fn render_card(
     chapter_starts: &mut Vec<(String, usize)>,
 ) -> Result<(), Fault> {
     match card.kind {
-        CardKind::Cover => Ok(cover(host, &project.metadata, card, outcome)?),
+        CardKind::Cover => Ok(crate::cover::draw_cover(host, &project.metadata, card, stage, outcome)?),
         CardKind::Divider => {
             divider(host, card)?;
             chapter_starts.push((card.title.clone(), page_count(host)));
@@ -177,6 +177,7 @@ fn render_card(
             let (bytes, name) = asset_bytes(stage, card).map_err(Fault::input)?;
             let bytes_placed = bytes.len();
             place_bytes(host, &bytes, &name, false).map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))?;
+            place_image_caption(host, project, card)?;
             Ok(())
         }
         CardKind::Table => table(host, project, stage, card),
@@ -213,14 +214,15 @@ fn chart(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProj
         None if card.kind == CardKind::Chart => Some(chart_sheet(stage, card, &key)?),
         None => None,
     };
-    let (spread, rect) = page_rect(host, true).map_err(Fault::from)?;
+    let (spread, mut rect) = page_rect(host, true).map_err(Fault::from)?;
     let bilingual = project.metadata.language == Language::IdEn;
+    rect = place_chart_title(host, spread, rect, card, bilingual)?;
     let font = ProfileManager::get_profile(&project.metadata.profile_id).typography.body_font;
     let frames = {
         let session = host.session_mut().ok_or_else(|| Fault::from("this host keeps no engine session, so the chart cannot be drawn".to_string()))?;
         match (&data, &sheet) {
             (Some(data), _) => crate::chart::draw(session, spread, rect, data, bilingual, &font)?,
-            (None, Some(sheet)) => match crate::chart::draw_sheet(session, spread, rect, sheet, bilingual, &font) {
+            (None, Some(sheet)) => match crate::chart::draw_sheet_for_card(session, spread, rect, sheet, Some(card), bilingual, &font) {
                 Ok(frames) => frames,
                 Err(crate::chart::SheetError::NoDefinition) => {
                     return Err(Fault::engine(format!("the csv sheet of card {} carries no chart definition", card.id)));
@@ -260,15 +262,21 @@ fn stage_geojson(data: &mut ChartData, stage: &StagedProject) {
 /// The staged file is the card's own `source`, so a card naming no sheet, an unreadable one, and
 /// one that is not UTF-8 text each get their own reason.
 fn chart_sheet(stage: &StagedProject, card: &PublicationCard, key: &str) -> Result<ExcelSheetData, Fault> {
-    let source = card.source.as_deref().filter(|s| !s.trim().is_empty());
-    let Some(source) = source else {
-        return Err(Fault::engine(format!("the container holds no chart payload (charts/{key}.json) and card {} names no csv sheet", card.id)));
+    let text = if let Some(CardSource::EmbeddedCsv(csv_text)) = card.card_source.as_ref()
+        && !csv_text.trim().is_empty()
+    {
+        csv_text.clone()
+    } else {
+        let source = card.source.as_deref().filter(|s| !s.trim().is_empty());
+        let Some(source) = source else {
+            return Err(Fault::engine(format!("the container holds no chart payload (charts/{key}.json) and card {} names no csv sheet", card.id)));
+        };
+        let bytes = fs::read(stage.path(source)).map_err(|e| Fault::input(format!("card {}: cannot read {source}: {e}", card.id)))?;
+        String::from_utf8(bytes).map_err(|e| Fault::input(format!("card {}: {source} is not UTF-8 text: {e}", card.id)))?
     };
-    let bytes = fs::read(stage.path(source)).map_err(|e| Fault::input(format!("card {}: cannot read {source}: {e}", card.id)))?;
-    let text = String::from_utf8(bytes).map_err(|e| Fault::input(format!("card {}: {source} is not UTF-8 text: {e}", card.id)))?;
     let grid = parse_csv_content_with_delim(&text, detect_delimiter(&text));
     if grid.iter().all(|row| row.iter().all(|cell| cell.trim().is_empty())) {
-        return Err(Fault::input(format!("card {}: {source} is empty", card.id)));
+        return Err(Fault::input(format!("card {}: chart sheet is empty", card.id)));
     }
     Ok(ExcelSheetData { name: card.id.clone(), grid, merges: Vec::new() })
 }
@@ -293,33 +301,6 @@ fn page_rect(host: &dyn CompileHost, last: bool) -> Result<(usize, [f64; 4]), St
 fn clear_selection(host: &mut dyn CompileHost) -> Result<(), String> {
     run(host, "selection.set", json!({"ids": []}))?;
     Ok(())
-}
-
-fn cover(host: &mut dyn CompileHost, metadata: &PublicationMetadata, card: &PublicationCard, outcome: &mut ExecOutcome) -> Result<(), String> {
-    // The title page is all the headless path can draw of a cover; a card that carries cover art or
-    // a map says so instead of looking like a finished cover.
-    if !card.settings.is_empty() {
-        outcome.diagnostics.push(DiagnosticItem {
-            severity: DiagnosticSeverity::Warning,
-            stage: "cover".into(),
-            code: "cover.plain".into(),
-            card: Some(card.id.clone()),
-            message: format!(
-                "card {} ({}) was rendered as a plain title page: its {} cover setting(s) (image, map, template) are not drawn by the headless compiler yet",
-                card.id,
-                card.title,
-                card.settings.len()
-            ),
-        });
-    }
-    let (spread, rect) = page_rect(host, false)?;
-    let mut text = metadata.title.clone();
-    if let Some(title_en) = metadata.title_en.as_ref().filter(|t| !t.trim().is_empty()) {
-        text.push_str("\n\n");
-        text.push_str(title_en);
-    }
-    run(host, "frame.create", json!({"spread": {"kind": "doc", "index": spread}, "rect": rect, "content": "text", "text": text, "caret": false}))?;
-    clear_selection(host)
 }
 
 fn divider(host: &mut dyn CompileHost, card: &PublicationCard) -> Result<(), String> {
@@ -375,8 +356,13 @@ fn narrative_bytes(project: &OpenedProject, stage: &StagedProject, card: &Public
 
 fn asset_bytes(stage: &StagedProject, card: &PublicationCard) -> Result<(Vec<u8>, String), String> {
     if let Some(source) = card.source.as_deref().filter(|s| !s.trim().is_empty()) {
-        let bytes = fs::read(stage.path(source)).map_err(|e| format!("card {}: cannot read {}: {e}", card.id, source))?;
-        return Ok((bytes, file_name(source)));
+        for candidate in [source.to_string(), format!("assets/{source}")] {
+            if let Ok(bytes) = fs::read(stage.path(&candidate)) {
+                return Ok((bytes, file_name(&candidate)));
+            }
+        }
+        let err = fs::read(stage.path(source)).err().map(|e| e.to_string()).unwrap_or_else(|| "not found".into());
+        return Err(format!("card {}: cannot read {}: {err}", card.id, source));
     }
     if let Some(CardSource::ExternalPath(path)) =
         card.card_source.as_ref().filter(|s| !matches!(s, CardSource::ExternalPath(p) if p.trim().is_empty()))
@@ -414,6 +400,77 @@ fn file_name(rel: &str) -> String {
     PathBuf::from(rel).file_name().and_then(|n| n.to_str()).unwrap_or("content").to_string()
 }
 
+fn place_chart_title(
+    host: &mut dyn CompileHost,
+    spread: usize,
+    mut rect: [f64; 4],
+    card: &PublicationCard,
+    bilingual: bool,
+) -> Result<[f64; 4], String> {
+    let title_id = card.title.trim();
+    let title_en = card.settings.get("title_en").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    let mut text = String::new();
+    if !title_id.is_empty() {
+        text.push_str(title_id);
+    }
+    if bilingual && !title_en.is_empty() && !title_en.eq_ignore_ascii_case(title_id) {
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(title_en);
+    }
+    if text.is_empty() {
+        return Ok(rect);
+    }
+    let header_h = if bilingual && !title_en.is_empty() { 42.0 } else { 24.0 };
+    if rect[3] - rect[1] > header_h + 40.0 {
+        run(
+            host,
+            "frame.create",
+            json!({"spread": {"kind": "doc", "index": spread}, "rect": [rect[0], rect[1], rect[2], rect[1] + header_h], "content": "text", "text": text, "caret": false}),
+        )?;
+        rect[1] += header_h + 4.0;
+    }
+    Ok(rect)
+}
+
+fn place_image_caption(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCard) -> Result<(), String> {
+    let title_id = card.title.trim();
+    let title_en = card
+        .settings
+        .get("title_en")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            if title_id.is_empty() {
+                None
+            } else {
+                project.tm.lookup(title_id).map(|e| e.target.trim().to_string()).filter(|s| !s.is_empty())
+            }
+        });
+    let (spread, rect) = page_rect(host, true)?;
+    let y0 = (rect[3] - 36.0).max(rect[1]);
+    if !title_id.is_empty() {
+        run(
+            host,
+            "frame.create",
+            json!({"spread": {"kind": "doc", "index": spread}, "rect": [rect[0], y0, rect[2], rect[3]], "content": "text", "text": title_id, "caret": false}),
+        )?;
+    }
+    if project.metadata.language == Language::IdEn
+        && let Some(en) = title_en
+    {
+        run(
+            host,
+            "frame.create",
+            json!({"spread": {"kind": "doc", "index": spread}, "rect": [rect[0], (y0 - 20.0).max(rect[1]), rect[2], y0], "content": "text", "text": en, "caret": false}),
+        )?;
+    }
+    clear_selection(host)
+}
+
 fn place_bytes(host: &mut dyn CompileHost, bytes: &[u8], name: &str, autoflow: bool) -> Result<(), String> {
     clear_selection(host)?;
     let page = page_count(host).max(1);
@@ -444,7 +501,18 @@ fn table(host: &mut dyn CompileHost, project: &OpenedProject, stage: &StagedProj
     }
     let (spread, rect) = page_rect(host, true)?;
     run(host, "frame.create", json!({"spread": {"kind": "doc", "index": spread}, "rect": rect, "content": "text", "caret": true}))?;
-    let created = run(host, "table.insert", json!({"rows": grid.len(), "cols": columns, "headerRows": usize::from(has_header)}))?;
+    let table_style = card
+        .settings
+        .get("table_style")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| (project.metadata.profile_id == "bps_brs").then_some("BRS6"));
+    let mut insert_params = json!({"rows": grid.len(), "cols": columns, "headerRows": usize::from(has_header)});
+    if let Some(style) = table_style {
+        insert_params["style"] = json!(style);
+    }
+    let created = run(host, "table.insert", insert_params)?;
     let table_id = created.get("table").cloned().ok_or_else(|| format!("table.insert: no table id for card {}", card.id))?;
     for (r, row) in grid.iter().enumerate() {
         for (c, text) in row.iter().enumerate() {

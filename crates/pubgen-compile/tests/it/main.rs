@@ -429,6 +429,9 @@ fn golden_fixture_matches_its_expected_report_and_pdf() {
     assert_eq!(report.diagnostics.len() as u64, number("diagnostics"), "the golden diagnostic count drifted");
 
     let produced = read_artifact(report.outputs.pdf.as_deref());
+    if std::env::var_os("PUBGEN_UPDATE_GOLDEN").is_some() {
+        let _ = std::fs::write(dir.join("expected.pdf"), &produced);
+    }
     let committed = match std::fs::read(dir.join("expected.pdf")) {
         Ok(bytes) => bytes,
         Err(e) => panic!("cannot read expected.pdf: {e}"),

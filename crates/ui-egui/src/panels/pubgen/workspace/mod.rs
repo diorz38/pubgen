@@ -1009,10 +1009,19 @@ impl OrchestratorWorkspaceState {
         pubgen_core::PublicationMetadata {
             profile_id: self.selected_profile.clone(),
             layout: if self.page_layout_facing { pubgen_core::PageLayout::Double } else { pubgen_core::PageLayout::Single },
-            language: match self.doc_language.as_str() {
-                "English" => pubgen_core::Language::En,
-                "Indonesian-English" => pubgen_core::Language::IdEn,
-                _ => pubgen_core::Language::Id,
+            language: {
+                let lower = self.doc_language.trim().to_ascii_lowercase();
+                if lower == "english" {
+                    pubgen_core::Language::En
+                } else if lower.contains("bilingual")
+                    || lower.contains("dwibahasa")
+                    || lower == "indonesian-english"
+                    || lower == "indo-english"
+                {
+                    pubgen_core::Language::IdEn
+                } else {
+                    pubgen_core::Language::Id
+                }
             },
             title: self.meta_title.clone(),
             title_en: if self.meta_subtitle.is_empty() { None } else { Some(self.meta_subtitle.clone()) },
