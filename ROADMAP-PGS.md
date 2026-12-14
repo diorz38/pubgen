@@ -7,6 +7,10 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **A1.5 parity test**, **W4.4 diagnostic test**, dan **W5.1 i18n `compile_modals.rs`**:
+  - ***A1.5 / S5:*** Menambahkan `gui_workspace_and_headless_compiler_produce_matching_pages_and_stories` di `crates/ui-egui/src/panels/pubgen/workspace/tests.rs` yang membuktikan `generate_from_workspace` (GUI) dan `pubgen_compile::execute_project` (headless) menghasilkan jumlah halaman dan seluruh teks story yang identik.
+  - ***W4.4 test:*** Menambahkan `compile_workspace_with_diagnostics_surfaces_coded_fault_for_missing_asset` yang memverifikasi diagnostik berkode (`input.missing`) dan card ID (`G_MISS`) muncul dari jalur compile UI.
+  - ***W5.1 (`compile_modals.rs`):*** Mengganti seluruh key/string UI berbahasa Indonesia di modal progres & status kompilasi menjadi `crate::i18n::tr(lang, "<English key>")` serta memperbaiki 2 karakter UTF-8 (`✓`, `🎨`).
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M3 W3.3/A3.4 (single note-keyword matcher)** dan **hapus sentinel `999`** di `pages/`:
   - ***W3.3 / A3.4:*** `designcraft_engine::cmd::preflight_pubgen::matches_note_keyword` (L5) dijadikan `pub` sebagai satu-satunya sumber kebenaran; `pubgen_core::excel::matches_table_note_keyword` dan `pubgen_core::translation_units::is_table_note_row` kini mendelegasikan ke sana, diuji dengan tabel 12 kasus di `engine_preflight_and_excel_share_one_note_keyword_matcher` (`crates/pubgen-core/tests/it/main.rs`).
   - ***Hapus sentinel `999` (A3.3):*** Menambahkan `csv::optional_col(headers, patterns) -> Option<usize>` dan mengganti seluruh 7 pemanggilan `effective_col(999, ..., 999)` di `crates/ui-egui/src/panels/pubgen/pages/{generate.rs,narrative.rs}` menjadi `Option<usize>` (0 sentinel `999` tersisa).

@@ -403,7 +403,7 @@ fn start_compile_job(app: &mut DesignApp, ctx: &egui::Context, state: &mut Orche
                 is_publish: publish,
                 total_pages: total_doc_pages,
                 current_page: 0,
-                status_text: crate::i18n::tr(lang, "Menyiapkan pratinjau halaman tata letak…").to_string(),
+                status_text: crate::i18n::tr(lang, "Preparing layout page previews…").to_string(),
                 error_msg: first_alert.clone(),
                 completed: total_doc_pages == 0,
             });
@@ -414,7 +414,7 @@ fn start_compile_job(app: &mut DesignApp, ctx: &egui::Context, state: &mut Orche
         }
         Err(e) => {
             state.execution_log.push(format!("[{now}] Error: {e}"));
-            state.status_message = Some((format!("Generate gagal: {e}"), false));
+            state.status_message = Some((crate::i18n::tr(lang, "Generate failed: {error}").replace("{error}", &e), false));
         }
     }
 }
@@ -432,9 +432,9 @@ pub(super) fn render_compile_progress_modal(
     };
 
     let title = if prog.is_publish {
-        crate::i18n::tr(lang, "Mengompilasi & Menerbitkan Publikasi")
+        crate::i18n::tr(lang, "Compiling & Publishing Publication")
     } else {
-        crate::i18n::tr(lang, "Menyusun Halaman Publikasi")
+        crate::i18n::tr(lang, "Building Publication Pages")
     };
 
     let mut finish_and_switch = false;
@@ -448,21 +448,21 @@ pub(super) fn render_compile_progress_modal(
             if let Some(ref err) = prog.error_msg {
                 ui.label(RichText::new(err).font(semibold(12.0)).color(Color32::from_rgb(220, 50, 50)));
                 ui.add_space(8.0);
-                if ui.button(crate::i18n::tr(lang, "Tutup")).clicked() {
+                if ui.button(crate::i18n::tr(lang, "Close")).clicked() {
                     close = true;
                 }
             } else if prog.completed {
                 ui.label(
-                    RichText::new(format!("âœ“ {}", crate::i18n::tr(lang, "Tata letak siap! Semua halaman dan visual cache selesai diproses.")))
+                    RichText::new(format!("✓ {}", crate::i18n::tr(lang, "Layout ready! All pages and preview cache processed.")))
                         .font(semibold(12.0))
                         .color(t.text_strong),
                 );
-                let count_text = format!("{}/{} {}", prog.total_pages, prog.total_pages, crate::i18n::tr(lang, "halaman"));
+                let count_text = format!("{}/{} {}", prog.total_pages, prog.total_pages, crate::i18n::tr(lang, "pages"));
                 ui.add(egui::ProgressBar::new(1.0).show_percentage().desired_width(ui.available_width()).text(count_text));
                 ui.label(
                     RichText::new(crate::i18n::tr(
                         lang,
-                        "Seluruh halaman dokumen dan visual cache telah selesai dimuat. Navigasi panel dan kanvas di DesignCraft kini dapat berjalan lancar tanpa freeze.",
+                        "All document pages and visual previews are loaded. Panel and canvas navigation in DesignCraft is ready.",
                     ))
                     .font(FontId::proportional(11.0))
                     .color(t.text_dim),
@@ -472,7 +472,7 @@ pub(super) fn render_compile_progress_modal(
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new(format!("ðŸŽ¨ {}", crate::i18n::tr(lang, "Buka Lembar Kerja DesignCraft")))
+                                RichText::new(format!("🎨 {}", crate::i18n::tr(lang, "Open DesignCraft Workspace")))
                                     .font(semibold(12.0))
                                     .color(Color32::WHITE),
                             )
@@ -484,7 +484,7 @@ pub(super) fn render_compile_progress_modal(
                         finish_and_switch = true;
                     }
 
-                    if ui.button(crate::i18n::tr(lang, "Tetap di Orchestrator")).clicked() {
+                    if ui.button(crate::i18n::tr(lang, "Stay in Orchestrator")).clicked() {
                         close = true;
                     }
                 });
@@ -500,7 +500,7 @@ pub(super) fn render_compile_progress_modal(
                 ui.add(progress_bar);
 
                 ui.label(
-                    RichText::new(crate::i18n::tr(lang, "Membuat cache visual dan komposisi halaman agar navigasi panel lancar..."))
+                    RichText::new(crate::i18n::tr(lang, "Building visual cache and page composition for smooth navigation..."))
                         .font(FontId::proportional(11.0))
                         .color(t.text_dim),
                 );
@@ -511,7 +511,7 @@ pub(super) fn render_compile_progress_modal(
                     prog.current_page += 1;
                     prog.status_text = format!(
                         "{} ({}/{})",
-                        crate::i18n::tr(lang, "Membuat cache visual halaman…"),
+                        crate::i18n::tr(lang, "Building page preview cache…"),
                         prog.current_page,
                         prog.total_pages
                     );
@@ -527,7 +527,7 @@ pub(super) fn render_compile_progress_modal(
                                     .execution_log
                                     .push(format!("[{now}] {}", crate::i18n::tr(lang, "Exported release PDF: {path}").replace("{path}", &pdf_path)));
                                 state.last_output_pdf = Some(pdf_path);
-                                state.status_message = Some(("Kompilasi & Publikasi PDF Berhasil".into(), true));
+                                state.status_message = Some((crate::i18n::tr(lang, "PDF compilation & publish succeeded").to_string(), true));
                                 prog.completed = true;
                             }
                             Err(e) => {
@@ -535,7 +535,7 @@ pub(super) fn render_compile_progress_modal(
                             }
                         }
                     } else {
-                        state.status_message = Some(("Dokumen berhasil digenerate dan visual cache siap".into(), true));
+                        state.status_message = Some((crate::i18n::tr(lang, "Document generated and visual cache ready").to_string(), true));
                         prog.completed = true;
                     }
                     ctx.request_repaint();

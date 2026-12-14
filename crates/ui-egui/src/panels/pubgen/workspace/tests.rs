@@ -2167,3 +2167,70 @@ fn card_kind_default_tag_is_non_empty_for_every_kind() {
         assert_eq!(card.tag1, kind.default_tag());
     }
 }
+
+/// A1.5 / S5: the GUI compile (`generate_from_workspace`) and the headless compiler
+/// (`pubgen_compile::execute_project`) run the same implementation and produce matching pages
+/// and stories for the same workspace.
+#[test]
+fn gui_workspace_and_headless_compiler_produce_matching_pages_and_stories() {
+    let csv = b"Wilayah,Nilai\nJawa Barat,72.4\nIndonesia,70.1\n".to_vec();
+    let mut state = OrchestratorWorkspaceState {
+        selected_profile: "bps_brs".into(),
+        doc_language: "Indonesian".into(),
+        meta_title: "Uji Paritas".into(),
+        ..Default::default()
+    };
+    state.cards.clear();
+    let mut div = PublicationCard::new_with(CardKind::Divider, "Bab 01 Geografi", "", "", 1, true);
+    div.chapter_id = "DIV1".into();
+    let mut tbl = PublicationCard::new_with(CardKind::Table, "Tabel 1.1", "", "csv/T1.csv", 2, false);
+    tbl.chapter_id = "T1".into();
+    let mut chart = PublicationCard::new_with(CardKind::Chart, "Grafik 1.1", "", "csv/T1.csv", 3, true);
+    chart.chapter_id = "C1".into();
+    chart.chart_type = "Vertical Clustered Bar".into();
+    chart.chart_raw_data = String::from_utf8_lossy(&csv).into_owned();
+    state.cards.extend([div, tbl, chart]);
+    std::sync::Arc::make_mut(&mut state.cached_content).insert("csv/T1.csv".into(), csv);
+
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    let gui_res = generate_from_workspace(&mut app, &state);
+    assert!(gui_res.is_ok(), "GUI generate_from_workspace failed: {gui_res:?}");
+
+    let opened = crate::dock::pubgen::compile::workspace_to_opened_project(&state);
+    let stage = pubgen_compile::StagedProject::stage(&opened).expect("stage project");
+    let mut headless = pubgen_compile::HeadlessHost::new().with_fixed_now(0);
+    let headless_out = pubgen_compile::execute_project(&mut headless, &opened, &stage).expect("headless execute");
+
+    let gui_doc = &app.session.active().expect("GUI doc").doc;
+    let headless_doc = &headless.session().active().expect("headless doc").doc;
+    assert_eq!(gui_doc.page_count(), headless_out.pages, "GUI and headless page counts must match");
+    assert_eq!(gui_doc.page_count(), headless_doc.page_count(), "document page counts must match");
+
+    let mut gui_texts: Vec<String> = gui_doc.stories.values().map(|s| s.text.clone()).collect();
+    let mut headless_texts: Vec<String> = headless_doc.stories.values().map(|s| s.text.clone()).collect();
+    gui_texts.sort();
+    headless_texts.sort();
+    assert_eq!(gui_texts, headless_texts, "GUI and headless stories must match");
+}
+
+/// W4.4: the UI compile surfaces the same coded diagnostics and card IDs as `pubgen-cli build`.
+#[test]
+fn compile_workspace_with_diagnostics_surfaces_coded_fault_for_missing_asset() {
+    let mut state = OrchestratorWorkspaceState {
+        selected_profile: "bps_brs".into(),
+        doc_language: "Indonesian".into(),
+        meta_title: "Uji Diagnostik".into(),
+        ..Default::default()
+    };
+    state.cards.clear();
+    let mut img = PublicationCard::new_with(CardKind::Image, "Gambar Hilang", "", "assets/does_not_exist.png", 1, true);
+    img.chapter_id = "G_MISS".into();
+    state.cards.push(img);
+
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    let (_msg, diagnostics) = super::compile_modals::compile_workspace_with_diagnostics(&mut app, &state).expect("compile returns diagnostics");
+    assert!(
+        diagnostics.iter().any(|d| d.code == "input.missing" && d.card.as_deref() == Some("G_MISS")),
+        "expected input.missing diagnostic for card G_MISS, got: {diagnostics:?}"
+    );
+}
