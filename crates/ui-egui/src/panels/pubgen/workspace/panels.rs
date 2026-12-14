@@ -42,11 +42,11 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                     match crate::dock::pubgen::compile::save_pubgen_package_to(app, std::path::Path::new(&target)) {
                         Ok(_) => {
                             state.is_dirty = false;
-                            state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Paket publikasi (.pubgen) berhasil disimpan.")));
-                            state.status_message = Some((format!("Disimpan ke {target}"), true));
+                            state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Publication package (.pubgen) saved.")));
+                            state.status_message = Some((crate::i18n::tr(lang, "Saved to {path}").replace("{path}", &target), true));
                         }
                         Err(e) => {
-                            state.status_message = Some((format!("Gagal menyimpan: {e}"), false));
+                            state.status_message = Some((crate::i18n::tr(lang, "Save failed: {error}").replace("{error}", &e), false));
                         }
                     }
                 } else {
@@ -160,7 +160,7 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
         {
             state.metadata_open = true;
             let now = format_now();
-            state.execution_log.push(format!("[{now}] Metadata editor dibuka."));
+            state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Metadata editor opened.")));
         }
     });
 
@@ -1056,7 +1056,10 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
             state.card_page = total_pages.saturating_sub(1);
             state.is_dirty = true;
             let now = format_now();
-            state.execution_log.push(format!("[{now}] Kartu halaman baru ditambahkan (Hal {next_page})."));
+            state.execution_log.push(format!(
+                "[{now}] {}",
+                crate::i18n::tr(lang, "Added new page card (Page {page}).").replace("{page}", &next_page.to_string())
+            ));
         }
 
         if ui
@@ -1085,7 +1088,10 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
             state.card_page = total_pages.saturating_sub(1);
             state.is_dirty = true;
             let now = format_now();
-            state.execution_log.push(format!("[{now}] Objek baru ditambahkan pada Hal {curr_page}."));
+            state.execution_log.push(format!(
+                "[{now}] {}",
+                crate::i18n::tr(lang, "Added new object card on Page {page}.").replace("{page}", &curr_page.to_string())
+            ));
         }
     });
 }
@@ -1732,6 +1738,13 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
         let pct = (frac * 100.0) as usize;
 
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), btn_h), Sense::click());
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                format!("{} {done}/{total} ({pct}%)", crate::i18n::tr(lang, "Translating")),
+            )
+        });
         let p = ui.painter();
 
         // Base button background
@@ -1819,7 +1832,7 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
     let gen_tip = if is_generating {
         crate::i18n::tr(lang, "Penyusunan halaman sedang berjalan...")
     } else if state.cards.is_empty() {
-        crate::i18n::tr(lang, "Tambahkan minimal satu kartu konten untuk mengompilasi")
+        crate::i18n::tr(lang, "Add at least one content card to compile")
     } else {
         crate::i18n::tr(lang, "Generate Publication")
     };
@@ -1856,7 +1869,7 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
     let pub_tip = if is_generating {
         crate::i18n::tr(lang, "Penyusunan dan penerbitan PDF sedang berjalan...")
     } else if state.cards.is_empty() {
-        crate::i18n::tr(lang, "Tambahkan minimal satu kartu konten untuk mengompilasi")
+        crate::i18n::tr(lang, "Add at least one content card to compile")
     } else {
         crate::i18n::tr(lang, "Generate & Publish PDF")
     };

@@ -334,6 +334,7 @@ fn render_profile_card(ui: &mut Ui, t: &Tokens, kind: ProfileCardKind, title: &s
     let card_w = 230.0f32;
     let card_h = 165.0f32;
     let (rect, resp) = ui.allocate_exact_size(vec2(card_w, card_h), Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{title} — {subtitle}")));
     let hov = resp.hovered();
 
     let bg = if hov { t.hover } else { t.panel };
@@ -429,6 +430,7 @@ fn render_recent_documents(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, 
         for path in &state.recent_documents {
             let filename = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.clone());
             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().min(720.0), 44.0), Sense::click());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, filename.clone()));
             let hov = resp.hovered();
             ui.painter().rect(
                 rect,

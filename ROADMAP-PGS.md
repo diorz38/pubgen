@@ -7,6 +7,9 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **W5.1 (`panels.rs` i18n)** dan **W5.2 (aksesibilitas `home.rs` & `panels.rs`)**:
+  - ***W5.1:*** Mengganti seluruh string/key UI berbahasa Indonesia di `crates/ui-egui/src/panels/pubgen/workspace/panels.rs` (pesan simpan, metadata editor, tambah kartu halaman/objek, tooltip kompilasi) menjadi `crate::i18n::tr(lang, "<English key>")`.
+  - ***W5.2:*** Menambahkan `widget_info` (`egui::Role::Button` + label terjemahan) pada 3 kontrol custom `Sense::click()` yang sebelumnya tidak berlabel di `workspace/home.rs` (kartu profil publikasi & baris dokumen terakhir) dan `workspace/panels.rs` (tombol progres terjemahan AI).
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **A1.5 parity test**, **W4.4 diagnostic test**, dan **W5.1 i18n `compile_modals.rs`**:
   - ***A1.5 / S5:*** Menambahkan `gui_workspace_and_headless_compiler_produce_matching_pages_and_stories` di `crates/ui-egui/src/panels/pubgen/workspace/tests.rs` yang membuktikan `generate_from_workspace` (GUI) dan `pubgen_compile::execute_project` (headless) menghasilkan jumlah halaman dan seluruh teks story yang identik.
   - ***W4.4 test:*** Menambahkan `compile_workspace_with_diagnostics_surfaces_coded_fault_for_missing_asset` yang memverifikasi diagnostik berkode (`input.missing`) dan card ID (`G_MISS`) muncul dari jalur compile UI.
