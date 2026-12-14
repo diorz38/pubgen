@@ -196,6 +196,44 @@ fn spec_from_card_and_sheet(card: &pubgen_core::PublicationCard, sheet: &ExcelSh
         .or_else(|| sheet.grid[0].get(1).map(String::as_str))
         .unwrap_or("Series 1")
         .to_string();
+    let s1_label_en = card
+        .settings
+        .get("chart_series_1_label_en")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    let mut series = vec![SeriesSpec { col: s1_col, label_id: s1_label, label_en: s1_label_en }];
+    for (idx, default_col) in [(2usize, "C"), (3usize, "D")] {
+        let enabled = card.settings.get(&format!("chart_series_{idx}_enabled")).and_then(serde_json::Value::as_bool).unwrap_or(false);
+        if !enabled {
+            continue;
+        }
+        let col = card
+            .settings
+            .get(&format!("chart_series_{idx}_col"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(default_col)
+            .to_string();
+        let label_id = card
+            .settings
+            .get(&format!("chart_series_{idx}_label_id"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("Series {idx}"));
+        let label_en = card
+            .settings
+            .get(&format!("chart_series_{idx}_label_en"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string();
+        series.push(SeriesSpec { col, label_id, label_en });
+    }
     let start_row = card.settings.get("chart_data_start_row").and_then(serde_json::Value::as_u64).map(|v| v as usize).unwrap_or(2).max(2);
     let end_row = card
         .settings
@@ -210,7 +248,7 @@ fn spec_from_card_and_sheet(card: &pubgen_core::PublicationCard, sheet: &ExcelSh
         title_id: card.title.clone(),
         title_en,
         category_col: cat_col,
-        series: vec![SeriesSpec { col: s1_col, label_id: s1_label, label_en: String::new() }],
+        series,
         data_start_row: start_row,
         data_end_row: end_row,
         value_format: ValueFormat::Number,

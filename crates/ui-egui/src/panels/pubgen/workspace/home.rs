@@ -576,7 +576,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                         trigger_host_tab_action(ui.ctx(), HostTabAction::Open);
                     }
 
-                    let import_label = if lang.starts_with("id") { "Impor Manifest (XLSX)" } else { "Import Manifest (XLSX)" };
+                    let import_label = crate::i18n::tr(lang, "Import Manifest (XLSX)");
                     if ui
                         .add(
                             egui::Button::new(RichText::new(import_label).size(HOME_BUTTON))
@@ -588,7 +588,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                         trigger_host_tab_action(ui.ctx(), HostTabAction::Import);
                     }
 
-                    let brs_label = if lang.starts_with("id") { "Sampel BRS" } else { "Sample BRS" };
+                    let brs_label = crate::i18n::tr(lang, "Sample BRS");
                     if ui
                         .add(egui::Button::new(RichText::new(brs_label).size(HOME_BUTTON)).corner_radius(HOME_PILL_RADIUS).min_size(vec2(0.0, 32.0)))
                         .clicked()
@@ -603,7 +603,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                         }
                     }
 
-                    let dda_label = if lang.starts_with("id") { "Sampel DDA" } else { "Sample DDA" };
+                    let dda_label = crate::i18n::tr(lang, "Sample DDA");
                     if ui
                         .add(egui::Button::new(RichText::new(dda_label).size(HOME_BUTTON)).corner_radius(HOME_PILL_RADIUS).min_size(vec2(0.0, 32.0)))
                         .clicked()
@@ -647,7 +647,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                 ui.add_space(28.0);
 
                 // SECTION: PUBLICATION PROFILES
-                let sec_prof = if lang.starts_with("id") { "Profil Publikasi" } else { "Publication Profiles" };
+                let sec_prof = crate::i18n::tr(lang, "Publication Profiles");
                 ui.label(RichText::new(sec_prof).font(semibold(HOME_SECTION)).color(t.text_strong));
                 ui.add_space(10.0);
 
@@ -682,7 +682,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                     }
 
                     // 3. General
-                    let gen_sub = if lang.starts_with("id") { "Laporan Standar Umum" } else { "Generic Publication Report" };
+                    let gen_sub = crate::i18n::tr(lang, "Generic Publication Report");
                     if render_profile_card(ui, t, ProfileCardKind::General, "General", gen_sub, "A4 (210 × 297 mm) • Single Page", t.text_dim) {
                         state.selected_profile = "generic_report".into();
                         state.page_layout_facing = false;
@@ -692,7 +692,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                     }
 
                     // 4. BPS General Report
-                    let gr_sub = if lang.starts_with("id") { "Laporan Publikasi Umum BPS" } else { "BPS General Publication Report" };
+                    let gr_sub = crate::i18n::tr(lang, "BPS General Publication Report");
                     if render_profile_card(
                         ui,
                         t,
@@ -713,7 +713,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                 ui.add_space(28.0);
 
                 // SECTION: RECENT OPENED DOCUMENTS
-                let sec_rec = if lang.starts_with("id") { "Dokumen Terakhir Dibuka (*.pubgen)" } else { "Recent Opened Documents (*.pubgen)" };
+                let sec_rec = crate::i18n::tr(lang, "Recent Opened Documents (*.pubgen)");
                 ui.label(RichText::new(sec_rec).font(semibold(HOME_SECTION)).color(t.text_strong));
                 ui.add_space(10.0);
 

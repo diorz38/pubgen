@@ -78,7 +78,7 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
         let now = format_now();
         state.execution_log.push(format!("[{now}] Translated 0 unit(s), reused {}, skipped 0, failed 0.", plan.reused));
         state.status_message =
-            Some((format!("Semua data terjemahan sudah lengkap ({} item dari memori) â€” tidak ada kuota AI yang digunakan.", plan.reused), true));
+            Some((format!("Semua data terjemahan sudah lengkap ({} item dari memori) — tidak ada kuota AI yang digunakan.", plan.reused), true));
         state.is_dirty = true;
         crate::dock::pubgen::with_state(ctx, |pubgen_st| {
             crate::dock::pubgen::translate_stage::seed_pubgen_state(pubgen_st, &state.tm);
@@ -94,7 +94,7 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
     state.translate_units = misses;
     state.translate_glossary_pairs = pairs.clone();
     state.translate_job = Some(crate::dock::pubgen::ai::TranslateJob::spawn(&cfg, requests, pairs, ctx.clone()));
-    state.status_message = Some((format!("Menerjemahkan {} unit dengan AIâ€¦", state.translate_units.len()), true));
+    state.status_message = Some((format!("Menerjemahkan {} unit dengan AI…", state.translate_units.len()), true));
 }
 
 /// Poll the worksheet translation job (T7): restore the masked outputs, reject any
@@ -105,7 +105,7 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
     let mut scratch = crate::dock::pubgen::PubgenState::default();
     let _ok = job.poll(&mut scratch);
     if !job.finished {
-        state.status_message = Some((format!("Menerjemahkan dengan AIâ€¦ {}/{}", job.done, job.total), true));
+        state.status_message = Some((format!("Menerjemahkan dengan AI… {}/{}", job.done, job.total), true));
         state.translate_job = Some(job);
         return;
     }
@@ -114,7 +114,7 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
     let outputs: Vec<(String, String)> = scratch.translations.into_iter().collect();
     let (results, restore_failed) =
         crate::dock::pubgen::translate_stage::restore_outputs(&state.translate_units, &outputs, &state.translate_glossary_pairs);
-    // T8: deterministic glossary enforcement reuses the run's masking pairs â€” the same official
+    // T8: deterministic glossary enforcement reuses the run's masking pairs — the same official
     // English the prompt asked for, applied to output the model may have written differently.
     let entries: Vec<pubgen_core::glossary_fix::Entry> = state
         .translate_glossary_pairs
@@ -227,7 +227,10 @@ impl pubgen_compile::CompileHost for DesignApp {
     }
 }
 
-pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceState) -> Result<String, String> {
+pub(super) fn compile_workspace_with_diagnostics(
+    app: &mut DesignApp,
+    state: &OrchestratorWorkspaceState,
+) -> Result<(String, Vec<pubgen_core::DiagnosticItem>), String> {
     if state.cards.is_empty() {
         return Err("the worksheet has no publication cards to generate from".into());
     }
@@ -242,20 +245,27 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
     apply_per_card_header_footer_overrides(app, state, &base_st);
 
     let mut summary = format!("Generated {} page(s) across {} chapter(s)", outcome.pages, outcome.chapters.len());
-    if !outcome.warnings.is_empty() {
+    if !outcome.diagnostics.is_empty() {
+        summary.push_str(&format!(" ({} diagnostic(s))", outcome.diagnostics.len()));
+    } else if !outcome.warnings.is_empty() {
         summary.push_str(&format!(" ({} warning(s))", outcome.warnings.len()));
     }
 
     // A translation job still in flight has not written any memory entry yet, so the pages above
-    // rendered the previous memory and the English column keeps the Indonesian body â€” which looks
+    // rendered the previous memory and the English column keeps the Indonesian body — which looks
     // exactly like the bug being fixed. Say so instead of letting the user re-report it.
-    Ok(if state.translate_job.is_some() {
+    let msg = if state.translate_job.is_some() {
         format!(
-            "{summary} AI translation is still running â€” the English columns use the memory as it was before this run; generate again when it finishes."
+            "{summary} AI translation is still running — the English columns use the memory as it was before this run; generate again when it finishes."
         )
     } else {
         summary
-    })
+    };
+    Ok((msg, outcome.diagnostics))
+}
+
+pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceState) -> Result<String, String> {
+    compile_workspace_with_diagnostics(app, state).map(|(msg, _)| msg)
 }
 
 /// Resolves the actual 1-based page number of `card` inside a generated `Document`.
@@ -367,24 +377,38 @@ fn start_compile_job(app: &mut DesignApp, ctx: &egui::Context, state: &mut Orche
     let pages_count = state.cards.len();
     state.execution_log.push(format!(
         "[{now}] {}",
-        crate::i18n::tr(lang, "Generating {n} publication page structures from the active worksheetâ€¦").replace("{n}", &pages_count.to_string())
+        crate::i18n::tr(lang, "Generating {n} publication page structures from the active worksheet…").replace("{n}", &pages_count.to_string())
     ));
 
-    match generate_from_workspace(app, state) {
-        Ok(msg) => {
+    match compile_workspace_with_diagnostics(app, state) {
+        Ok((msg, diagnostics)) => {
             state.execution_log.push(format!("[{now}] {msg}"));
+            // W4.4: surface the same coded diagnostics and card IDs that `pubgen-cli build` prints.
+            for diag in &diagnostics {
+                let card_tag = diag.card.as_deref().map(|c| format!(" [{c}]")).unwrap_or_default();
+                state.execution_log.push(format!("[{now}] [{}]{card_tag} ({}) {}", diag.code, diag.stage, diag.message));
+            }
             let total_doc_pages = app.session.doc().map(|d| d.doc.pages().count()).unwrap_or(0);
-            let cover_failed = msg.contains("cover failed");
+            let first_alert = diagnostics
+                .iter()
+                .find(|d| {
+                    matches!(d.severity, pubgen_core::DiagnosticSeverity::Error)
+                        || matches!(d.code.as_str(), "input.missing" | "cover.plain" | "card.failed")
+                })
+                .map(|d| {
+                    let card_tag = d.card.as_deref().map(|c| format!(" [{c}]")).unwrap_or_default();
+                    format!("[{}]{card_tag} {}", d.code, d.message)
+                });
             state.compile_progress = Some(CompileProgressState {
                 is_publish: publish,
                 total_pages: total_doc_pages,
                 current_page: 0,
-                status_text: crate::i18n::tr(lang, "Menyiapkan pratinjau halaman tata letakâ€¦").to_string(),
-                error_msg: if cover_failed { Some(msg.clone()) } else { None },
+                status_text: crate::i18n::tr(lang, "Menyiapkan pratinjau halaman tata letak…").to_string(),
+                error_msg: first_alert.clone(),
                 completed: total_doc_pages == 0,
             });
-            if cover_failed {
-                state.status_message = Some((msg.clone(), false));
+            if let Some(alert) = first_alert {
+                state.status_message = Some((alert, false));
             }
             ctx.request_repaint();
         }
@@ -487,7 +511,7 @@ pub(super) fn render_compile_progress_modal(
                     prog.current_page += 1;
                     prog.status_text = format!(
                         "{} ({}/{})",
-                        crate::i18n::tr(lang, "Membuat cache visual halamanâ€¦"),
+                        crate::i18n::tr(lang, "Membuat cache visual halaman…"),
                         prog.current_page,
                         prog.total_pages
                     );
@@ -730,7 +754,7 @@ pub(super) fn render_translate_guard_dialog(
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(
-                        RichText::new(format!("{}â€¦ {}/{}", crate::i18n::tr(lang, "Menerjemahkan dengan AI"), done, total))
+                        RichText::new(format!("{}… {}/{}", crate::i18n::tr(lang, "Menerjemahkan dengan AI"), done, total))
                             .font(semibold(11.5))
                             .color(t.accent),
                     );
