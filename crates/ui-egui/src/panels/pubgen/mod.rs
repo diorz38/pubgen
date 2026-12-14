@@ -414,7 +414,8 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
             st.cover_job = Some(job);
         }
     }
-    ai_quota_popup_ui(&mut st, ui, &t);
+    let lang = app.ui.language.clone();
+    ai_quota_popup_ui(&mut st, ui, &t, &lang);
 
     ai::dialog_ui(app, &mut st, ui);
 

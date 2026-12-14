@@ -9,9 +9,21 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
 
     if !state.content_files.is_empty() {
-        let source_label = state.recent_documents.first().map(String::as_str).unwrap_or("Workspace source");
-        ui.label(RichText::new(format!("Source: {source_label}")).font(FontId::proportional(11.0)).color(t.text_dim));
-        ui.label(RichText::new(format!("{} embedded content file(s)", state.content_files.len())).font(FontId::proportional(11.0)).color(t.text_dim));
+        let source_label = state
+            .recent_documents
+            .first()
+            .map(String::as_str)
+            .unwrap_or_else(|| crate::i18n::tr(lang, "Workspace source"));
+        ui.label(
+            RichText::new(crate::i18n::tr(lang, "Source: {source}").replace("{source}", source_label))
+                .font(FontId::proportional(11.0))
+                .color(t.text_dim),
+        );
+        ui.label(
+            RichText::new(crate::i18n::tr(lang, "{n} embedded content file(s)").replace("{n}", &state.content_files.len().to_string()))
+                .font(FontId::proportional(11.0))
+                .color(t.text_dim),
+        );
     }
 
     // Header row
@@ -80,8 +92,9 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                     if let Ok(report) = pubgen_core::excel::ingest_workbook(p) {
                         let mut st = get_state(&ctx);
                         let name = p.file_name().and_then(|s| s.to_str()).unwrap_or(&path);
+                        let lang_ui = app.ui.language.clone();
                         let pairs = crate::dock::pubgen::ai::BpsGlossary::load(&app.session.prefs.pubgen_glossary_path).prompt_pairs();
-                        apply_ingest_report_to_state(&mut st, name, &report, &pairs);
+                        apply_ingest_report_to_state_with_lang(&mut st, name, &report, &pairs, &lang_ui);
                         crate::dock::pubgen::with_state(&ctx, |pubgen_st| {
                             if let Some(cov_card) = st.cards.iter().find(|c| c.kind == CardKind::Cover) {
                                 sync_card_to_pubgen_state(cov_card, &st, pubgen_st);
@@ -130,13 +143,15 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
             .clicked()
         {
             let ctx = ui.ctx().clone();
+            let lang_owned = lang.to_string();
             let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::App, move |app, path| {
                 let p = std::path::Path::new(&path);
                 if let Ok(report) = pubgen_core::excel::ingest_workbook(p) {
                     let mut st = get_state(&ctx);
                     let name = p.file_name().and_then(|s| s.to_str()).unwrap_or(&path);
+                    let lang_ui = lang_owned.as_str();
                     let pairs = crate::dock::pubgen::ai::BpsGlossary::load(&app.session.prefs.pubgen_glossary_path).prompt_pairs();
-                    apply_ingest_report_to_state(&mut st, name, &report, &pairs);
+                    apply_ingest_report_to_state_with_lang(&mut st, name, &report, &pairs, lang_ui);
                     crate::dock::pubgen::with_state(&ctx, |pubgen_st| {
                         if let Some(cov_card) = st.cards.iter().find(|c| c.kind == CardKind::Cover) {
                             sync_card_to_pubgen_state(cov_card, &st, pubgen_st);
@@ -217,7 +232,11 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut state.doc_language, "Indonesian".into(), indonesian_label);
                             ui.selectable_value(&mut state.doc_language, "English".into(), english_label);
-                            ui.selectable_value(&mut state.doc_language, "Indonesian-English".into(), "Indonesian-English / Indonesia-Inggris");
+                            ui.selectable_value(
+                                &mut state.doc_language,
+                                "Indonesian-English".into(),
+                                crate::i18n::tr(lang, "Indonesian-English / Indonesia-Inggris"),
+                            );
                         });
                 });
 
@@ -416,6 +435,15 @@ fn render_margin_stepper(ui: &mut Ui, label: &str, val: &mut u32, t: &Tokens, la
             *val = val.saturating_add(1).min(60);
         }
     });
+}
+
+/// Profile margin summary line (values are data; the wording is translated).
+fn tr_margins(lang: &str, t: &str, b: &str, l: &str, r: &str) -> String {
+    crate::i18n::tr(lang, "Margins: T:{t} B:{b} L:{l} R:{r} mm | Spreads: Yes")
+        .replace("{t}", t)
+        .replace("{b}", b)
+        .replace("{l}", l)
+        .replace("{r}", r)
 }
 
 // ============================================================================
@@ -700,7 +728,7 @@ fn render_card_pagination(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
         if response.changed() {
             state.card_page = page_input.saturating_sub(1).min(total_pages - 1);
         }
-        ui.label(format!("of {total_pages}"));
+        ui.label(crate::i18n::tr(lang, "of {total}").replace("{total}", &total_pages.to_string()));
         if ui.button(crate::i18n::tr(lang, "Next")).clicked() {
             state.card_page = (state.card_page + 1).min(total_pages - 1);
         }
@@ -1056,10 +1084,9 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
             state.card_page = total_pages.saturating_sub(1);
             state.is_dirty = true;
             let now = format_now();
-            state.execution_log.push(format!(
-                "[{now}] {}",
-                crate::i18n::tr(lang, "Added new page card (Page {page}).").replace("{page}", &next_page.to_string())
-            ));
+            state
+                .execution_log
+                .push(format!("[{now}] {}", crate::i18n::tr(lang, "Added new page card (Page {page}).").replace("{page}", &next_page.to_string())));
         }
 
         if ui
@@ -1663,50 +1690,63 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
             ui.label(RichText::new(crate::i18n::tr(lang, "Publication Profile:")).font(semibold(11.0)).color(t.text_strong));
 
             // Combo selection
-            let current_label = match state.selected_profile.as_str() {
-                "bps_brs" => "BPS Berita Resmi Statistik (BRS)",
-                "bps_dda" => "BPS Daerah Dalam Angka (DDA)",
-                "bps_general_report" => "BPS General Report",
-                "corporate_annual" => "Corporate Annual Report",
-                "academic_monograph" => "Academic Monograph",
-                _ => {
-                    if state.selected_profile.contains("brs") {
-                        "BPS Berita Resmi Statistik (BRS)"
-                    } else {
-                        "BPS Daerah Dalam Angka (DDA)"
+            let current_label = crate::i18n::tr(
+                lang,
+                match state.selected_profile.as_str() {
+                    "bps_brs" => "BPS Berita Resmi Statistik (BRS)",
+                    "bps_dda" => "BPS Daerah Dalam Angka (DDA)",
+                    "bps_general_report" => "BPS General Report",
+                    "corporate_annual" => "Corporate Annual Report",
+                    "academic_monograph" => "Academic Monograph",
+                    _ => {
+                        if state.selected_profile.contains("brs") {
+                            "BPS Berita Resmi Statistik (BRS)"
+                        } else {
+                            "BPS Daerah Dalam Angka (DDA)"
+                        }
                     }
-                }
-            };
+                },
+            );
 
             crate::widgets::ComboBox::from_id_salt("profile_select_combo")
                 .selected_text(RichText::new(current_label).font(FontId::proportional(11.0)))
                 .width(ui.available_width() - 8.0)
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(state.selected_profile == "bps_brs", "BPS Berita Resmi Statistik (BRS)").clicked()
+                    if ui
+                        .selectable_label(state.selected_profile == "bps_brs", crate::i18n::tr(lang, "BPS Berita Resmi Statistik (BRS)"))
+                        .clicked()
                         && state.selected_profile != "bps_brs"
                     {
                         state.selected_profile = "bps_brs".into();
                         refresh_detected_slots(state);
                     }
-                    if ui.selectable_label(state.selected_profile == "bps_dda", "BPS Daerah Dalam Angka (DDA)").clicked()
+                    if ui
+                        .selectable_label(state.selected_profile == "bps_dda", crate::i18n::tr(lang, "BPS Daerah Dalam Angka (DDA)"))
+                        .clicked()
                         && state.selected_profile != "bps_dda"
                     {
                         state.selected_profile = "bps_dda".into();
                         refresh_detected_slots(state);
                     }
-                    if ui.selectable_label(state.selected_profile == "bps_general_report", "BPS General Report").clicked()
+                    if ui
+                        .selectable_label(state.selected_profile == "bps_general_report", crate::i18n::tr(lang, "BPS General Report"))
+                        .clicked()
                         && state.selected_profile != "bps_general_report"
                     {
                         state.selected_profile = "bps_general_report".into();
                         refresh_detected_slots(state);
                     }
-                    if ui.selectable_label(state.selected_profile == "corporate_annual", "Corporate Annual Report").clicked()
+                    if ui
+                        .selectable_label(state.selected_profile == "corporate_annual", crate::i18n::tr(lang, "Corporate Annual Report"))
+                        .clicked()
                         && state.selected_profile != "corporate_annual"
                     {
                         state.selected_profile = "corporate_annual".into();
                         refresh_detected_slots(state);
                     }
-                    if ui.selectable_label(state.selected_profile == "academic_monograph", "Academic Monograph").clicked()
+                    if ui
+                        .selectable_label(state.selected_profile == "academic_monograph", crate::i18n::tr(lang, "Academic Monograph"))
+                        .clicked()
                         && state.selected_profile != "academic_monograph"
                     {
                         state.selected_profile = "academic_monograph".into();
@@ -1715,12 +1755,12 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
                 });
 
             let profile_margins = match state.selected_profile.as_str() {
-                "bps_brs" => "Margins: T:18.0 B:18.0 L:20.0 R:20.0 mm | Spreads: Ya",
-                "bps_dda" => "Margins: T:20.2 B:20.0 L:19.0 R:15.0 mm | Spreads: Ya",
-                "bps_general_report" => "Margins: T:18.0 B:18.0 L:20.0 R:20.0 mm | Spreads: Ya",
-                "corporate_annual" => "Margins: T:25.0 B:25.0 L:20.0 R:20.0 mm | Spreads: Ya",
-                "academic_monograph" => "Margins: T:22.0 B:22.0 L:25.0 R:20.0 mm | Spreads: Ya",
-                _ => "Margins: T:20.2 B:20.0 L:19.0 R:15.0 mm | Spreads: Ya",
+                "bps_brs" => tr_margins(lang, "18.0", "18.0", "20.0", "20.0"),
+                "bps_dda" => tr_margins(lang, "20.2", "20.0", "19.0", "15.0"),
+                "bps_general_report" => tr_margins(lang, "18.0", "18.0", "20.0", "20.0"),
+                "corporate_annual" => tr_margins(lang, "25.0", "25.0", "20.0", "20.0"),
+                "academic_monograph" => tr_margins(lang, "22.0", "22.0", "25.0", "20.0"),
+                _ => tr_margins(lang, "20.2", "20.0", "19.0", "15.0"),
             };
             ui.label(RichText::new(profile_margins).font(FontId::proportional(11.0)).color(t.text_dim));
         });
@@ -1739,11 +1779,7 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
 
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), btn_h), Sense::click());
         resp.widget_info(|| {
-            egui::WidgetInfo::labeled(
-                egui::Role::Button,
-                true,
-                format!("{} {done}/{total} ({pct}%)", crate::i18n::tr(lang, "Translating")),
-            )
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {done}/{total} ({pct}%)", crate::i18n::tr(lang, "Translating")))
         });
         let p = ui.painter();
 
@@ -1771,7 +1807,10 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
         p.rect_stroke(rect, CornerRadius::same(t.radius), Stroke::new(1.0, t.accent), StrokeKind::Inside);
 
         // Label with done/total and percent
-        let label = format!("Menerjemahkan dengan AI… {done}/{total} ({pct}%)");
+        let label = crate::i18n::tr(lang, "Translating with AI… {done}/{total} ({pct}%)")
+            .replace("{done}", &done.to_string())
+            .replace("{total}", &total.to_string())
+            .replace("{pct}", &pct.to_string());
         let galley = p.layout_no_wrap(label, semibold(11.5), Color32::WHITE);
         let text_pos = pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0);
         p.galley(text_pos, galley, Color32::WHITE);
@@ -1815,7 +1854,11 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
     }
     // Groq rate limit quota display (mirrors 0.8.4 PubGen header counter)
     if let Some(n) = designcraft_translate::remaining_requests() {
-        ui.label(RichText::new(format!("Groq: ~{n} requests left today")).font(FontId::proportional(11.0)).color(t.text_dim));
+        ui.label(
+            RichText::new(crate::i18n::tr(lang, "Groq: ~{n} requests left today").replace("{n}", &n.to_string()))
+                .font(FontId::proportional(11.0))
+                .color(t.text_dim),
+        );
     }
     // The job itself is polled once per frame in `show`, whichever tab is open.
 
@@ -1954,14 +1997,24 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
                                     let char_count = slot.text.chars().count();
                                     if let Some(budget) = slot.budget {
                                         let is_ok = char_count <= budget;
-                                        ui.label(RichText::new(if is_ok { "● OK" } else { "● Over" }).font(semibold(11.0)).color(if is_ok {
+                                        // "●" is the status glyph; "OK"/"Over" are the visible wording.
+                                        let quota_state = if is_ok {
+                                            crate::i18n::tr(lang, "OK")
+                                        } else {
+                                            crate::i18n::tr(lang, "Over")
+                                        };
+                                        ui.label(RichText::new(format!("● {quota_state}")).font(semibold(11.0)).color(if is_ok {
                                             t.success
                                         } else {
                                             t.danger
                                         }));
                                         ui.label(RichText::new(format!("{char_count}/{budget}")).font(FontId::proportional(11.0)).color(t.text_dim));
                                     } else {
-                                        ui.label(RichText::new(format!("{char_count} chars")).font(FontId::proportional(11.0)).color(t.text_dim));
+                                        ui.label(
+                                            RichText::new(crate::i18n::tr(lang, "{n} chars").replace("{n}", &char_count.to_string()))
+                                                .font(FontId::proportional(11.0))
+                                                .color(t.text_dim),
+                                        );
                                     }
                                 });
                             });

@@ -1104,7 +1104,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
 
                     if !available_tables.is_empty() {
                         let cur_idx = available_tables.iter().position(|t| t.page_1_based == dialog.import_page).unwrap_or(0);
-                        let cur_label = available_tables.get(cur_idx).map(|t| t.label.as_str()).unwrap_or("Select Table");
+                        let cur_label = available_tables.get(cur_idx).map(|t| t.label.as_str()).unwrap_or(crate::i18n::tr(&lang, "Select Table"));
                         let combo_w = (ui.available_width() - 110.0).clamp(160.0, 310.0);
 
                         let mut selected_new = None;
@@ -1196,33 +1196,33 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
             ui.horizontal(|ui| {
                 ui.label(RichText::new(crate::i18n::tr(&lang, "Archetype:")).size(11.0).color(t.text));
                 let cur_type_name = match dialog.chart_type {
-                    ChartType::BarClustered => "Vertical Clustered Bar",
-                    ChartType::BarStacked => "Vertical Stacked Bar",
-                    ChartType::BarStacked100 => "100% Stacked Bar / Column",
-                    ChartType::HorizontalBar => "Horizontal Bar (Ranked)",
-                    ChartType::Line => "Line Chart (Markers)",
-                    ChartType::LineSpline => "Smooth Line Chart (Spline)",
-                    ChartType::ComboDualAxis => "Dual-Axis Combo (Bar + Line)",
-                    ChartType::Area => "Area Chart (Filled)",
-                    ChartType::Donut => "Donut / Ring Chart",
-                    ChartType::PopulationPyramid => "Population Pyramid (Piramida Penduduk)",
-                    ChartType::Gauge => "Gauge / Speedometer Chart",
-                    ChartType::Map => "Map / Choropleth (Peta Tematik)",
+                    ChartType::BarClustered => crate::i18n::tr(&lang, "Vertical Clustered Bar"),
+                    ChartType::BarStacked => crate::i18n::tr(&lang, "Vertical Stacked Bar"),
+                    ChartType::BarStacked100 => crate::i18n::tr(&lang, "100% Stacked Bar / Column"),
+                    ChartType::HorizontalBar => crate::i18n::tr(&lang, "Horizontal Bar (Ranked)"),
+                    ChartType::Line => crate::i18n::tr(&lang, "Line Chart (Markers)"),
+                    ChartType::LineSpline => crate::i18n::tr(&lang, "Smooth Line Chart (Spline)"),
+                    ChartType::ComboDualAxis => crate::i18n::tr(&lang, "Dual-Axis Combo (Bar + Line)"),
+                    ChartType::Area => crate::i18n::tr(&lang, "Area Chart (Filled)"),
+                    ChartType::Donut => crate::i18n::tr(&lang, "Donut / Ring Chart"),
+                    ChartType::PopulationPyramid => crate::i18n::tr(&lang, "Population Pyramid (Piramida Penduduk)"),
+                    ChartType::Gauge => crate::i18n::tr(&lang, "Gauge / Speedometer Chart"),
+                    ChartType::Map => crate::i18n::tr(&lang, "Map / Choropleth (Peta Tematik)"),
                 };
                 crate::widgets::ComboBox::from_id_salt("pubgen_chart_archetype").selected_text(cur_type_name).width(200.0).show_ui(ui, |ui| {
                     for (ct, name) in [
-                        (ChartType::BarClustered, "Vertical Clustered Bar"),
-                        (ChartType::BarStacked, "Vertical Stacked Bar"),
-                        (ChartType::BarStacked100, "100% Stacked Bar / Column"),
-                        (ChartType::HorizontalBar, "Horizontal Bar (Ranked)"),
-                        (ChartType::Line, "Line Chart (Markers)"),
-                        (ChartType::LineSpline, "Smooth Line Chart (Spline)"),
-                        (ChartType::ComboDualAxis, "Dual-Axis Combo (Bar + Line)"),
-                        (ChartType::Area, "Area Chart (Filled)"),
-                        (ChartType::Donut, "Donut / Ring Chart"),
-                        (ChartType::PopulationPyramid, "Population Pyramid (Piramida Penduduk)"),
-                        (ChartType::Gauge, "Gauge / Speedometer Chart"),
-                        (ChartType::Map, "Map / Choropleth (Peta Tematik)"),
+                        (ChartType::BarClustered, crate::i18n::tr(&lang, "Vertical Clustered Bar")),
+                        (ChartType::BarStacked, crate::i18n::tr(&lang, "Vertical Stacked Bar")),
+                        (ChartType::BarStacked100, crate::i18n::tr(&lang, "100% Stacked Bar / Column")),
+                        (ChartType::HorizontalBar, crate::i18n::tr(&lang, "Horizontal Bar (Ranked)")),
+                        (ChartType::Line, crate::i18n::tr(&lang, "Line Chart (Markers)")),
+                        (ChartType::LineSpline, crate::i18n::tr(&lang, "Smooth Line Chart (Spline)")),
+                        (ChartType::ComboDualAxis, crate::i18n::tr(&lang, "Dual-Axis Combo (Bar + Line)")),
+                        (ChartType::Area, crate::i18n::tr(&lang, "Area Chart (Filled)")),
+                        (ChartType::Donut, crate::i18n::tr(&lang, "Donut / Ring Chart")),
+                        (ChartType::PopulationPyramid, crate::i18n::tr(&lang, "Population Pyramid (Piramida Penduduk)")),
+                        (ChartType::Gauge, crate::i18n::tr(&lang, "Gauge / Speedometer Chart")),
+                        (ChartType::Map, crate::i18n::tr(&lang, "Map / Choropleth (Peta Tematik)")),
                     ] {
                         if ui.selectable_label(dialog.chart_type == ct, name).clicked() {
                             dialog.select_chart_type(ct);
@@ -1257,12 +1257,12 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
 
             // Series 1
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Series 1:").strong().size(11.0).color(t.text));
-                ui.label(RichText::new("Col:").size(10.5).color(t.text_dim));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Series 1:")).strong().size(11.0).color(t.text));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Col:")).size(10.5).color(t.text_dim));
                 ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_1_col));
-                ui.label(RichText::new("Label (ID):").size(10.5).color(t.text_dim));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Label (ID):")).size(10.5).color(t.text_dim));
                 ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_1_label_id));
-                ui.label(RichText::new("Label (EN):").size(10.5).color(t.text_dim));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Label (EN):")).size(10.5).color(t.text_dim));
                 ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_1_label_en));
             });
 
@@ -1271,13 +1271,13 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                 ui.label(RichText::new(crate::i18n::tr(&lang, "ℹ Gauge charts only fit 1 category and 1 data series.")).size(10.5).color(t.text_dim));
             } else if dialog.chart_type == ChartType::Donut {
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut dialog.series_2_enabled, "Series 2 (second ring):");
+                    ui.checkbox(&mut dialog.series_2_enabled, crate::i18n::tr(&lang, "Series 2 (second ring):"));
                     if dialog.series_2_enabled {
-                        ui.label(RichText::new("Col:").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Col:")).size(10.5).color(t.text_dim));
                         ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_col));
-                        ui.label(RichText::new("Label (ID):").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Label (ID):")).size(10.5).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_label_id));
-                        ui.label(RichText::new("Label (EN):").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Label (EN):")).size(10.5).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_label_en));
                     }
                 });
@@ -1300,7 +1300,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::tr(&lang, "Stock Map:")).size(11.0).color(t.text));
                     let cur_map_label = if dialog.map_stock_idx == 999 {
-                        "Custom GeoJSON...".to_string()
+                        crate::i18n::tr(&lang, "Custom GeoJSON...").to_string()
                     } else if let Some(m) = stock_maps.get(dialog.map_stock_idx) {
                         m.display_name.clone()
                     } else {
@@ -1312,14 +1312,14 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                             ui.selectable_value(&mut dialog.map_stock_idx, idx, &m.display_name);
                         }
                         ui.separator();
-                        ui.selectable_value(&mut dialog.map_stock_idx, 999, "Custom GeoJSON...");
+                        ui.selectable_value(&mut dialog.map_stock_idx, 999, crate::i18n::tr(&lang, "Custom GeoJSON..."));
                     });
                 });
 
                 if dialog.map_stock_idx == 999 {
                     ui.horizontal(|ui| {
                         let w = (ui.available_width() - 80.0).max(120.0);
-                        ui.add_sized([w, 20.0], egui::TextEdit::singleline(&mut dialog.map_custom_path).hint_text("Path to .geojson file"));
+                        ui.add_sized([w, 20.0], egui::TextEdit::singleline(&mut dialog.map_custom_path).hint_text(crate::i18n::tr(&lang, "Path to .geojson file")));
                     });
                 }
 
@@ -1334,19 +1334,19 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     });
                 });
 
-                if ui.button("Load Sample Village CSV (Pangkalan)").clicked() {
+                if ui.button(crate::i18n::tr(&lang, "Load Sample Village CSV (Pangkalan)")).clicked() {
                     dialog.load_village_sample();
                 }
             } else if dialog.chart_type == ChartType::PopulationPyramid {
                 // Series 2 (Female)
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut dialog.series_2_enabled, "Series 2 (Female):");
+                    ui.checkbox(&mut dialog.series_2_enabled, crate::i18n::tr(&lang, "Series 2 (Female):"));
                     if dialog.series_2_enabled {
-                        ui.label(RichText::new("Col:").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Col:")).size(10.5).color(t.text_dim));
                         ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_col));
-                        ui.label(RichText::new("Label (ID):").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Label (ID):")).size(10.5).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_label_id));
-                        ui.label(RichText::new("Label (EN):").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Label (EN):")).size(10.5).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_label_en));
                     }
                 });
@@ -1361,26 +1361,26 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
             } else {
                 // Series 2
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut dialog.series_2_enabled, "Series 2:");
+                    ui.checkbox(&mut dialog.series_2_enabled, crate::i18n::tr(&lang, "Series 2:"));
                     if dialog.series_2_enabled {
-                        ui.label(RichText::new("Col:").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Col:")).size(10.5).color(t.text_dim));
                         ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_col));
-                        ui.label(RichText::new("Label (ID):").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Label (ID):")).size(10.5).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_label_id));
-                        ui.label(RichText::new("Label (EN):").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Label (EN):")).size(10.5).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_2_label_en));
                     }
                 });
 
                 // Series 3
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut dialog.series_3_enabled, "Series 3:");
+                    ui.checkbox(&mut dialog.series_3_enabled, crate::i18n::tr(&lang, "Series 3:"));
                     if dialog.series_3_enabled {
-                        ui.label(RichText::new("Col:").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Col:")).size(10.5).color(t.text_dim));
                         ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_3_col));
-                        ui.label(RichText::new("Label (ID):").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Label (ID):")).size(10.5).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_3_label_id));
-                        ui.label(RichText::new("Label (EN):").size(10.5).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(&lang, "Label (EN):")).size(10.5).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut dialog.series_3_label_en));
                     }
                 });
@@ -1393,25 +1393,25 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
             ui.horizontal(|ui| {
                 ui.label(RichText::new(crate::i18n::tr(&lang, "Value Format:")).size(11.0).color(t.text));
                 let fmt_str = match dialog.value_format {
-                    ValueFormat::Number => "Number (1.234,5)",
-                    ValueFormat::Percent => "Percentage (%)",
-                    ValueFormat::CurrencyIdr => "Currency IDR (Rp)",
+                    ValueFormat::Number => crate::i18n::tr(&lang, "Number (1.234,5)"),
+                    ValueFormat::Percent => crate::i18n::tr(&lang, "Percentage (%)"),
+                    ValueFormat::CurrencyIdr => crate::i18n::tr(&lang, "Currency IDR (Rp)"),
                 };
                 crate::widgets::ComboBox::from_id_salt("pubgen_chart_fmt").selected_text(fmt_str).width(160.0).show_ui(ui, |ui| {
-                    if ui.selectable_label(dialog.value_format == ValueFormat::Number, "Number (1.234,5)").clicked() {
+                    if ui.selectable_label(dialog.value_format == ValueFormat::Number, crate::i18n::tr(&lang, "Number (1.234,5)")).clicked() {
                         dialog.value_format = ValueFormat::Number;
                     }
-                    if ui.selectable_label(dialog.value_format == ValueFormat::Percent, "Percentage (%)").clicked() {
+                    if ui.selectable_label(dialog.value_format == ValueFormat::Percent, crate::i18n::tr(&lang, "Percentage (%)")).clicked() {
                         dialog.value_format = ValueFormat::Percent;
                     }
-                    if ui.selectable_label(dialog.value_format == ValueFormat::CurrencyIdr, "Currency IDR (Rp)").clicked() {
+                    if ui.selectable_label(dialog.value_format == ValueFormat::CurrencyIdr, crate::i18n::tr(&lang, "Currency IDR (Rp)")).clicked() {
                         dialog.value_format = ValueFormat::CurrencyIdr;
                     }
                 });
 
                 ui.add_space(8.0);
-                ui.label(RichText::new("Max Override:").size(10.5).color(t.text_dim));
-                ui.add_sized([50.0, 20.0], egui::TextEdit::singleline(&mut dialog.max_value_override).hint_text("Auto"));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Max Override:")).size(10.5).color(t.text_dim));
+                ui.add_sized([50.0, 20.0], egui::TextEdit::singleline(&mut dialog.max_value_override).hint_text(crate::i18n::tr(&lang, "Auto")));
             });
 
             ui.horizontal(|ui| {

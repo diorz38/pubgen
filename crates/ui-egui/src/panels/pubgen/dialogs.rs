@@ -123,7 +123,7 @@ fn title_band_ui(ui: &mut egui::Ui, ctx: &egui::Context, area_id: egui::Id, titl
 fn pubgen_dialog_modal(
     ctx: &egui::Context,
     title: &str,
-    rtl: bool,
+    lang: &str,
     open: &mut bool,
     default_width: f32,
     max_height: f32,
@@ -133,7 +133,7 @@ fn pubgen_dialog_modal(
     let scroll_h = max_height.min(available_h);
 
     let mut close_btn = false;
-    dialog_window(ctx, title, rtl, false, open, default_width, |ui| {
+    dialog_window(ctx, title, crate::i18n::is_rtl(lang), false, open, default_width, |ui| {
         let content_w = default_width - 16.0;
         egui::ScrollArea::vertical().max_width(content_w).max_height(scroll_h).auto_shrink([false, false]).show(ui, |ui| {
             ui.set_width(content_w);
@@ -143,7 +143,7 @@ fn pubgen_dialog_modal(
 
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button("Close").clicked() {
+            if ui.button(crate::i18n::tr(lang, "Close")).clicked() {
                 close_btn = true;
             }
         });
@@ -159,9 +159,9 @@ pub fn dialog_excel_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
         return;
     }
     let t = Tokens::get(ctx);
-    let rtl = crate::i18n::is_rtl(&app.ui.language);
+    let lang = app.ui.language.clone();
     let mut open = true;
-    pubgen_dialog_modal(ctx, crate::i18n::tr(&app.ui.language, "Master Excel (.xlsx) Import & Generate"), rtl, &mut open, 480.0, 520.0, |ui| {
+    pubgen_dialog_modal(ctx, crate::i18n::tr(&lang, "Master Excel (.xlsx) Import & Generate"), &lang, &mut open, 480.0, 520.0, |ui| {
         master_excel_ui(app, ui, st, &t);
     });
     st.dialog_excel_open = open;
@@ -173,9 +173,9 @@ pub fn dialog_toc_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut PubgenSt
         return;
     }
     let t = Tokens::get(ctx);
-    let rtl = crate::i18n::is_rtl(&app.ui.language);
+    let lang = app.ui.language.clone();
     let mut open = true;
-    pubgen_dialog_modal(ctx, crate::i18n::tr(&app.ui.language, "Table of Contents (TOC) Options"), rtl, &mut open, 460.0, 520.0, |ui| {
+    pubgen_dialog_modal(ctx, crate::i18n::tr(&lang, "Table of Contents (TOC) Options"), &lang, &mut open, 460.0, 520.0, |ui| {
         card_toc_ui(app, ui, st, &t);
     });
     st.dialog_toc_open = open;
@@ -187,9 +187,9 @@ pub fn dialog_cover_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
         return;
     }
     let t = Tokens::get(ctx);
-    let rtl = crate::i18n::is_rtl(&app.ui.language);
+    let lang = app.ui.language.clone();
     let mut open = true;
-    pubgen_dialog_modal(ctx, crate::i18n::tr(&app.ui.language, "Publication Cover Generator"), rtl, &mut open, 540.0, 880.0, |ui| {
+    pubgen_dialog_modal(ctx, crate::i18n::tr(&lang, "Publication Cover Generator"), &lang, &mut open, 540.0, 880.0, |ui| {
         card_cover_body_ui(app, ui, st, &t);
     });
     st.dialog_cover_open = open;
@@ -201,9 +201,9 @@ pub fn dialog_hf_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut PubgenSta
         return;
     }
     let t = Tokens::get(ctx);
-    let rtl = crate::i18n::is_rtl(&app.ui.language);
+    let lang = app.ui.language.clone();
     let mut open = true;
-    pubgen_dialog_modal(ctx, crate::i18n::tr(&app.ui.language, "Header & Footer Templates"), rtl, &mut open, 480.0, 540.0, |ui| {
+    pubgen_dialog_modal(ctx, crate::i18n::tr(&lang, "Header & Footer Templates"), &lang, &mut open, 480.0, 540.0, |ui| {
         card_header_footer_body_ui(app, ui, st, &t);
     });
     st.dialog_hf_open = open;
@@ -215,9 +215,9 @@ pub fn dialog_manual_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubge
         return;
     }
     let t = Tokens::get(ctx);
-    let rtl = crate::i18n::is_rtl(&app.ui.language);
+    let lang = app.ui.language.clone();
     let mut open = true;
-    pubgen_dialog_modal(ctx, crate::i18n::tr(&app.ui.language, "Manual CSV & Table Ingest"), rtl, &mut open, 520.0, 580.0, |ui| {
+    pubgen_dialog_modal(ctx, crate::i18n::tr(&lang, "Manual CSV & Table Ingest"), &lang, &mut open, 520.0, 580.0, |ui| {
         ui.horizontal(|ui| {
             let tab1_label = crate::i18n::tr(&app.ui.language, "Page from CSV");
             let tab2_label = crate::i18n::tr(&app.ui.language, "Table from CSV");
@@ -247,9 +247,9 @@ pub fn dialog_utils_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
         return;
     }
     let t = Tokens::get(ctx);
-    let rtl = crate::i18n::is_rtl(&app.ui.language);
+    let lang = app.ui.language.clone();
     let mut open = true;
-    pubgen_dialog_modal(ctx, crate::i18n::tr(&app.ui.language, "Page Margins & Renumbering Utilities"), rtl, &mut open, 420.0, 440.0, |ui| {
+    pubgen_dialog_modal(ctx, crate::i18n::tr(&lang, "Page Margins & Renumbering Utilities"), &lang, &mut open, 420.0, 440.0, |ui| {
         page_utilities_ui(app, ui, st, &t);
     });
     st.dialog_utils_open = open;
@@ -269,6 +269,7 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
     if !st.show_table_range_popup {
         return;
     }
+    let lang = app.ui.language.clone();
     let t = Tokens::get(ctx);
     let mut open = true;
     let total_pages = app.session.active().map(|s| s.doc.page_count()).unwrap_or(0);
@@ -281,27 +282,27 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
 
     pubgen_dialog_modal(
         ctx,
-        crate::i18n::tr(&app.ui.language, "Translate Table Pages (Batch)"),
-        crate::i18n::is_rtl(&app.ui.language),
+        crate::i18n::tr(&lang, "Translate Table Pages (Batch)"),
+        &lang,
         &mut open,
         440.0,
         360.0,
         |ui| {
             ui.add_space(4.0);
             ui.label(
-                RichText::new(crate::i18n::tr(&app.ui.language, "Batch translate tables across document pages using AI."))
+                RichText::new(crate::i18n::tr(&lang, "Batch translate tables across document pages using AI."))
                     .size(11.5)
                     .color(t.text_dim),
             );
             ui.add_space(8.0);
 
             ui.horizontal(|ui| {
-                ui.label(RichText::new("From Page:").size(11.0));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "From Page:")).size(11.0));
                 ui.add(egui::DragValue::new(&mut st.ai_table_range_from).range(1..=total_pages.max(1)));
                 ui.add_space(12.0);
-                ui.label(RichText::new("To Page:").size(11.0));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "To Page:")).size(11.0));
                 ui.add(egui::DragValue::new(&mut st.ai_table_range_to).range(1..=total_pages.max(1)));
-                ui.label(format!("(Total: {total_pages})"));
+                ui.label(format!("({}: {total_pages})", crate::i18n::tr(&lang, "Total")));
             });
             ui.add_space(8.0);
 
@@ -316,9 +317,9 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
             }
             let found_count = table_targets.len();
             let badge_text = if found_count == 1 {
-                "✓ Found 1 table page in selected range".to_string()
+                crate::i18n::tr(&lang, "Found 1 table page in selected range").to_string()
             } else {
-                format!("✓ Found {found_count} table pages in selected range")
+                crate::i18n::tr(&lang, "Found {count} table pages in selected range").replace("{count}", &found_count.to_string())
             };
             let badge_color = if found_count > 0 { t.accent } else { t.text_dim };
             ui.label(RichText::new(badge_text).size(11.0).color(badge_color));
@@ -328,7 +329,7 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
             let is_running = st.translate_job.as_ref().is_some_and(|j| !j.finished);
             let can_translate = backend_ready && st.bilingual_output && found_count > 0 && !is_running;
 
-            let trans_btn = ui.add_enabled(can_translate, egui::Button::new(RichText::new("Translate Range").size(12.0)));
+            let trans_btn = ui.add_enabled(can_translate, egui::Button::new(RichText::new(crate::i18n::tr(&lang, "Translate Range")).size(12.0)));
             if trans_btn.clicked() && can_translate {
                 ai::execute_translate_table_range(app, st, from, to_inclusive, ui.ctx().clone());
             }
@@ -336,12 +337,12 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
             if is_running {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(RichText::new("Translating table pages with AI…").size(11.5).color(t.accent));
+                    ui.label(RichText::new(crate::i18n::tr(&lang, "Translating table pages with AI…")).size(11.5).color(t.accent));
                 });
             } else if !backend_ready {
-                ui.label(RichText::new("Configure AI backend first (AI Translate ▸ Setup…)").size(10.5).color(t.text_dim));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Configure AI backend first (AI Translate ▸ Setup…)")).size(10.5).color(t.text_dim));
             } else if !st.bilingual_output {
-                ui.label(RichText::new("Enable Dual Language Mode first (Pubgen ▸ Dual Language Mode)").size(10.5).color(t.text_dim));
+                ui.label(RichText::new(crate::i18n::tr(&lang, "Enable Dual Language Mode first (Pubgen ▸ Dual Language Mode)")).size(10.5).color(t.text_dim));
             }
 
             if let Some((msg, ok)) = &st.header_status {
@@ -354,48 +355,49 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
     st.show_table_range_popup = open;
 }
 
-pub fn dialog_profile_customize_ui(_app: &mut DesignApp, ctx: &egui::Context, st: &mut PubgenState) {
+pub fn dialog_profile_customize_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut PubgenState) {
     if !st.dialog_profile_customize_open {
         return;
     }
-    let rtl = false;
+    let lang = app.ui.language.clone();
+    let rtl = crate::i18n::is_rtl(&lang);
     let mut open = st.dialog_profile_customize_open;
     let mut prof = st.active_profile();
     let mut should_close = false;
     let mut should_apply = None;
     let mut should_reset = false;
 
-    dialog_window(ctx, "Sesuaikan Profil Publikasi", rtl, true, &mut open, 480.0, |ui| {
+    dialog_window(ctx, crate::i18n::tr(&lang, "Customize Publication Profile"), rtl, true, &mut open, 480.0, |ui| {
         egui::ScrollArea::vertical().max_height(480.0).show(ui, |ui| {
             ui.add_space(4.0);
-            ui.heading(format!("Profil: {}", prof.name));
+            ui.heading(format!("{}: {}", crate::i18n::tr(&lang, "Profile"), prof.name));
             ui.label(RichText::new(&prof.description).size(10.5).color(Tokens::get(ctx).text_dim));
             ui.add_space(8.0);
 
             // 1. Geometri & Halaman
             ui.group(|ui| {
-                ui.label(RichText::new("1. Geometri & Tata Letak Halaman").strong());
+                ui.label(RichText::new(crate::i18n::tr(&lang, "1. Page Geometry & Layout")).strong());
                 ui.horizontal(|ui| {
-                    ui.label("Ukuran Kertas:");
+                    ui.label(crate::i18n::tr(&lang, "Paper Size:"));
                     crate::widgets::ComboBox::from_id_salt("profile_page_size").selected_text(&prof.geometry.page_size).show_ui(ui, |ui| {
                         for sz in &["A4", "B5", "A5", "Letter"] {
                             ui.selectable_value(&mut prof.geometry.page_size, sz.to_string(), *sz);
                         }
                     });
                 });
-                ui.checkbox(&mut prof.geometry.facing_pages, "Halaman Berhadapan (Facing Spreads)");
+                ui.checkbox(&mut prof.geometry.facing_pages, crate::i18n::tr(&lang, "Facing Pages (Spreads)"));
 
                 ui.add_space(4.0);
-                ui.label("Margin Halaman (mm):");
+                ui.label(crate::i18n::tr(&lang, "Page Margins (mm):"));
                 ui.horizontal(|ui| {
-                    ui.label("Atas:");
+                    ui.label(crate::i18n::tr(&lang, "Top:"));
                     ui.add(egui::DragValue::new(&mut prof.geometry.margins_mm.top).range(5.0..=100.0).speed(0.5));
-                    ui.label("Bawah:");
+                    ui.label(crate::i18n::tr(&lang, "Bottom:"));
                     ui.add(egui::DragValue::new(&mut prof.geometry.margins_mm.bottom).range(5.0..=100.0).speed(0.5));
                 });
                 ui.horizontal(|ui| {
-                    let inside_lbl = if prof.geometry.facing_pages { "Dalam (Punggung):" } else { "Kiri:" };
-                    let outside_lbl = if prof.geometry.facing_pages { "Luar:" } else { "Kanan:" };
+                    let inside_lbl = if prof.geometry.facing_pages { crate::i18n::tr(&lang, "Inside (Gutter):") } else { crate::i18n::tr(&lang, "Left:") };
+                    let outside_lbl = if prof.geometry.facing_pages { crate::i18n::tr(&lang, "Outside:") } else { crate::i18n::tr(&lang, "Right:") };
                     ui.label(inside_lbl);
                     ui.add(egui::DragValue::new(&mut prof.geometry.margins_mm.inside).range(5.0..=100.0).speed(0.5));
                     ui.label(outside_lbl);
@@ -407,31 +409,31 @@ pub fn dialog_profile_customize_ui(_app: &mut DesignApp, ctx: &egui::Context, st
 
             // 2. Format Tabel
             ui.group(|ui| {
-                ui.label(RichText::new("2. Format & Gaya Tabel").strong());
-                ui.checkbox(&mut prof.table_styling.include_column_number_row, "Tampilkan baris penomoran kolom (1) (2) (3)");
-                ui.checkbox(&mut prof.table_styling.horizontal_rules_only, "Hanya garis horizontal (Gaya APA / Minimalis tanpa garis vertikal)");
-                ui.checkbox(&mut prof.table_styling.alternating_row_fills, "Pewarnaan baris berselang-seling (Zebra Striping)");
+                ui.label(RichText::new(crate::i18n::tr(&lang, "2. Table Format & Style")).strong());
+                ui.checkbox(&mut prof.table_styling.include_column_number_row, crate::i18n::tr(&lang, "Show column number row (1) (2) (3)"));
+                ui.checkbox(&mut prof.table_styling.horizontal_rules_only, crate::i18n::tr(&lang, "Horizontal rules only (APA / minimal, no vertical lines)"));
+                ui.checkbox(&mut prof.table_styling.alternating_row_fills, crate::i18n::tr(&lang, "Alternating row fills (zebra striping)"));
             });
 
             ui.add_space(6.0);
 
             // 3. Nomenklatur & Label
             ui.group(|ui| {
-                ui.label(RichText::new("3. Nomenklatur & Label").strong());
+                ui.label(RichText::new(crate::i18n::tr(&lang, "3. Nomenclature & Labels")).strong());
                 ui.horizontal(|ui| {
-                    ui.label("Label Bab:");
+                    ui.label(crate::i18n::tr(&lang, "Chapter Label:"));
                     ui.text_edit_singleline(&mut prof.nomenclature.chapter_prefix);
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Label Tabel:");
+                    ui.label(crate::i18n::tr(&lang, "Table Label:"));
                     ui.text_edit_singleline(&mut prof.nomenclature.table_prefix);
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Label Grafik:");
+                    ui.label(crate::i18n::tr(&lang, "Chart Label:"));
                     ui.text_edit_singleline(&mut prof.nomenclature.chart_prefix);
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Judul Daftar Isi:");
+                    ui.label(crate::i18n::tr(&lang, "Table of Contents Title:"));
                     ui.text_edit_singleline(&mut prof.nomenclature.toc_title);
                 });
             });
@@ -440,11 +442,11 @@ pub fn dialog_profile_customize_ui(_app: &mut DesignApp, ctx: &egui::Context, st
 
             // Tombol Aksi
             ui.horizontal(|ui| {
-                if ui.button("Terapkan Sesi Ini").clicked() {
+                if ui.button(crate::i18n::tr(&lang, "Apply for This Session")).clicked() {
                     should_apply = Some(prof.clone());
                     should_close = true;
                 }
-                if ui.button("Reset ke BPS DDA").clicked() {
+                if ui.button(crate::i18n::tr(&lang, "Reset to BPS DDA")).clicked() {
                     should_reset = true;
                     should_close = true;
                 }
@@ -487,6 +489,7 @@ pub fn show_all_dialogs(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubge
 
 /// Global entry point for Pubgen dialogs and background tasks called every frame from `app.rs`.
 pub fn pubgen_dialogs(app: &mut DesignApp, ctx: &egui::Context) {
+    let lang = app.ui.language.clone();
     with_state(ctx, |st| {
         // Poll background jobs
         poll_active_jobs(app, st);
@@ -501,7 +504,7 @@ pub fn pubgen_dialogs(app: &mut DesignApp, ctx: &egui::Context) {
         // Show AI quota popup if any
         if st.ai_quota_popup.is_some() {
             egui::Area::new(egui::Id::unique("pubgen_quota_popup_area")).show(ctx, |ui| {
-                ai_quota_popup_ui(st, ui, &Tokens::get(ctx));
+                ai_quota_popup_ui(st, ui, &Tokens::get(ctx), &lang);
             });
         }
 

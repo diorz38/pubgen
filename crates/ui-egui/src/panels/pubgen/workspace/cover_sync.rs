@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 /// The card's typed field when it is set, else the legacy `settings[key]` entry, else empty.
+#[cfg(test)]
 pub(super) fn field_or_setting(primary: &str, settings: &BTreeMap<String, String>, key: &str) -> String {
     if !primary.trim().is_empty() { primary.to_string() } else { settings.get(key).cloned().unwrap_or_default() }
 }

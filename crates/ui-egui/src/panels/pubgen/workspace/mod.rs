@@ -97,17 +97,17 @@ impl CardKind {
         }
     }
 
-    /// Canonical Indonesian tag key stored in `PublicationCard::tag1` (translated on display).
+    /// Canonical English tag key stored in `PublicationCard::tag1` (translated on display).
     pub fn default_tag(self) -> &'static str {
         match self {
-            CardKind::Cover => "Sampul",
-            CardKind::Narrative => "Paragraf",
-            CardKind::Chart => "Grafik",
-            CardKind::MapChart => "Peta Tematik",
-            CardKind::Table => "Tabel",
-            CardKind::Image => "Gambar",
-            CardKind::Toc => "Daftar Isi",
-            CardKind::Divider => "Pembatas",
+            CardKind::Cover => "Cover",
+            CardKind::Narrative => "Paragraph",
+            CardKind::Chart => "Chart",
+            CardKind::MapChart => "Map Chart",
+            CardKind::Table => "Table",
+            CardKind::Image => "Image",
+            CardKind::Toc => "Table of Contents",
+            CardKind::Divider => "Divider",
         }
     }
 
@@ -375,8 +375,8 @@ impl Default for PublicationCard {
             chapter_id: String::new(),
             source: String::new(),
             page: 1,
-            tag1: "Paragraf".into(),
-            tag2: "Halaman Baru".into(),
+            tag1: "Paragraph".into(),
+            tag2: "New Page".into(),
             scope_new_page: true,
             cover_tab: 0,
             cover_template: "bps_brs_standard.designcraft".into(),
@@ -444,9 +444,9 @@ impl Default for PublicationCard {
             map_stock_name: "CILAMAYA_WETAN".into(),
             map_custom_geojson: String::new(),
             map_data_csv: String::new(),
-            image_area: "Area Margin".into(),
+            image_area: "Margin Area".into(),
             toc_style: "TOC Paragraph".into(),
-            toc_columns: "1 Kolom".into(),
+            toc_columns: "1 column".into(),
             toc_hanging_indent: true,
             toc_include_self: false,
             toc_pair_bilingual: true,
@@ -487,7 +487,7 @@ impl PublicationCard {
             page,
             scope_new_page: is_new_page,
             tag1: kind.default_tag().into(),
-            tag2: if is_new_page { "Halaman Baru".into() } else { "Objek Baru".into() },
+            tag2: if is_new_page { "New Page".into() } else { "New Object".into() },
             ..Self::default()
         }
     }
@@ -731,11 +731,11 @@ impl Default for OrchestratorWorkspaceState {
         ];
 
         let execution_log = vec![
-            "[10:00:01] Profil publikasi aktif: BPS Berita Resmi Statistik (BRS)".into(),
-            "[10:00:02] Geometri: A4 Facing=Ya (Double Page), Margin T:18 B:18 L:20 R:20 mm".into(),
-            "[10:00:03] Berhasil memuat 20 berkas sumber (14 CSV, 6 Teks).".into(),
-            "[10:00:04] Struktur halaman tersusun: 14 item kartu publikasi.".into(),
-            "[10:00:05] Audit QA Mutu: 0 kesalahan, 0 peringatan (Lolos Preflight 100%).".into(),
+            "[10:00:01] Active publication profile: BPS Official Statistics Release (BRS)".into(),
+            "[10:00:02] Geometry: A4 Facing=Yes (Double Page), Margins T:18 B:18 L:20 R:20 mm".into(),
+            "[10:00:03] Loaded 20 source files (14 CSV, 6 text).".into(),
+            "[10:00:04] Page structure assembled: 14 publication card items.".into(),
+            "[10:00:05] QA audit: 0 errors, 0 warnings (Preflight passed 100%).".into(),
         ];
 
         let mut default_state = Self {
@@ -1066,17 +1066,17 @@ pub use home::{
     HostTabAction, HostTabs, render_orchestrator_home, seed_workspace_from_profile, set_host_tabs, set_workspace_glossary, show,
     sync_external_workspace, take_host_tab_action, trigger_host_tab_action,
 };
-pub use ingest::apply_ingest_report_to_state;
+pub use ingest::{apply_ingest_report_to_state, apply_ingest_report_to_state_with_lang};
 pub use panels::{detect_translation_rule_units, refresh_detected_slots};
 
 pub(crate) use home::sync_card_to_pubgen_state;
 
 use card_modal::{
     apply_chart_appearance_settings, cached_content_bytes, is_sample_chart_data, load_chart_data_from_source, render_card_edit_modal,
-    resolve_chart_catalog_file, worksheet_draft,
+    worksheet_draft,
 };
 #[cfg(test)]
-use card_modal::{auto_detect_chart_columns, build_chart_sheet_csv, chart_linked_source, sync_native_narrative_to_cache, sync_native_table_to_cache};
+use card_modal::{auto_detect_chart_columns, build_chart_sheet_csv, chart_linked_source, resolve_chart_catalog_file, sync_native_narrative_to_cache, sync_native_table_to_cache};
 #[cfg(test)]
 use compile_modals::generate_from_workspace;
 use compile_modals::{

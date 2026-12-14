@@ -551,14 +551,14 @@ fn render_wysiwyg_rich_doc_editor(
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 // Language selector (ID | EN)
-                if ui.selectable_label(!*editing_en, "ID").on_hover_text("Indonesian document").clicked() && *editing_en {
+                if ui.selectable_label(!*editing_en, "ID").on_hover_text(crate::i18n::tr(lang, "Indonesian document")).clicked() && *editing_en {
                     if let Some(scratch) = get_scratch(&ctx) {
                         pull_story_from_scratch(app, state, &scratch);
                     }
                     *editing_en = false;
                     ensure_scratch_doc_bound(app, &ctx, state, active_idx, false);
                 }
-                if ui.selectable_label(*editing_en, "EN").on_hover_text("English document").clicked() && !*editing_en {
+                if ui.selectable_label(*editing_en, "EN").on_hover_text(crate::i18n::tr(lang, "English document")).clicked() && !*editing_en {
                     if let Some(scratch) = get_scratch(&ctx) {
                         pull_story_from_scratch(app, state, &scratch);
                     }
@@ -584,7 +584,7 @@ fn render_wysiwyg_rich_doc_editor(
                     ("H3", "Heading 3", "Heading 3 (Ctrl+Alt+3)"),
                     ("P", "Body", "Body Paragraph (Ctrl+Alt+0)"),
                 ] {
-                    if ui.selectable_label(current_style == style_name, RichText::new(short).font(semibold(10.5))).on_hover_text(tip).clicked() {
+                    if ui.selectable_label(current_style == style_name, RichText::new(short).font(semibold(10.5))).on_hover_text(crate::i18n::tr(lang, tip)).clicked() {
                         let _ = app.run("style.paragraph.apply", json!({ "name": style_name, "clearOverrides": true }));
                     }
                 }
@@ -592,25 +592,25 @@ fn render_wysiwyg_rich_doc_editor(
                 ui.separator();
 
                 // Inline Character Formatting: B / I / U
-                if ui.button(RichText::new("B").font(semibold(11.0))).on_hover_text("Bold (Ctrl+Shift+B)").clicked() {
+                if ui.button(RichText::new("B").font(semibold(11.0))).on_hover_text(crate::i18n::tr(lang, "Bold (Ctrl+Shift+B)")).clicked() {
                     let _ = app.run("type.bold", json!({}));
                 }
-                if ui.button(RichText::new("I").italics()).on_hover_text("Italic (Ctrl+Shift+I)").clicked() {
+                if ui.button(RichText::new("I").italics()).on_hover_text(crate::i18n::tr(lang, "Italic (Ctrl+Shift+I)")).clicked() {
                     let _ = app.run("type.italic", json!({}));
                 }
-                if ui.button(RichText::new("U").underline()).on_hover_text("Underline (Ctrl+Shift+U)").clicked() {
+                if ui.button(RichText::new("U").underline()).on_hover_text(crate::i18n::tr(lang, "Underline (Ctrl+Shift+U)")).clicked() {
                     let _ = app.run("type.underline", json!({}));
                 }
 
                 ui.separator();
 
                 // Font Size stepper
-                if ui.button("A-").on_hover_text("Decrease font size").clicked() {
+                if ui.button("A-").on_hover_text(crate::i18n::tr(lang, "Decrease font size")).clicked() {
                     let next = (current_size - 1.0).max(6.0);
                     let _ = app.run("type.char", json!({ "attrs": { "size": next } }));
                 }
                 ui.label(RichText::new(format!("{:.0} pt", current_size)).font(FontId::proportional(10.5)).color(t.text_dim));
-                if ui.button("A+").on_hover_text("Increase font size").clicked() {
+                if ui.button("A+").on_hover_text(crate::i18n::tr(lang, "Increase font size")).clicked() {
                     let next = (current_size + 1.0).min(72.0);
                     let _ = app.run("type.char", json!({ "attrs": { "size": next } }));
                 }
@@ -618,39 +618,39 @@ fn render_wysiwyg_rich_doc_editor(
                 ui.separator();
 
                 // Paragraph Alignment
-                if ui.button("L").on_hover_text("Align Left").clicked() {
+                if ui.button("L").on_hover_text(crate::i18n::tr(lang, "Align Left")).clicked() {
                     let _ = app.run("type.alignLeft", json!({}));
                 }
-                if ui.button("C").on_hover_text("Align Center").clicked() {
+                if ui.button("C").on_hover_text(crate::i18n::tr(lang, "Align Center")).clicked() {
                     let _ = app.run("type.alignCenter", json!({}));
                 }
-                if ui.button("R").on_hover_text("Align Right").clicked() {
+                if ui.button("R").on_hover_text(crate::i18n::tr(lang, "Align Right")).clicked() {
                     let _ = app.run("type.alignRight", json!({}));
                 }
-                if ui.button("J").on_hover_text("Justify").clicked() {
+                if ui.button("J").on_hover_text(crate::i18n::tr(lang, "Justify")).clicked() {
                     let _ = app.run("type.justify", json!({}));
                 }
 
                 ui.separator();
 
                 // Lists & Page Break
-                if ui.button("• List").on_hover_text("Toggle Bulleted List").clicked() {
+                if ui.button("• List").on_hover_text(crate::i18n::tr(lang, "Toggle Bulleted List")).clicked() {
                     let _ = app.run("list.bullets", json!({}));
                 }
-                if ui.button("1. List").on_hover_text("Toggle Numbered List").clicked() {
+                if ui.button("1. List").on_hover_text(crate::i18n::tr(lang, "Toggle Numbered List")).clicked() {
                     let _ = app.run("list.numbers", json!({}));
                 }
-                if ui.button(crate::i18n::tr(lang, "+ Page Break")).on_hover_text("Insert Page Break").clicked() {
+                if ui.button(crate::i18n::tr(lang, "+ Page Break")).on_hover_text(crate::i18n::tr(lang, "Insert Page Break")).clicked() {
                     let _ = app.run("text.insert", json!({ "text": "\u{000C}", "raw": true }));
                 }
 
                 ui.separator();
 
                 // Undo / Redo
-                if ui.button("↶").on_hover_text("Undo").clicked() {
+                if ui.button("↶").on_hover_text(crate::i18n::tr(lang, "Undo")).clicked() {
                     let _ = app.run("edit.undo", json!({}));
                 }
-                if ui.button("↷").on_hover_text("Redo").clicked() {
+                if ui.button("↷").on_hover_text(crate::i18n::tr(lang, "Redo")).clicked() {
                     let _ = app.run("edit.redo", json!({}));
                 }
 
@@ -1012,7 +1012,7 @@ fn render_table_sheet_editor(
                 ui.separator();
                 let paste_id = egui::Id::unique(("wb_tbl_paste", &sheet.id));
                 let mut paste_buf = ui.ctx().data(|d| d.get_temp::<String>(paste_id)).unwrap_or_default();
-                ui.add(egui::TextEdit::singleline(&mut paste_buf).desired_width(210.0).hint_text("Paste TSV from Excel/Sheets..."));
+                ui.add(egui::TextEdit::singleline(&mut paste_buf).desired_width(210.0).hint_text(crate::i18n::tr(lang, "Paste TSV from Excel/Sheets...")));
                 if ui.button(crate::i18n::tr(lang, "Apply Paste")).clicked() && !paste_buf.trim().is_empty() {
                     table.from_tsv_paste(&paste_buf);
                     paste_buf.clear();
@@ -1121,7 +1121,7 @@ fn render_table_sheet_editor(
         ui.separator();
         ui.horizontal(|ui| {
             ui.label(RichText::new(crate::i18n::tr(lang, "Notes & Source (Sumber / Catatan):")).font(semibold(10.5)).color(t.text_dim));
-            if ui.button("+ Note").clicked() {
+            if ui.button(crate::i18n::tr(lang, "+ Note")).clicked() {
                 table.notes.push(TableNoteItem { kind: "Sumber".into(), text_id: String::new(), text_en: None });
                 changed = true;
             }
@@ -1299,7 +1299,7 @@ fn render_cover_meta_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &To
 
         ui.separator();
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut new_key).desired_width(150.0).hint_text("new_key (e.g. catalogue)"));
+            ui.add(egui::TextEdit::singleline(&mut new_key).desired_width(150.0).hint_text(crate::i18n::tr(lang, "new_key (e.g. catalogue)")));
             if ui.button(format!("+ {}", crate::i18n::tr(lang, "Add Key"))).clicked() && !new_key.trim().is_empty() {
                 sheet.meta_kv.entry(new_key.trim().to_string()).or_default();
                 new_key.clear();

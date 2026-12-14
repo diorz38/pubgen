@@ -174,11 +174,12 @@ fn export_workspace_xlsx_to(app: &mut DesignApp, save_path: &Path) -> Result<Val
         assets,
         warnings: Vec::new(),
     };
-    pubgen_core::excel_export::export_workbook(&draft, save_path).map_err(|e| format!("Gagal mengekspor XLSX: {e}"))?;
+    pubgen_core::excel_export::export_workbook(&draft, save_path).map_err(|e| format!("Failed to export XLSX: {e}"))?;
 
     let path_str = save_path.to_string_lossy().to_string();
     let fname = save_path.file_name().and_then(|s| s.to_str()).unwrap_or("publication.xlsx");
-    orch.status_message = Some((format!("Manifest {fname} berhasil diekspor"), true));
+    let lang = app.ui.language.clone();
+    orch.status_message = Some((crate::i18n::tr(&lang, "Manifest {name} exported").replace("{name}", fname), true));
     crate::dock::pubgen::workspace::set_state(&ctx, orch);
     ctx.request_repaint();
     Ok(serde_json::json!({"exported": path_str}))
@@ -201,7 +202,7 @@ pub(crate) fn open_project(app: &mut DesignApp, p: &Value) -> Result<Value, Stri
     let p_path = Path::new(&path);
     let ext = p_path.extension().and_then(std::ffi::OsStr::to_str).map(|e| e.to_ascii_lowercase());
     if ext.as_deref() == Some("pubgen") {
-        let opened = pubgen_core::container::open_pubgen(p_path).map_err(|e| format!("Gagal membuka paket .pubgen: {e}"))?;
+        let opened = pubgen_core::container::open_pubgen(p_path).map_err(|e| format!("Failed to open .pubgen package: {e}"))?;
         remember_manifest(app, &path)?;
         if let Some(ctx) = app.egui_ctx.clone() {
             crate::dock::pubgen::workspace::sync_external_workspace(
@@ -429,7 +430,7 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
     let glossary = &opened.glossary;
     let content = &opened.content;
 
-    pubgen_core::container::save_pubgen(save_path, &manifest, &metadata, &glossary, &orch.tm, &content)
+    pubgen_core::container::save_pubgen(save_path, manifest, metadata, glossary, &orch.tm, content)
         .map_err(|e| format!("failed to save .pubgen package: {e}"))?;
 
     let path_str = save_path.to_string_lossy().to_string();
@@ -437,9 +438,10 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
 
     orch.is_dirty = false;
     let now = crate::dock::pubgen::workspace::format_now();
-    orch.execution_log.push(format!("[{now}] Paket publikasi berhasil diekspor ke {path_str}."));
+    let lang = app.ui.language.clone();
+    orch.execution_log.push(format!("[{now}] {}", crate::i18n::tr(&lang, "Publication package exported to {path}").replace("{path}", &path_str)));
     let fname = save_path.file_name().and_then(|s| s.to_str()).unwrap_or("publication.pubgen");
-    orch.status_message = Some((format!("Paket {fname} berhasil disimpan"), true));
+    orch.status_message = Some((crate::i18n::tr(&lang, "Package {name} saved").replace("{name}", fname), true));
     if !orch.recent_documents.contains(&path_str) {
         orch.recent_documents.insert(0, path_str.clone());
     }
@@ -626,7 +628,9 @@ pub(super) fn save_project_to(app: &mut DesignApp, path: &str) -> Result<Value, 
         if orch.has_active_workspace() {
             orch.is_dirty = false;
             let now = crate::dock::pubgen::workspace::format_now();
-            orch.execution_log.push(format!("[{now}] Proyek publikasi berhasil disimpan ke {path_str}."));
+            let lang = app.ui.language.clone();
+            orch.execution_log
+                .push(format!("[{now}] {}", crate::i18n::tr(&lang, "Publication project saved to {path}").replace("{path}", &path_str)));
             crate::dock::pubgen::workspace::set_state(ctx, orch);
         }
         ctx.request_repaint();

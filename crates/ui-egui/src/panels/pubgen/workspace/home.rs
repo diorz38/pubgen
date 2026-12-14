@@ -852,7 +852,7 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     let quota_popup = crate::dock::pubgen::with_state(ui.ctx(), |st| st.ai_quota_popup.take());
     if quota_popup.is_some() {
         let mut temp_st = crate::dock::pubgen::PubgenState { ai_quota_popup: quota_popup, ..Default::default() };
-        crate::dock::pubgen::widgets::ai_quota_popup_ui(&mut temp_st, ui, &t);
+        crate::dock::pubgen::widgets::ai_quota_popup_ui(&mut temp_st, ui, &t, &lang);
         if temp_st.ai_quota_popup.is_some() {
             crate::dock::pubgen::with_state(ui.ctx(), |st| st.ai_quota_popup = temp_st.ai_quota_popup);
         }
@@ -1088,7 +1088,7 @@ fn render_expanded_dock(
                 // T8: review the AI drafts before a compile; the pane owns the memory so Accept
                 // and Reject persist with the package.
                 let mut dirty = state.is_dirty;
-                crate::dock::pubgen::translate_stage::review_pane(ui, &mut state.tm, &mut dirty);
+                crate::dock::pubgen::translate_stage::review_pane(ui, &mut state.tm, &mut dirty, lang);
                 if dirty && !state.is_dirty {
                     for card in &mut state.cards {
                         if let Some(entry) = state.tm.lookup(&card.title)

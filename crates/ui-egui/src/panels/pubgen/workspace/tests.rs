@@ -350,8 +350,8 @@ fn test_card_kind_map_chart_and_rule_based_defaults() {
     assert_eq!(card.map_chart_type, "Choropleth");
     assert!(card.map_show_labels);
     assert!(card.map_show_legend);
-    assert_eq!(card.tag1, "Peta Tematik");
-    assert_eq!(card.tag2, "Halaman Baru");
+    assert_eq!(card.tag1, "Map Chart");
+    assert_eq!(card.tag2, "New Page");
 }
 
 #[test]
@@ -938,22 +938,22 @@ fn test_dynamic_dda_page_structure_cards() {
         // DIV must be Divider (Pembatas)
         let div_card = state.cards.iter().find(|c| c.chapter_id == "DIV").expect("DIV card exists");
         assert_eq!(div_card.kind, CardKind::Divider);
-        assert_eq!(div_card.tag1, "Pembatas");
+        assert_eq!(div_card.tag1, "Divider");
 
         // R02 must be Paragraph (Narrative)
         let r02_card = state.cards.iter().find(|c| c.chapter_id == "R02").expect("R02 card exists");
         assert_eq!(r02_card.kind, CardKind::Narrative);
-        assert_eq!(r02_card.tag1, "Paragraf");
+        assert_eq!(r02_card.tag1, "Paragraph");
 
         // 02_01 must be Table
         let t02_card = state.cards.iter().find(|c| c.chapter_id == "02_01").expect("02_01 card exists");
         assert_eq!(t02_card.kind, CardKind::Table);
-        assert_eq!(t02_card.tag1, "Tabel");
+        assert_eq!(t02_card.tag1, "Table");
 
         // C02_01 must be Image (Gambar) because file has C02_01.png and table/chart_type are empty
         let c02_card = state.cards.iter().find(|c| c.chapter_id == "C02_01").expect("C02_01 card exists");
         assert_eq!(c02_card.kind, CardKind::Image);
-        assert_eq!(c02_card.tag1, "Gambar");
+        assert_eq!(c02_card.tag1, "Image");
         assert!(c02_card.title.contains("Panjang Jalan"));
 
         // Verify end-to-end page generation produces DDA layout, not BRS
@@ -1288,7 +1288,7 @@ fn test_toc_card_layout_style_roundtrip_and_settings() {
     let mut toc_card = PublicationCard::new_with(CardKind::Toc, "Daftar Tabel", "List of Tables", "Manual", 3, true);
     toc_card.toc_style = "TOC Table".into();
     toc_card.toc_layout_style = 1; // TablePage (BPS Catalog)
-    toc_card.toc_columns = "2 Kolom".into();
+    toc_card.toc_columns = "2 column".into();
     toc_card.toc_hanging_indent = true;
     toc_card.toc_include_self = true;
     toc_card.toc_pair_bilingual = true;
@@ -1299,7 +1299,7 @@ fn test_toc_card_layout_style_roundtrip_and_settings() {
 
     assert_eq!(meta_card.settings.get("toc_style").and_then(|v| v.as_str()), Some("TOC Table"));
     assert_eq!(meta_card.settings.get("toc_layout_style").and_then(|v| v.as_u64()), Some(1));
-    assert_eq!(meta_card.settings.get("toc_columns").and_then(|v| v.as_str()), Some("2 Kolom"));
+    assert_eq!(meta_card.settings.get("toc_columns").and_then(|v| v.as_str()), Some("2 column"));
     assert_eq!(meta_card.settings.get("toc_hanging_indent").and_then(|v| v.as_bool()), Some(true));
     assert_eq!(meta_card.settings.get("toc_include_self").and_then(|v| v.as_bool()), Some(true));
     assert_eq!(meta_card.settings.get("toc_pair_bilingual").and_then(|v| v.as_bool()), Some(true));
@@ -1320,7 +1320,7 @@ fn test_toc_card_layout_style_roundtrip_and_settings() {
     let res_card = &restored_state.cards[0];
     assert_eq!(res_card.toc_style, "TOC Table");
     assert_eq!(res_card.toc_layout_style, 1, "toc_layout_style must be preserved as 1 (TablePage)");
-    assert_eq!(res_card.toc_columns, "2 Kolom");
+    assert_eq!(res_card.toc_columns, "2 column");
     assert!(res_card.toc_hanging_indent);
     assert!(res_card.toc_include_self);
     assert!(res_card.toc_pair_bilingual);

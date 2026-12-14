@@ -7,6 +7,12 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M5 W5.1 tuntas — setiap string UI pubgen lewat `i18n::tr` berkunci Inggris**:
+  - ***W5.1:*** Seluruh teks yang terlihat pengguna di `crates/ui-egui/src/panels/pubgen/**` kini memanggil `crate::i18n::tr(lang, "<English>")`. 875 literal kunci unik dipakai dan semuanya punya baris di `crates/ui-egui/src/i18n/id.rs` (1119 baris; 0 kunci hilang, 0 kunci ganda). Cabang ad-hoc `lang.starts_with("id")` sudah nol.
+  - ***Berkas tersentuh:*** `ai/setup_dialog.rs`, `ai/translate_job.rs`, `addons.rs`, `audit.rs`, `charts/dialog.rs`, `compile/project_io.rs`, `dialogs.rs`, `excel/panel.rs`, `mod.rs`, `translate_stage.rs`, `widgets.rs`, `workbook.rs`, dan `workspace/{card_modal,compile_modals,cover_sync,home,ingest,mod,panels,tests}.rs`; ditambah 16 baris katalog baru serta penyeragaman 4 kunci ber-escape (`\u{2026}`, `\u{2713}`) menjadi karakter literal agar cocok dengan katalog.
+  - ***Sengaja tetap Inggris (data, bukan teks UI):*** id/salt, path contoh, surel contoh, id model, URL, potongan format (`{:.0} pt`, `{label}: {val}mm`, `   page {pg}`), nama kertas (`A4 (210 x 297 mm)`), dan `"Kategori"` sebagai isi dokumen.
+  - ***8 lint clippy diperbaiki*** sekaligus: argumen berlebih pada `pubgen_dialog_modal` (`rtl` dihapus, arah dihitung di dalam), `&err`/`&id` berlebih pada dua `.replace`, dan lima deref berlebih di `widgets.rs`.
+  - ***Diverifikasi:*** `cargo test -p designcraft-ui-egui --features pubgen --lib i18n` 22 lulus; `cargo check -p designcraft-ui-egui --features pubgen` bersih; `cargo clippy -p designcraft-ui-egui --features pubgen --all-targets -- -D warnings` bersih; `cargo xtask pubgen-lints` OK (63 berkas, 453 swallowed, ui-egui 366/87); `cargo xtask layers` OK (28 crates).
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M1 W1.3 (`execute_plan`)**, **M3 W3.2/A3.1/A3.2 (`template.unknown` & `manifest.catalog` end-to-end)**, dan **pengetatan budget `pubgen-lints`**:
   - ***M1 W1.3:*** Mengimplementasikan `pubgen_compile::execute_plan(&mut dyn CompileHost, &CommandPlan)` di `crates/pubgen-compile/src/executor.rs` untuk seluruh 8 varian `PublicationOp` (`execute_plan_builds_cover_divider_and_toc`).
   - ***M3 W3.2:*** Templat sampul tak dikenal di `crates/pubgen-compile/src/cover.rs` kini memunculkan diagnostik `template.unknown` alih-alih diam-diam memilih gaya 0 (`unknown_cover_template_reports_template_unknown_diagnostic`).

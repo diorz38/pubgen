@@ -234,20 +234,20 @@ enum ReviewAction {
 ///
 /// A run leaves dozens–hundreds of drafts and the right dock's body is clipped to the panel, so the
 /// rows live in a vertical [`egui::ScrollArea`] like every sibling dock body.
-pub fn review_pane(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool) {
+pub fn review_pane(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool, lang: &str) {
     egui::ScrollArea::vertical().id_salt("pubgen_tm_review_scroll").auto_shrink([false, false]).show(ui, |ui| {
-        review_rows(ui, tm, dirty);
+        review_rows(ui, tm, dirty, lang);
     });
 }
 
 /// The pane's rows, grouped by role and laid out inside [`review_pane`]'s scroll area.
-fn review_rows(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool) {
+fn review_rows(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool, lang: &str) {
     let pending = tm.pending_review();
     if pending.is_empty() {
-        ui.label(egui::RichText::new("No AI drafts awaiting review.").color(ui.visuals().weak_text_color()));
+        ui.label(egui::RichText::new(crate::i18n::tr(lang, "No AI drafts awaiting review.")).color(ui.visuals().weak_text_color()));
         return;
     }
-    ui.label(egui::RichText::new(format!("{} AI draft(s) awaiting review", pending.len())).strong());
+    ui.label(egui::RichText::new(crate::i18n::tr(lang, "{} AI draft(s) awaiting review").replace("{}", &pending.len().to_string())).strong());
     ui.add_space(4.0);
 
     let root_id = ui.scope_id();
@@ -275,15 +275,18 @@ fn review_rows(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool) 
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let prefix = if is_expanded { "[-] " } else { "[+] " };
+                    let group_key = crate::i18n::tr(lang, "{prefix}{group} ({n})").replace("{prefix}", prefix).replace("{group}", group_label).replace("{n}", &items.len().to_string());
                     if ui
-                        .add(egui::Button::new(egui::RichText::new(format!("{prefix}{group_label} ({})", items.len())).strong()).frame(false))
+                        .add(egui::Button::new(egui::RichText::new(group_key).strong()).frame(false))
                         .clicked()
                     {
                         is_expanded = !is_expanded;
                         ui.data_mut(|d| d.insert_temp(collapse_id, is_expanded));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Reject All").on_hover_text(format!("Reject all {} drafts in {group_label}", items.len())).clicked() {
+                        let reject_tip =
+                            crate::i18n::tr(lang, "Reject all {n} drafts in {group}").replace("{n}", &items.len().to_string()).replace("{group}", group_label);
+                        if ui.button(crate::i18n::tr(lang, "Reject All")).on_hover_text(reject_tip).clicked() {
                             let to_reject = items
                                 .iter()
                                 .map(|item| {
@@ -293,7 +296,9 @@ fn review_rows(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool) 
                                 .collect();
                             action = Some(ReviewAction::RejectGroup(to_reject));
                         }
-                        if ui.button("Accept All").on_hover_text(format!("Accept all {} drafts in {group_label}", items.len())).clicked() {
+                        let accept_tip =
+                            crate::i18n::tr(lang, "Accept all {n} drafts in {group}").replace("{n}", &items.len().to_string()).replace("{group}", group_label);
+                        if ui.button(crate::i18n::tr(lang, "Accept All")).on_hover_text(accept_tip).clicked() {
                             let to_accept = items
                                 .iter()
                                 .map(|item| {
@@ -325,10 +330,10 @@ fn review_rows(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool) 
                     ui.data_mut(|d| d.insert_temp(buffer, draft.clone()));
                 }
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(!draft.trim().is_empty(), egui::Button::new("Accept")).clicked() {
+                    if ui.add_enabled(!draft.trim().is_empty(), egui::Button::new(crate::i18n::tr(lang, "Accept"))).clicked() {
                         action = Some(ReviewAction::Accept { source: item.source.clone(), target: draft.trim().to_string(), buffer });
                     }
-                    if ui.button("Reject").clicked() {
+                    if ui.button(crate::i18n::tr(lang, "Reject")).clicked() {
                         action = Some(ReviewAction::Reject { source: item.source, buffer });
                     }
                 });
@@ -963,7 +968,7 @@ mod tests {
         egui_kittest::Harness::builder()
             .with_size(egui::vec2(560.0, 400.0))
             .with_accessibility_check(false)
-            .build_ui_state(|ui, (tm, dirty): &mut (TranslationMemory, bool)| review_pane(ui, tm, dirty), (tm, false))
+            .build_ui_state(|ui, (tm, dirty): &mut (TranslationMemory, bool)| review_pane(ui, tm, dirty, ""), (tm, false))
     }
 
     #[test]
@@ -1128,7 +1133,7 @@ mod tests {
         let mut h = egui_kittest::Harness::builder()
             .with_size(egui::vec2(320.0, 400.0))
             .with_accessibility_check(false)
-            .build_ui_state(|ui, (tm, dirty): &mut (TranslationMemory, bool)| review_pane(ui, tm, dirty), (tm, false));
+            .build_ui_state(|ui, (tm, dirty): &mut (TranslationMemory, bool)| review_pane(ui, tm, dirty, ""), (tm, false));
         h.run();
         // Rows are laid out in memory even when clipped, so reachability is a *position*: the
         // first draft is inside the 400 px viewport and the last one is below it.

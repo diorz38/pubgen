@@ -27,7 +27,8 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
     }
     if replace_existing {
         let now = format_now();
-        state.execution_log.push(format!("[{now}] Menimpa data terjemahan yang ada untuk menerjemahkan ulang dengan AI."));
+        let lang = app.ui.language.clone();
+        state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(&lang, "Overwriting existing translation data to re-translate with AI.")));
         state.tm.entries.clear();
         for card in &mut state.cards {
             card.title_en.clear();
@@ -73,12 +74,16 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
     crate::dock::pubgen::translate_stage::store_glossary_hits(&draft, &mut tm, &glossary, &misses);
     state.tm = tm;
     state.translate_reused = plan.reused;
+    let lang = app.ui.language.clone();
     if misses.is_empty() {
         // Everything resolved locally: no request leaves the machine.
         let now = format_now();
         state.execution_log.push(format!("[{now}] Translated 0 unit(s), reused {}, skipped 0, failed 0.", plan.reused));
-        state.status_message =
-            Some((format!("Semua data terjemahan sudah lengkap ({} item dari memori) — tidak ada kuota AI yang digunakan.", plan.reused), true));
+        state.status_message = Some((
+            crate::i18n::tr(&lang, "All translations are already complete ({n} items from memory) — no AI quota was used.")
+                .replace("{n}", &plan.reused.to_string()),
+            true,
+        ));
         state.is_dirty = true;
         crate::dock::pubgen::with_state(ctx, |pubgen_st| {
             crate::dock::pubgen::translate_stage::seed_pubgen_state(pubgen_st, &state.tm);
@@ -86,7 +91,7 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
         return;
     }
     let Some(cfg) = crate::dock::pubgen::ai::backend_config_from_prefs(app) else {
-        state.status_message = Some(("Tidak ada penyedia AI yang dikonfigurasi (Pengaturan AI).".into(), false));
+        state.status_message = Some((crate::i18n::tr(&lang, "No AI provider configured (AI Settings).").to_string(), false));
         return;
     };
     let pairs = glossary.prompt_pairs();
@@ -94,7 +99,8 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
     state.translate_units = misses;
     state.translate_glossary_pairs = pairs.clone();
     state.translate_job = Some(crate::dock::pubgen::ai::TranslateJob::spawn(&cfg, requests, pairs, ctx.clone()));
-    state.status_message = Some((format!("Menerjemahkan {} unit dengan AI…", state.translate_units.len()), true));
+    state.status_message =
+        Some((crate::i18n::tr(&lang, "Translating {n} units with AI…").replace("{n}", &state.translate_units.len().to_string()), true));
 }
 
 /// Poll the worksheet translation job (T7): restore the masked outputs, reject any
@@ -105,7 +111,8 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
     let mut scratch = crate::dock::pubgen::PubgenState::default();
     let _ok = job.poll(&mut scratch);
     if !job.finished {
-        state.status_message = Some((format!("Menerjemahkan dengan AI… {}/{}", job.done, job.total), true));
+        let lang = app.ui.language.clone();
+        state.status_message = Some((format!("{} {}/{}", crate::i18n::tr(&lang, "Translating with AI…"), job.done, job.total), true));
         state.translate_job = Some(job);
         return;
     }
@@ -167,8 +174,9 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
     if res.glossary_fixes > 0 {
         state.execution_log.push(format!("[{now}] Glossary enforced {} replacement(s) on AI output.", res.glossary_fixes));
     }
+    let lang = app.ui.language.clone();
     state.status_message = Some((
-        format!("Terjemahan selesai: {} unit, {} daur ulang, {} gagal{quota_suffix}", res.translated, state.translate_reused, res.failed.len()),
+        format!("{} {}{quota_suffix}", crate::i18n::tr(&lang, "Translation finished:"), crate::i18n::tr(&lang, "{n} unit(s) translated, {reused} reused, {failed} failed.").replace("{n}", &res.translated.to_string()).replace("{reused}", &state.translate_reused.to_string()).replace("{failed}", &res.failed.len().to_string())),
         res.failed.is_empty(),
     ));
     state.is_dirty = true;
@@ -194,14 +202,7 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
 /// workbook file on disk.
 fn strip_cover_prefix(title: &str) -> String {
     let trimmed = title.trim();
-    for prefix in [
-        "Sampul Rilis:",
-        "Sampul Publikasi:",
-        "Sampul:",
-        "Cover Release:",
-        "Publication Cover:",
-        "Cover:",
-    ] {
+    for prefix in ["Sampul Rilis:", "Sampul Publikasi:", "Sampul:", "Cover Release:", "Publication Cover:", "Cover:"] {
         if let Some(rest) = trimmed.get(..prefix.len()).filter(|head| head.eq_ignore_ascii_case(prefix)).and_then(|_| trimmed.get(prefix.len()..)) {
             return rest.trim().to_string();
         }
@@ -264,6 +265,7 @@ pub(super) fn compile_workspace_with_diagnostics(
     Ok((msg, outcome.diagnostics))
 }
 
+#[cfg(test)]
 pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceState) -> Result<String, String> {
     compile_workspace_with_diagnostics(app, state).map(|(msg, _)| msg)
 }
@@ -509,12 +511,8 @@ pub(super) fn render_compile_progress_modal(
                     let page_idx = prog.current_page;
                     let _ = crate::panels::pages::prewarm_page_thumbnail(app, ctx, page_idx);
                     prog.current_page += 1;
-                    prog.status_text = format!(
-                        "{} ({}/{})",
-                        crate::i18n::tr(lang, "Building page preview cache…"),
-                        prog.current_page,
-                        prog.total_pages
-                    );
+                    prog.status_text =
+                        format!("{} ({}/{})", crate::i18n::tr(lang, "Building page preview cache…"), prog.current_page, prog.total_pages);
                     ctx.request_repaint();
                 } else {
                     // All pages pre-warmed!
@@ -754,7 +752,7 @@ pub(super) fn render_translate_guard_dialog(
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(
-                        RichText::new(format!("{}… {}/{}", crate::i18n::tr(lang, "Menerjemahkan dengan AI"), done, total))
+                        RichText::new(format!("{} {}/{}", crate::i18n::tr(lang, "Translating with AI…"), done, total))
                             .font(semibold(11.5))
                             .color(t.accent),
                     );
@@ -805,11 +803,7 @@ pub(super) fn render_translate_guard_dialog(
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let cancel_label = if is_translating {
-                        crate::i18n::tr(lang, "Batal")
-                    } else {
-                        crate::i18n::tr(lang, "Cancel")
-                    };
+                    let cancel_label = crate::i18n::tr(lang, "Cancel");
                     if ui.button(cancel_label).clicked() {
                         if is_translating {
                             if let Some(job) = &state.translate_job {

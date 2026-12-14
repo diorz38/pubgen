@@ -502,14 +502,15 @@ pub fn execute_download_csv_zip(app: &mut DesignApp, st: &mut PubgenState) -> Re
 }
 
 pub(crate) fn master_excel_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
-    section(ui, crate::i18n::tr(&app.ui.language, "1. Data Source & Generate (Master Excel)"), true);
+    let lang = app.ui.language.clone();
+    section(ui, crate::i18n::tr(&lang, "1. Data Source & Generate (Master Excel)"), true);
 
     let tip_excel = "Convert a multi-sheet Excel file (.xlsx) into 1 catalog CSV for Page from CSV + individual table CSVs (with auto-merged headers). \
         A sheet named COVER supplies the Publication Cover values (style, title1, title2, year, volume, no_catalogue, ISSN, office_name, image_1, image_lanscape, office_logo)";
-    ui.checkbox(&mut st.excel_auto_generate, "Auto-generate pages, tables & cover from sheets")
-        .on_hover_text("When checked, picking an Excel file automatically runs 'Page from CSV', inserts each sheet's table with default options, and generates the cover page before Page 1 from the COVER sheet");
+    ui.checkbox(&mut st.excel_auto_generate, crate::i18n::tr(&lang, "Auto-generate pages, tables & cover from sheets"))
+        .on_hover_text(crate::i18n::tr(&lang, "When checked, picking an Excel file automatically runs 'Page from CSV', inserts each sheet's table with default options, and generates the cover page before Page 1 from the COVER sheet"));
 
-    let resp_excel = primary_outline_button(ui, t, "Excel to CSV Data (.xlsx)…", full_width(ui)).on_hover_text(tip_excel);
+    let resp_excel = primary_outline_button(ui, t, crate::i18n::tr(&lang, "Excel to CSV Data (.xlsx)…"), full_width(ui)).on_hover_text(tip_excel);
     if resp_excel.clicked() {
         let ctx = ui.ctx().clone();
         let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::Document, move |app, path| {
@@ -545,7 +546,7 @@ pub(crate) fn master_excel_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
         let name = std::path::Path::new(&st.card1_path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| st.card1_path.clone());
         (format!("Active: {name} ({} records)", st.card1_records.len()), t.text)
     } else {
-        (crate::i18n::tr(&app.ui.language, "No Excel file loaded").to_string(), t.text_dim)
+        (crate::i18n::tr(&lang, "No Excel file loaded").to_string(), t.text_dim)
     };
     ui.add(egui::Label::new(RichText::new(active_label).size(11.0).color(active_color)).truncate());
 
@@ -553,7 +554,7 @@ pub(crate) fn master_excel_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
     let zip_label = if !st.generated_zip_name.is_empty() {
         format!("Download {}…", st.generated_zip_name)
     } else {
-        "Download Generated CSVs as ZIP…".to_string()
+        crate::i18n::tr(&lang, "Download Generated CSVs as ZIP…").to_string()
     };
     if outline_button(ui, &zip_label, full_width(ui)).on_hover_text(tip_zip).clicked() {
         let res = execute_download_csv_zip(app, st);
