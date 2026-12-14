@@ -165,18 +165,20 @@ fn setting_str<'a>(card: &'a PublicationCard, key: &str) -> Option<&'a str> {
     card.settings.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
 }
 
-fn resolve_style(metadata: &PublicationMetadata, card: &PublicationCard) -> usize {
-    if let Some(idx) = card.settings.get("cover_style").and_then(Value::as_u64).map(|v| v as usize)
-        && idx < CANONICAL_TEMPLATES.len()
-    {
-        return idx;
+fn resolve_style(metadata: &PublicationMetadata, card: &PublicationCard) -> Result<usize, String> {
+    if let Some(idx) = card.settings.get("cover_style").and_then(Value::as_u64).map(|v| v as usize) {
+        if idx < CANONICAL_TEMPLATES.len() {
+            return Ok(idx);
+        }
+        return Err(format!("unknown cover style index {idx}"));
     }
-    if let Some(raw) = setting_str(card, "cover_style").or_else(|| setting_str(card, "template"))
-        && let Some(idx) = cover_style_index(raw)
-    {
-        return idx;
+    if let Some(raw) = setting_str(card, "cover_style").or_else(|| setting_str(card, "template")) {
+        if let Some(idx) = cover_style_index(raw) {
+            return Ok(idx);
+        }
+        return Err(format!("unknown cover template '{raw}'"));
     }
-    if metadata.profile_id == "bps_brs" { BRS_STYLE } else { 0 }
+    Ok(if metadata.profile_id == "bps_brs" { BRS_STYLE } else { 0 })
 }
 
 fn resolve_asset_path(stage: &StagedProject, raw: &str) -> Option<String> {
@@ -209,7 +211,19 @@ pub(crate) fn draw_cover(
         return draw_plain_cover(host, metadata);
     }
 
-    let style = resolve_style(metadata, card);
+    let style = match resolve_style(metadata, card) {
+        Ok(style) => style,
+        Err(reason) => {
+            outcome.diagnostics.push(DiagnosticItem {
+                severity: DiagnosticSeverity::Warning,
+                stage: "cover".into(),
+                code: "template.unknown".into(),
+                card: Some(card.id.clone()),
+                message: format!("card {} ({}) was rendered as a plain title page: {reason}", card.id, card.title),
+            });
+            return draw_plain_cover(host, metadata);
+        }
+    };
     let tpl_file = CANONICAL_TEMPLATES
         .get(style)
         .and_then(|rel| resolve_template_path(rel))

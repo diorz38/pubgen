@@ -18,6 +18,6 @@ pub mod host;
 pub mod stage;
 
 pub use build::{BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, report_to_json};
-pub use executor::{ExecOutcome, execute_project};
+pub use executor::{ExecOutcome, execute_plan, execute_project};
 pub use host::{CompileHost, HeadlessHost};
 pub use stage::StagedProject;

@@ -1005,3 +1005,139 @@ fn channels_are_not_written_for_an_incomplete_publication() {
     assert!(report.outputs.html.is_none(), "no HTML may be written for an incomplete publication");
     assert!(report.errors.iter().any(|error| error.contains("the EPUB was not written")), "the EPUB skip must be named: {:?}", report.errors);
 }
+
+// M1 W1.3: `execute_plan` executes a `CommandPlan` directly against a `CompileHost`.
+#[test]
+fn execute_plan_builds_cover_divider_and_toc() {
+    let mut plan = pubgen_core::CommandPlan::new();
+    plan.push(pubgen_core::PublicationOp::CreateCover {
+        title: "Publikasi Rencana".into(),
+        subtitle: "2026".into(),
+        release_no: "01/2026".into(),
+        agency: "BPS".into(),
+    });
+    plan.push(pubgen_core::PublicationOp::CreateDivider { chapter: 1, title: "Bab 01 Pendahuluan".into() });
+    plan.push(pubgen_core::PublicationOp::GenerateToc { title: "Daftar Isi".into(), style: "TOC Paragraph".into() });
+
+    let mut host = pubgen_compile::HeadlessHost::new().with_fixed_now(0);
+    let outcome = pubgen_compile::execute_plan(&mut host, &plan).unwrap_or_else(|e| panic!("execute_plan failed: {e}"));
+    assert!(outcome.pages >= 2, "cover + divider must produce at least 2 pages, got {}", outcome.pages);
+    assert_eq!(outcome.chapters.len(), 1);
+    assert_eq!(outcome.chapters[0].title, "Bab 01 Pendahuluan");
+}
+
+// M3 W3.2: an unknown cover template id surfaces `template.unknown` instead of silently picking style 0.
+#[test]
+fn unknown_cover_template_reports_template_unknown_diagnostic() {
+    let scratch = Scratch::new("unknown-template");
+    let mut cov = card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul");
+    cov.settings.insert("template".into(), serde_json::json!("nonexistent_template_xyz"));
+    let report = build_publication(&scratch, "unknown-tpl", vec![cov], ProjectContent::default());
+    assert!(
+        report.diagnostics.iter().any(|d| d.code == "template.unknown" && d.card.as_deref() == Some("COV")),
+        "expected template.unknown diagnostic for COV, got: {:?}",
+        report.diagnostics
+    );
+}
+
+// M3 A3.1: two builds with reordered catalog columns and matching explicit CatalogMapping produce
+// identical page counts and identical textHash.
+#[test]
+fn reordered_catalog_with_explicit_mapping_yields_identical_pages_and_text_hash() {
+    let scratch = Scratch::new("reordered-catalog");
+    let mut mapping = pubgen_core::catalog::CatalogMapping::default();
+    for (role, col) in [
+        (pubgen_core::catalog::CatalogRole::Kind, "type"),
+        (pubgen_core::catalog::CatalogRole::Number, "number"),
+        (pubgen_core::catalog::CatalogRole::Title, "title"),
+        (pubgen_core::catalog::CatalogRole::File, "file"),
+        (pubgen_core::catalog::CatalogRole::Template, "template"),
+        (pubgen_core::catalog::CatalogRole::TitleEn, "title_en"),
+        (pubgen_core::catalog::CatalogRole::FileEn, "file_en"),
+        (pubgen_core::catalog::CatalogRole::Note, "note"),
+    ] {
+        mapping.set(role, col);
+    }
+
+    let build_with_catalog = |name: &str, catalog_csv: &[u8]| -> pubgen_core::CompileReport {
+        let mut content = ProjectContent::default();
+        content.csv.push(("catalog.csv".into(), catalog_csv.to_vec()));
+        content.csv.push(("T1.csv".into(), b"Wilayah;Nilai\nJawa Barat;72,4\n".to_vec()));
+        let metadata = PublicationMetadata {
+            profile_id: "bps_brs".into(),
+            layout: PageLayout::Double,
+            language: Language::Id,
+            title: "Uji Katalog".into(),
+            title_en: None,
+            cards: vec![
+                card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul"),
+                card("T1", CardKind::Table, CardScope::NewPage, Some("csv/T1.csv"), "Tabel 1"),
+            ],
+            extra: Default::default(),
+        };
+        let manifest = ProjectManifest {
+            format_version: PUBGEN_FORMAT_VERSION,
+            name: "Uji Katalog".into(),
+            template: false,
+            slots: Vec::new(),
+            catalog: Some(mapping.clone()),
+        };
+        let path = scratch.path().join(format!("{name}.pubgen"));
+        if let Err(e) = save_pubgen(&path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content) {
+            panic!("save_pubgen failed: {e}");
+        }
+        let options = BuildOptions { out_dir: scratch.path().join(format!("dist-{name}")), fixed_now: Some(0), ..Default::default() };
+        build_project(&path, &options).unwrap_or_else(|e| panic!("build {name} failed: {e}"))
+    };
+
+    let normal = build_with_catalog("normal", b"type,number,title,file,template,title_en,file_en,note\ntable,1,Tabel 1,csv/T1.csv,,,,\n");
+    let shuffled = build_with_catalog("shuffled", b"note,file_en,title_en,template,file,title,number,type\n,,,,csv/T1.csv,Tabel 1,1,table\n");
+
+    assert_eq!(normal.pages, shuffled.pages, "page count must match for reordered catalog");
+    assert_eq!(normal.text_hash, shuffled.text_hash, "textHash must match for reordered catalog");
+    assert!(normal.diagnostics.is_empty(), "valid mapping must emit no diagnostics: {:?}", normal.diagnostics);
+    assert!(shuffled.diagnostics.is_empty(), "shuffled valid mapping must emit no diagnostics: {:?}", shuffled.diagnostics);
+}
+
+// M3 A3.2: removing a required role from manifest.catalog surfaces `catalog.missingColumn` in
+// CompileReport.diagnostics and blocks PDF export.
+#[test]
+fn missing_catalog_role_surfaces_catalog_missing_column_in_compile_report() {
+    let scratch = Scratch::new("missing-catalog-role");
+    let mut mapping = pubgen_core::catalog::CatalogMapping::default();
+    mapping.set(pubgen_core::catalog::CatalogRole::Kind, "type");
+    // Deliberately omit required roles (file, number, title, etc.).
+
+    let mut content = ProjectContent::default();
+    content.csv.push(("catalog.csv".into(), b"type,title\ntable,Tabel 1\n".to_vec()));
+    let metadata = PublicationMetadata {
+        profile_id: "bps_brs".into(),
+        layout: PageLayout::Double,
+        language: Language::Id,
+        title: "Uji Katalog Hilang".into(),
+        title_en: None,
+        cards: vec![card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul")],
+        extra: Default::default(),
+    };
+    let manifest = ProjectManifest {
+        format_version: PUBGEN_FORMAT_VERSION,
+        name: "Uji Katalog Hilang".into(),
+        template: false,
+        slots: Vec::new(),
+        catalog: Some(mapping),
+    };
+    let path = scratch.path().join("missing-role.pubgen");
+    if let Err(e) = save_pubgen(&path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content) {
+        panic!("save_pubgen failed: {e}");
+    }
+    let options = BuildOptions { out_dir: scratch.path().join("dist"), fixed_now: Some(0), ..Default::default() };
+    let report = build_project(&path, &options).unwrap_or_else(|e| panic!("build failed: {e}"));
+
+    assert!(
+        report.diagnostics.iter().any(|d| d.code == pubgen_core::catalog::CATALOG_MISSING_COLUMN),
+        "expected catalog.missingColumn in CompileReport.diagnostics, got: {:?}",
+        report.diagnostics
+    );
+    assert!(report.outputs.pdf.is_none(), "no PDF should be written when catalog mapping is invalid");
+    assert_eq!(report.status, "failed");
+}

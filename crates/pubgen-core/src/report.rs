@@ -99,7 +99,7 @@ impl DiagnosticItem {
     /// True for content the project could not supply: the publication is incomplete, so no PDF that
     /// looks finished may be handed out.
     pub fn blocks_export(&self) -> bool {
-        self.code.starts_with("input.")
+        self.code.starts_with("input.") || self.code == crate::catalog::CATALOG_MISSING_COLUMN
     }
 }
 

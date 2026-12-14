@@ -116,6 +116,7 @@ pub fn execute_project(host: &mut dyn CompileHost, project: &OpenedProject, stag
     }
 
     let mut outcome = ExecOutcome::default();
+    validate_catalog_mapping(project, stage, &mut outcome);
     let mut placed_any = false;
     let mut chapter_starts: Vec<(String, usize)> = Vec::new();
     for card in &metadata.cards {
@@ -145,6 +146,215 @@ pub fn execute_project(host: &mut dyn CompileHost, project: &OpenedProject, stag
     for (index, (title, start)) in chapter_starts.iter().enumerate() {
         let end = chapter_starts.get(index + 1).map_or(pages + 1, |(_, next)| *next);
         outcome.chapters.push(ChapterReport { chapter: (index as u32) + 1, title: title.clone(), pages: end.saturating_sub(*start).max(1) });
+    }
+    outcome.pages = pages;
+    Ok(outcome)
+}
+
+/// Validates an explicit `manifest.catalog` mapping against any staged catalog CSV (M3 A3.1/A3.2).
+fn validate_catalog_mapping(project: &OpenedProject, stage: &StagedProject, outcome: &mut ExecOutcome) {
+    let Some(mapping) = project.manifest.catalog.as_ref() else { return };
+    let candidate = ["csv/catalog.csv", "catalog.csv"].into_iter().find(|rel| stage.path(rel).is_file());
+    let Some(rel) = candidate else { return };
+    let Ok(bytes) = fs::read(stage.path(rel)) else { return };
+    let Ok(text) = String::from_utf8(bytes) else { return };
+    let grid = parse_csv_content_with_delim(&text, detect_delimiter(&text));
+    let Some(headers) = grid.first() else { return };
+    if let Err(err) = mapping.resolve(rel, headers) {
+        let message = err.to_string();
+        outcome.diagnostics.push(DiagnosticItem {
+            severity: DiagnosticSeverity::Error,
+            stage: "catalog".into(),
+            message: message.clone(),
+            code: err.code.into(),
+            card: None,
+        });
+        outcome.warnings.push(message);
+    }
+}
+
+/// Executes a `CommandPlan` directly against `host` (roadmap M1 W1.3).
+pub fn execute_plan(host: &mut dyn CompileHost, plan: &pubgen_core::CommandPlan) -> Result<ExecOutcome, String> {
+    if host.doc().is_none() {
+        run(host, "file.new", json!({"pages": 1, "facingPages": true, "title": "Publication"}))?;
+    }
+    ensure_style(host, "Heading 1", 24.0)?;
+    ensure_style(host, "Heading 2", 18.0)?;
+
+    let mut outcome = ExecOutcome::default();
+    let mut placed_any = false;
+    let mut chapter_starts: Vec<(u32, String, usize)> = Vec::new();
+
+    for op in &plan.ops {
+        match op {
+            pubgen_core::PublicationOp::CreateCover { title, subtitle, release_no, agency } => {
+                let (spread, rect) = page_rect(host, false)?;
+                let mut text = title.clone();
+                for extra in [subtitle, release_no, agency] {
+                    if !extra.trim().is_empty() {
+                        text.push('\n');
+                        text.push_str(extra.trim());
+                    }
+                }
+                run(host, "frame.create", json!({"spread": {"kind": "doc", "index": spread}, "rect": rect, "content": "text", "text": text, "caret": false}))?;
+                clear_selection(host)?;
+                placed_any = true;
+            }
+            pubgen_core::PublicationOp::CreateDivider { chapter, title } => {
+                if placed_any {
+                    run(host, "layout.pages.insert", json!({"count": 1}))?;
+                }
+                let (spread, rect) = page_rect(host, true)?;
+                run(host, "frame.create", json!({"spread": {"kind": "doc", "index": spread}, "rect": rect, "content": "text", "text": title}))?;
+                run(host, "style.paragraph.apply", json!({"name": "Heading 1"}))?;
+                clear_selection(host)?;
+                chapter_starts.push((*chapter, title.clone(), page_count(host)));
+                placed_any = true;
+            }
+            pubgen_core::PublicationOp::InsertStory { source, autoflow } => {
+                match fs::read(source) {
+                    Ok(bytes) => {
+                        let name = source.file_name().and_then(|n| n.to_str()).unwrap_or("story.rtf");
+                        if let Err(err) = place_bytes(host, &bytes, name, *autoflow) {
+                            outcome.diagnostics.push(DiagnosticItem {
+                                severity: DiagnosticSeverity::Warning,
+                                stage: "narrative".into(),
+                                message: err,
+                                code: "card.failed".into(),
+                                card: None,
+                            });
+                        }
+                    }
+                    Err(err) => {
+                        outcome.diagnostics.push(DiagnosticItem {
+                            severity: DiagnosticSeverity::Error,
+                            stage: "narrative".into(),
+                            message: format!("cannot read {}: {err}", source.display()),
+                            code: "input.missing".into(),
+                            card: None,
+                        });
+                    }
+                }
+                placed_any = true;
+            }
+            pubgen_core::PublicationOp::InsertTable { source, .. } => {
+                match fs::read(source) {
+                    Ok(bytes) => match TableData::from_csv_bytes(&bytes) {
+                        Ok(data) => {
+                            let headers = data.stacked_leaf_headers_id();
+                            let columns = headers.len().max(data.rows.iter().map(Vec::len).max().unwrap_or(0)).max(1);
+                            let has_header = headers.iter().any(|h| !h.trim().is_empty());
+                            let mut grid: Vec<Vec<String>> = Vec::new();
+                            if has_header {
+                                let mut row = headers;
+                                row.resize(columns, String::new());
+                                grid.push(row);
+                            }
+                            for row in &data.rows {
+                                let mut row = row.clone();
+                                row.resize(columns, String::new());
+                                grid.push(row);
+                            }
+                            if grid.is_empty() {
+                                grid.push(vec![String::new(); columns]);
+                            }
+                            let (spread, rect) = page_rect(host, true)?;
+                            run(host, "frame.create", json!({"spread": {"kind": "doc", "index": spread}, "rect": rect, "content": "text", "caret": true}))?;
+                            let created = run(host, "table.insert", json!({"rows": grid.len(), "cols": columns, "headerRows": usize::from(has_header)}))?;
+                            if let Some(table_id) = created.get("table") {
+                                for (r, row) in grid.iter().enumerate() {
+                                    for (c, cell) in row.iter().enumerate() {
+                                        if !cell.trim().is_empty() {
+                                            run(host, "table.setCell", json!({"table": table_id, "row": r, "col": c, "text": cell}))?;
+                                        }
+                                    }
+                                }
+                            }
+                            clear_selection(host)?;
+                        }
+                        Err(err) => {
+                            outcome.diagnostics.push(DiagnosticItem {
+                                severity: DiagnosticSeverity::Warning,
+                                stage: "table".into(),
+                                message: format!("{}: {err}", source.display()),
+                                code: "card.failed".into(),
+                                card: None,
+                            });
+                        }
+                    },
+                    Err(err) => {
+                        outcome.diagnostics.push(DiagnosticItem {
+                            severity: DiagnosticSeverity::Error,
+                            stage: "table".into(),
+                            message: format!("cannot read {}: {err}", source.display()),
+                            code: "input.missing".into(),
+                            card: None,
+                        });
+                    }
+                }
+                placed_any = true;
+            }
+            pubgen_core::PublicationOp::InsertChart { spec_json } => {
+                match serde_json::from_str::<ChartData>(spec_json) {
+                    Ok(data) => {
+                        let (spread, rect) = page_rect(host, true)?;
+                        let drawn = host
+                            .session_mut()
+                            .ok_or_else(|| "host keeps no engine session".to_string())
+                            .and_then(|session| crate::chart::draw(session, spread, rect, &data, false, "Inter"));
+                        if let Err(err) = drawn {
+                            outcome.diagnostics.push(DiagnosticItem {
+                                severity: DiagnosticSeverity::Warning,
+                                stage: "charts".into(),
+                                message: err,
+                                code: "card.failed".into(),
+                                card: None,
+                            });
+                        } else {
+                            clear_selection(host)?;
+                        }
+                    }
+                    Err(err) => {
+                        outcome.diagnostics.push(DiagnosticItem {
+                            severity: DiagnosticSeverity::Warning,
+                            stage: "charts".into(),
+                            message: format!("invalid chart spec JSON: {err}"),
+                            code: "card.failed".into(),
+                            card: None,
+                        });
+                    }
+                }
+                placed_any = true;
+            }
+            pubgen_core::PublicationOp::GenerateToc { title, .. } => {
+                let page = page_count(host).max(1);
+                let toc_title = if title.trim().is_empty() { "Daftar Isi" } else { title.trim() };
+                run(host, "toc.generate", json!({"styles": ["Heading 1", "Heading 2"], "title": toc_title, "pageNumbers": true, "page": page}))?;
+                clear_selection(host)?;
+                placed_any = true;
+            }
+            pubgen_core::PublicationOp::ApplyHeaderFooter { header_text, footer_text } => {
+                let mut params = json!({"sided": "double", "scope": "all"});
+                if let Some(obj) = params.as_object_mut() {
+                    if !header_text.trim().is_empty() {
+                        obj.insert("header".into(), json!({"left": header_text}));
+                    }
+                    if !footer_text.trim().is_empty() {
+                        obj.insert("footer".into(), json!({"left": footer_text}));
+                    }
+                }
+                run(host, "layout.headerFooter.apply", params)?;
+            }
+            pubgen_core::PublicationOp::ExportPdf { destination } => {
+                run(host, "file.exportPdf", json!({"path": destination.to_string_lossy()}))?;
+            }
+        }
+    }
+
+    let pages = page_count(host);
+    for (index, (chapter, title, start)) in chapter_starts.iter().enumerate() {
+        let end = chapter_starts.get(index + 1).map_or(pages + 1, |(_, _, next)| *next);
+        outcome.chapters.push(ChapterReport { chapter: *chapter, title: title.clone(), pages: end.saturating_sub(*start).max(1) });
     }
     outcome.pages = pages;
     Ok(outcome)

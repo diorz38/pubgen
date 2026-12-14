@@ -7,6 +7,11 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M1 W1.3 (`execute_plan`)**, **M3 W3.2/A3.1/A3.2 (`template.unknown` & `manifest.catalog` end-to-end)**, dan **pengetatan budget `pubgen-lints`**:
+  - ***M1 W1.3:*** Mengimplementasikan `pubgen_compile::execute_plan(&mut dyn CompileHost, &CommandPlan)` di `crates/pubgen-compile/src/executor.rs` untuk seluruh 8 varian `PublicationOp` (`execute_plan_builds_cover_divider_and_toc`).
+  - ***M3 W3.2:*** Templat sampul tak dikenal di `crates/pubgen-compile/src/cover.rs` kini memunculkan diagnostik `template.unknown` alih-alih diam-diam memilih gaya 0 (`unknown_cover_template_reports_template_unknown_diagnostic`).
+  - ***M3 A3.1/A3.2:*** `execute_project` kini memvalidasi `manifest.catalog` terhadap `catalog.csv` bertahap; peran wajib yang hilang memunculkan `catalog.missingColumn` di `CompileReport.diagnostics` dan memblokir ekspor PDF (`DiagnosticItem::blocks_export`). Diuji end-to-end dengan `reordered_catalog_with_explicit_mapping_yields_identical_pages_and_text_hash` dan `missing_catalog_role_surfaces_catalog_missing_column_in_compile_report` (total 2 + 27 test `pubgen-compile` lulus).
+  - ***M4 W4.1:*** Budget `xtask/src/pubgen_lints.rs` untuk `crates/ui-egui/src/panels/pubgen` diturunkan dari `372/101` menjadi `366/87`.
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M2 W2.5 / A2.5 tuntas (`textHash` + reload `.designcraft`)**:
   - ***`CompileReport.textHash`:*** Menambahkan `pubgen_core::report::compute_text_hash` (SHA-256 deterministik dari seluruh teks story dan sel tabel yang diurutkan) dan field opsional `textHash` pada `CompileReport`, diisi otomatis oleh `pubgen_compile::build_project`.
   - ***Golden test A2.5:*** `brs-mini/expected.json` kini menyimpan `textHash`; `golden_fixture_matches_its_expected_report_and_pdf` memverifikasi kesamaan `textHash` dan memuat ulang berkas `.designcraft` hasil build pada `HeadlessHost` baru melalui `file.open` untuk memastikan jumlah halaman identik.
