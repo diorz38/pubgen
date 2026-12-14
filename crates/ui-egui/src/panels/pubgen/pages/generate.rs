@@ -52,10 +52,10 @@ struct CatalogCols {
     template: usize,
     title_en: usize,
     file_en: usize,
-    theme: usize,
-    section: usize,
-    section_en: usize,
-    table_footer: usize,
+    theme: Option<usize>,
+    section: Option<usize>,
+    section_en: Option<usize>,
+    table_footer: Option<usize>,
 }
 
 impl CatalogCols {
@@ -65,15 +65,19 @@ impl CatalogCols {
             template: effective_col(st.card1_template_col, &st.card1_headers, &["template"], 4),
             title_en: effective_col(st.card1_title_en_col, &st.card1_headers, &["title_en", "titleen"], 5),
             file_en: effective_col(st.card1_file_en_col, &st.card1_headers, &["file_en", "fileen"], 6),
-            theme: effective_col(999, &st.card1_headers, &["theme", "themes", "table_theme", "tabletheme", "color", "colortheme", "warna"], 999),
-            section: effective_col(999, &st.card1_headers, &["section", "subtitle", "subbab", "subjudul"], 999),
-            section_en: effective_col(
-                999,
+            theme: super::super::csv::optional_col(
+                &st.card1_headers,
+                &["theme", "themes", "table_theme", "tabletheme", "color", "colortheme", "warna"],
+            ),
+            section: super::super::csv::optional_col(&st.card1_headers, &["section", "subtitle", "subbab", "subjudul"]),
+            section_en: super::super::csv::optional_col(
                 &st.card1_headers,
                 &["section_en", "sectionen", "subtitle_en", "subtitleen", "subbaben", "subjudulen"],
-                999,
             ),
-            table_footer: effective_col(999, &st.card1_headers, &["table_footer", "tablefooter", "apply_table_footer", "footer"], 999),
+            table_footer: super::super::csv::optional_col(
+                &st.card1_headers,
+                &["table_footer", "tablefooter", "apply_table_footer", "footer"],
+            ),
         }
     }
 }
@@ -365,12 +369,12 @@ fn build_row_ctx<'a>(st: &PubgenState, cols: &CatalogCols, row: &'a [String], pa
     let title_val = row.get(st.card1_title_col.min(2)).map(String::as_str).unwrap_or("").trim();
     let title_en_val = row.get(cols.title_en).map(String::as_str).unwrap_or("").trim();
     let file_en_val = row.get(cols.file_en).map(String::as_str).unwrap_or("").trim();
-    let theme_val = row.get(cols.theme).map(String::as_str).unwrap_or("").trim();
+    let theme_val = cols.theme.and_then(|c| row.get(c)).map(String::as_str).unwrap_or("").trim();
     let file_val = row.get(cols.file).map(String::as_str).unwrap_or("").trim();
-    let section_val = row.get(cols.section).map(String::as_str).unwrap_or("").trim();
-    let section_en_val = row.get(cols.section_en).map(String::as_str).unwrap_or("").trim();
+    let section_val = cols.section.and_then(|c| row.get(c)).map(String::as_str).unwrap_or("").trim();
+    let section_en_val = cols.section_en.and_then(|c| row.get(c)).map(String::as_str).unwrap_or("").trim();
     let row_tpl_spec = row.get(cols.template).map(String::as_str).unwrap_or("").trim();
-    let table_footer_override = row.get(cols.table_footer).map(|s| s.trim()).and_then(|s| match s.to_ascii_lowercase().as_str() {
+    let table_footer_override = cols.table_footer.and_then(|c| row.get(c)).map(|s| s.trim()).and_then(|s| match s.to_ascii_lowercase().as_str() {
         "true" | "1" | "yes" | "ya" => Some(true),
         "false" | "0" | "no" | "tidak" => Some(false),
         _ => None,

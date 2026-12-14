@@ -259,3 +259,28 @@ fn v1_manifest_without_catalog_deserializes() {
     assert_eq!(manifest.format_version, 1);
     assert!(manifest.catalog.is_none());
 }
+
+/// M3 W3.3 / A3.4: engine preflight and Excel ingest share one note-keyword matcher.
+#[test]
+fn engine_preflight_and_excel_share_one_note_keyword_matcher() {
+    let cases = [
+        ("Keterangan: data sementara", true),
+        ("Ket. : angka diperbaiki", true),
+        ("Ket : angka diperbaiki", true),
+        ("ket", true),
+        ("Catatan: lihat lampiran", true),
+        ("Note: preliminary", true),
+        ("Sumber: BPS, 2026", true),
+        ("Source: BPS, 2026", true),
+        ("  SUMBER : BPS ", true),
+        ("Ketentuan umum", false),
+        ("Tabel 1.1 Penduduk", false),
+        ("", false),
+    ];
+    for (input, expected) in cases {
+        let engine_match = designcraft_engine::cmd::preflight_pubgen::matches_note_keyword(input);
+        let excel_match = pubgen_core::excel::matches_table_note_keyword(input);
+        assert_eq!(engine_match, expected, "engine matcher on {input:?}");
+        assert_eq!(excel_match, engine_match, "excel and engine matchers disagreed on {input:?}");
+    }
+}

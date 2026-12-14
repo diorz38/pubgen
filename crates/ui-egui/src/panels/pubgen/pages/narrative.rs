@@ -746,11 +746,13 @@ fn emit_brs_table_row(app: &mut DesignApp, st: &PubgenState, cur: &mut BrsFlowCu
         cur.advance_page(app)?;
     }
 
-    let section_col = effective_col(999, &st.card1_headers, &["section", "subtitle", "subbab", "subjudul"], 999);
-    let section_en_col =
-        effective_col(999, &st.card1_headers, &["section_en", "sectionen", "subtitle_en", "subtitleen", "subbaben", "subjudulen"], 999);
-    let section_val = rf.row.get(section_col).map(String::as_str).unwrap_or("").trim();
-    let section_en_val = rf.row.get(section_en_col).map(String::as_str).unwrap_or("").trim();
+    let section_col = super::super::csv::optional_col(&st.card1_headers, &["section", "subtitle", "subbab", "subjudul"]);
+    let section_en_col = super::super::csv::optional_col(
+        &st.card1_headers,
+        &["section_en", "sectionen", "subtitle_en", "subtitleen", "subbaben", "subjudulen"],
+    );
+    let section_val = section_col.and_then(|c| rf.row.get(c)).map(String::as_str).unwrap_or("").trim();
+    let section_en_val = section_en_col.and_then(|c| rf.row.get(c)).map(String::as_str).unwrap_or("").trim();
     if !section_val.is_empty()
         && let Some((sub_text, slash_idx_opt)) =
             format_table_page_subtitle(section_val, if section_en_val.is_empty() { None } else { Some(section_en_val) })
@@ -969,14 +971,14 @@ pub(super) fn execute_generate_pages_brs(
     };
 
     let file_col = effective_col(st.card1_file_col, &st.card1_headers, &["file", "filename"], 3);
-    let theme_col = effective_col(999, &st.card1_headers, &["theme", "themes", "table_theme", "color", "warna"], 999);
+    let theme_col = super::super::csv::optional_col(&st.card1_headers, &["theme", "themes", "table_theme", "color", "warna"]);
 
     for row in slice {
         let type_val = row.get(st.card1_type_col.min(2)).map(String::as_str).unwrap_or("").trim();
         let num_val = row.get(st.card1_num_col.min(2)).map(String::as_str).unwrap_or("").trim();
         let title_val = row.get(st.card1_title_col.min(2)).map(String::as_str).unwrap_or("").trim();
         let file_val = row.get(file_col).map(String::as_str).unwrap_or("").trim();
-        let theme_val = row.get(theme_col).map(String::as_str).unwrap_or("").trim();
+        let theme_val = theme_col.and_then(|c| row.get(c)).map(String::as_str).unwrap_or("").trim();
 
         let is_g_sheet = (file_val.to_uppercase().starts_with('G') && file_val.chars().nth(1).is_some_and(|c| c.is_ascii_digit()))
             || (num_val.to_uppercase().starts_with('G') && num_val.chars().nth(1).is_some_and(|c| c.is_ascii_digit()));

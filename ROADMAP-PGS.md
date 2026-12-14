@@ -7,6 +7,9 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M3 W3.3/A3.4 (single note-keyword matcher)** dan **hapus sentinel `999`** di `pages/`:
+  - ***W3.3 / A3.4:*** `designcraft_engine::cmd::preflight_pubgen::matches_note_keyword` (L5) dijadikan `pub` sebagai satu-satunya sumber kebenaran; `pubgen_core::excel::matches_table_note_keyword` dan `pubgen_core::translation_units::is_table_note_row` kini mendelegasikan ke sana, diuji dengan tabel 12 kasus di `engine_preflight_and_excel_share_one_note_keyword_matcher` (`crates/pubgen-core/tests/it/main.rs`).
+  - ***Hapus sentinel `999` (A3.3):*** Menambahkan `csv::optional_col(headers, patterns) -> Option<usize>` dan mengganti seluruh 7 pemanggilan `effective_col(999, ..., 999)` di `crates/ui-egui/src/panels/pubgen/pages/{generate.rs,narrative.rs}` menjadi `Option<usize>` (0 sentinel `999` tersisa).
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **W4.4 (Report/UX parity)**, **multi-series chart** di `pubgen-compile`, dan **W5.1 (hapus branch `lang.starts_with("id")`)**:
   - ***W4.4:*** `compile_workspace_with_diagnostics` di `crates/ui-egui/src/panels/pubgen/workspace/compile_modals.rs` mengembalikan `Vec<DiagnosticItem>` dari `pubgen_compile::execute_project`; `start_compile_job` mencatat setiap diagnostik dengan format `[code] [card] (stage) message` ke `execution_log` dan menampilkan temuan error/`input.missing`/`cover.plain`/`card.failed` pada `status_message` dan modal progres. Sekaligus memperbaiki 9 string UTF-8 (`—`, `…`) di `compile_modals.rs`.
   - ***Multi-series chart:*** `crates/pubgen-compile/src/chart.rs` (`spec_from_card_and_sheet`) kini membaca `chart_series_2_*` dan `chart_series_3_*` (plus `chart_series_1_label_en`) sehingga grafik multi-seri (`ComboDualAxis`, `BarStacked100`, `LineSpline`) dapat dirender langsung dari `card.settings`.

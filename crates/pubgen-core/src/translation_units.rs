@@ -128,18 +128,9 @@ pub fn split_header_stacks(cell: &str) -> Vec<String> {
     if trimmed.contains("--") { trimmed.splitn(3, "--").map(|s| s.trim().to_string()).collect() } else { vec![trimmed.to_string()] }
 }
 
-/// Note/source row prefixes, copied from the sheet ingest's `matches_table_note_keyword`
-/// (`excel.rs:707-717`): do not invent new ones here.
+/// Note/source row prefixes, delegating to the single matcher shared with engine preflight.
 fn is_table_note_row(first_cell: &str) -> bool {
-    let lower = first_cell.trim().to_lowercase();
-    lower.starts_with("keterangan")
-        || lower.starts_with("ket.")
-        || lower.starts_with("ket ")
-        || lower == "ket"
-        || lower.starts_with("catatan")
-        || lower.starts_with("note")
-        || lower.starts_with("sumber")
-        || lower.starts_with("source")
+    crate::excel::matches_table_note_keyword(first_cell)
 }
 
 /// Names that must never be machine-translated: GeoJSON region names referenced by

@@ -88,6 +88,11 @@ pub(crate) fn effective_col(stored: usize, headers: &[String], patterns: &[&str]
     }
 }
 
+/// Finds an optional catalog column strictly by header name, with no fallback index or sentinel.
+pub(crate) fn optional_col(headers: &[String], patterns: &[&str]) -> Option<usize> {
+    headers.iter().position(|h| patterns.contains(&h.trim().to_lowercase().as_str()))
+}
+
 pub(crate) fn load_card1_csv(st: &mut PubgenState, path: &str) {
     st.card1_path = path.to_string();
     let Ok(content) = std::fs::read_to_string(path) else {
