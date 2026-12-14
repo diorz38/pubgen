@@ -7,6 +7,9 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **W5.1 & W5.2 (`workspace/card_modal.rs`)**:
+  - ***W5.1:*** Mengganti string/key UI berbahasa Indonesia di `crates/ui-egui/src/panels/pubgen/workspace/card_modal.rs` (`Browse…`, ringkasan aturan TOC, `Layout:`, pesan scope `New Object`, `Change to New Page`) menjadi `crate::i18n::tr(lang, "<English key>")`.
+  - ***W5.2:*** Menambahkan `widget_info` (`egui::Role::Button`, label `"Close"`) pada tombol tutup berikon `"×"` di modal edit kartu.
 - **2026-12-14** · **Pubgen (`feat/pubgen-headless-compiler`)**: **W5.1 (`panels.rs` i18n)** dan **W5.2 (aksesibilitas `home.rs` & `panels.rs`)**:
   - ***W5.1:*** Mengganti seluruh string/key UI berbahasa Indonesia di `crates/ui-egui/src/panels/pubgen/workspace/panels.rs` (pesan simpan, metadata editor, tambah kartu halaman/objek, tooltip kompilasi) menjadi `crate::i18n::tr(lang, "<English key>")`.
   - ***W5.2:*** Menambahkan `widget_info` (`egui::Role::Button` + label terjemahan) pada 3 kontrol custom `Sense::click()` yang sebelumnya tidak berlabel di `workspace/home.rs` (kartu profil publikasi & baris dokumen terakhir) dan `workspace/panels.rs` (tombol progres terjemahan AI).

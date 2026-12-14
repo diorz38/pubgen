@@ -772,7 +772,7 @@ pub(super) fn render_chart_options_form(
                 if edit.changed() && !card.chart_image.is_empty() {
                     card.source = card.chart_image.clone();
                 }
-                if ui.button(crate::i18n::tr(lang, "Buka...")).clicked() {
+                if ui.button(crate::i18n::tr(lang, "Browse…")).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("image", crate::app::file_dialogs::Bound::App, move |_app, path| {
                         let mut st = get_state(&ctx);
@@ -915,7 +915,9 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                     );
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(RichText::new("×").size(15.0)).on_hover_text(crate::i18n::tr(lang, "Close")).clicked() {
+                    let close_btn = ui.button(RichText::new("×").size(15.0)).on_hover_text(crate::i18n::tr(lang, "Close"));
+                    close_btn.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(lang, "Close")));
+                    if close_btn.clicked() {
                         close = true;
                     }
                 });
@@ -1428,7 +1430,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                 if edit.changed() {
                                                     card.source = card.map_custom_geojson.clone();
                                                 }
-                                                if ui.button("Buka...").clicked() {
+                                                if ui.button(crate::i18n::tr(lang, "Browse…")).clicked() {
                                                     let ctx = ui.ctx().clone();
                                                     let _ = app.ask_open("geojson", crate::app::file_dialogs::Bound::App, move |_app, path| {
                                                         let mut st = get_state(&ctx);
@@ -1549,16 +1551,25 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
 
                                         // Rules summary text per chosen TOC Style
                                         let rule_desc = match card.toc_style.as_str() {
-                                            "TOC Paragraph" => "Aturan: Menyusun daftar bab narasi (RXX/BXX/BAB) dan sub-heading level 1 & 2 secara bersarang.",
-                                            "TOC Table" => "Aturan: Hanya menyusun halaman tabel yang diawali 'Tabel' atau 'Table' (halaman landscape 'L' otomatis dikecualikan).",
-                                            "TOC Chart" => "Aturan: Hanya menyusun halaman grafik atau gambar yang diawali 'Grafik', 'Chart', atau 'Gambar'.",
-                                            _ => "Aturan: Mengumpulkan semua halaman dengan style 'TOC Entry' dan halaman narasi.",
+                                            "TOC Paragraph" => crate::i18n::tr(
+                                                lang,
+                                                "Rule: Builds a nested list of narrative chapters (RXX/BXX/BAB) and level 1 & 2 sub-headings.",
+                                            ),
+                                            "TOC Table" => crate::i18n::tr(
+                                                lang,
+                                                "Rule: Lists only table pages starting with 'Tabel' or 'Table' (landscape 'L' pages excluded automatically).",
+                                            ),
+                                            "TOC Chart" => crate::i18n::tr(
+                                                lang,
+                                                "Rule: Lists only chart or figure pages starting with 'Grafik', 'Chart', or 'Gambar'.",
+                                            ),
+                                            _ => crate::i18n::tr(lang, "Rule: Collects all pages using the 'TOC Entry' style and narrative pages."),
                                         };
                                         ui.label(RichText::new(rule_desc).font(FontId::proportional(11.0)).color(t.text_dim));
 
                                         if card.toc_style == "TOC Table" || card.toc_style == "TOC Chart" {
                                             ui.horizontal(|ui| {
-                                                ui.label(RichText::new(crate::i18n::tr(lang, "Tata Letak (Layout):")).font(semibold(11.0)));
+                                                ui.label(RichText::new(crate::i18n::tr(lang, "Layout:")).font(semibold(11.0)));
                                                 let layouts = ["Standard", "TablePage (BPS Catalog)"];
                                                 let cur_layout = layouts.get(card.toc_layout_style).copied().unwrap_or(layouts[0]);
                                                 crate::widgets::ComboBox::from_id_salt(("toc_layout_style_select", card.page, card.chapter_id.as_str()))
@@ -1683,9 +1694,16 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                             } else {
                                 egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.field_border)).corner_radius(CornerRadius::same(t.radius)).inner_margin(Margin::same(8)).show(ui, |ui| {
                                     ui.label(RichText::new(crate::i18n::tr(lang, "Card Scope:")).font(semibold(11.0)).color(t.text_strong));
-                                    ui.label(RichText::new("Kartu ini berstatus 'Objek Baru' (mengalir di halaman yang sama). Opsi penomoran seksi hanya berlaku untuk item yang berstatus 'Halaman Baru'.").font(FontId::proportional(11.0)).color(t.text_dim));
+                                    ui.label(
+                                        RichText::new(crate::i18n::tr(
+                                            lang,
+                                            "This card has 'New Object' scope (flows on the same page). Section numbering options only apply to 'New Page' cards.",
+                                        ))
+                                        .font(FontId::proportional(11.0))
+                                        .color(t.text_dim),
+                                    );
                                     ui.add_space(4.0);
-                                    if ui.button(crate::i18n::tr(lang, "Ubah Menjadi Halaman Baru")).clicked() {
+                                    if ui.button(crate::i18n::tr(lang, "Change to New Page")).clicked() {
                                         card.scope_new_page = true;
                                         card.tag2 = "Halaman Baru".into();
                                     }
