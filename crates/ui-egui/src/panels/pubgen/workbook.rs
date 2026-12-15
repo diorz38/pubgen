@@ -444,8 +444,13 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
                         if resp.clicked() {
                             state.active_workbook_sheet = idx;
                         }
+                        // W5.2: a sheet tab is a selected control with a spoken name, not a bare badge.
+                        let tab_name = crate::i18n::tr(&lang, "Sheet: {name}").replace("{name}", &sheet.id);
+                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, tab_name.as_str()));
                     }
-                    if ui.button("+").on_hover_text(crate::i18n::tr(&lang, "Add Table Sheet")).clicked() {
+                    let add_sheet = ui.button("+").on_hover_text(crate::i18n::tr(&lang, "Add Table Sheet"));
+                    add_sheet.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(&lang, "Add Table Sheet")));
+                    if add_sheet.clicked() {
                         let sheet = make_new_sheet(&state.workbook, SheetKind::Table);
                         state.workbook.sheets.push(sheet);
                         state.active_workbook_sheet = state.workbook.sheets.len().saturating_sub(1);

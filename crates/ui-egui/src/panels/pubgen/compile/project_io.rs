@@ -21,7 +21,19 @@ pub(crate) fn compile_project(app: &mut DesignApp, p: &Value) -> Result<Value, S
         let remembered = app.session.prefs.pubgen_project_path.trim();
         (!remembered.is_empty()).then(|| remembered.to_string())
     });
+    // A `.pubgen` package is not a manifest: opening or saving one remembers it as the project
+    // path, and compiling it through the manifest reader would fail on its zip bytes.
+    let is_package = |p: &str| p.to_ascii_lowercase().ends_with(".pubgen");
+    let path = path.filter(|p| !is_package(p));
     let Some(path) = path else {
+        // A `.pubgen` package carries its manifest inside the container, so there is no manifest
+        // path to compile: an open Orchestrator workspace takes the request instead, which is the
+        // keyboard route to the panel's Generate button (#776).
+        if let Some(ctx) = app.egui_ctx.clone()
+            && super::super::workspace::compile_open_workspace(app, &ctx, p.get("publish").and_then(Value::as_bool).unwrap_or(false))
+        {
+            return Ok(serde_json::json!({"started": "workspace"}));
+        }
         if let Some(ctx) = app.egui_ctx.clone() {
             super::super::with_state(&ctx, |st| {
                 st.dialog_excel_open = true;
@@ -411,7 +423,29 @@ pub(crate) fn workspace_to_opened_project(orch: &crate::dock::pubgen::workspace:
 
     orch.workbook.apply_to_project_content(&mut content);
 
+    // One name, one entry. Opening a package stages every file under both its folder path
+    // (`assets/x.jpg`) and a bare alias (`x.jpg`), and the workbook cache can stage the same name
+    // again; the container reader rejects a package that carries a duplicate name, so an opened
+    // package would not save again. Keep the first copy of each name.
+    for group in [
+        &mut content.csv,
+        &mut content.text,
+        &mut content.assets,
+        &mut content.charts,
+        &mut content.narratives,
+        &mut content.tables,
+        &mut content.fragments,
+    ] {
+        keep_first_name(group);
+    }
+
     pubgen_core::OpenedProject { manifest, metadata, glossary, tm: orch.tm.clone(), content }
+}
+
+/// Drop later copies of a name, so a saved package never carries the same entry twice.
+fn keep_first_name(group: &mut Vec<(String, Vec<u8>)>) {
+    let mut seen = std::collections::HashSet::new();
+    group.retain(|(name, _)| seen.insert(name.clone()));
 }
 
 pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> Result<Value, String> {

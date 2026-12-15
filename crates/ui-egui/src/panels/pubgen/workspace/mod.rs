@@ -575,6 +575,10 @@ pub struct OrchestratorWorkspaceState {
     // Re-compilation Safety Guard Dialog state
     pub show_guard_dialog: bool,
     pub guard_is_publish: bool,
+    /// W5.2: whether the guard was on screen last frame, so a newly opened guard takes keyboard
+    /// focus and announces itself once instead of on every frame.
+    #[serde(skip)]
+    pub guard_shown_last_frame: bool,
     // AI Translation Guard Dialog state (warns user if translation data already exists)
     #[serde(skip)]
     pub show_translate_guard_dialog: bool,
@@ -783,6 +787,7 @@ impl Default for OrchestratorWorkspaceState {
             status_message: None,
             show_guard_dialog: false,
             guard_is_publish: false,
+            guard_shown_last_frame: false,
             show_translate_guard_dialog: false,
             tm: pubgen_core::TranslationMemory::default(),
             glossary_pairs: Vec::new(),
@@ -1052,6 +1057,28 @@ pub fn set_state(ctx: &egui::Context, state: OrchestratorWorkspaceState) {
     ctx.data_mut(|d| d.insert_temp(workspace_state_id(), state));
 }
 
+/// The Orchestrator's Generate button as an action anything can run: a keyboard user chooses it
+/// through `pubgen.compileProject` (Ctrl+Shift+B) with no manifest path, since an open `.pubgen`
+/// package has none on disk. Answers whether it took the request: without an active workspace the
+/// caller keeps its own route.
+pub(crate) fn compile_open_workspace(app: &mut DesignApp, ctx: &egui::Context, publish: bool) -> bool {
+    if !with_state_read(ctx, |ws| ws.has_active_workspace()) {
+        return false;
+    }
+    let lang = app.ui.language.clone();
+    let mut state = get_state(ctx);
+    let doc_has_pages = app.session.doc().map(|d| d.doc.pages().next().is_some()).unwrap_or(false);
+    if doc_has_pages {
+        state.show_guard_dialog = true;
+        state.guard_is_publish = publish;
+    } else {
+        compile_modals::execute_compile(app, ctx, &mut state, publish, &lang);
+    }
+    set_state(ctx, state);
+    ctx.request_repaint();
+    true
+}
+
 mod card_modal;
 mod compile_modals;
 mod cover_sync;
@@ -1079,6 +1106,8 @@ use card_modal::{
 use card_modal::{auto_detect_chart_columns, build_chart_sheet_csv, chart_linked_source, resolve_chart_catalog_file, sync_native_narrative_to_cache, sync_native_table_to_cache};
 #[cfg(test)]
 use compile_modals::generate_from_workspace;
+#[cfg(test)]
+use compile_modals::next_guard_action;
 use compile_modals::{
     custom_styled_button, execute_compile, poll_translate_job, render_compile_progress_modal, render_guard_dialog, render_translate_guard_dialog,
     start_translate_stage,

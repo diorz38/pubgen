@@ -147,6 +147,9 @@ fn draw_addon_card_banner(
 ) -> egui::Response {
     let banner_h = if entry.thumbnail_url.is_some() { 82.0 } else { 36.0 };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, banner_h), egui::Sense::click());
+    // W5.2: the banner opens the add-on preview, so it says so by name.
+    let banner_name = crate::i18n::tr(lang, "Add-on preview: {name}").replace("{name}", &entry.name);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, banner_name.as_str()));
     let (label, tag, color) = category_visual(&entry.provides);
 
     let mut drew_image = false;

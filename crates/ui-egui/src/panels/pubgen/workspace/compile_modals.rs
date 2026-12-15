@@ -381,6 +381,8 @@ fn start_compile_job(app: &mut DesignApp, ctx: &egui::Context, state: &mut Orche
         "[{now}] {}",
         crate::i18n::tr(lang, "Generating {n} publication page structures from the active worksheet…").replace("{n}", &pages_count.to_string())
     ));
+    // W5.2: the compile runs away from the keyboard's focus, so its start is announced too.
+    craft_ui_widgets::runtime::access::announce(ctx, crate::i18n::tr(lang, "Generating publication pages"), craft_ui_widgets::runtime::access::Politeness::Polite);
 
     match compile_workspace_with_diagnostics(app, state) {
         Ok((msg, diagnostics)) => {
@@ -432,6 +434,10 @@ pub(super) fn render_compile_progress_modal(
     let Some(mut prog) = state.compile_progress.clone() else {
         return;
     };
+    // W5.2: the compile finishes away from the keyboard's focus, so the change is announced once
+    // (the clone tracks the previous frame, so a modal that stays open does not repeat itself).
+    let was_completed = prog.completed;
+    let had_error = prog.error_msg.is_some();
 
     let title = if prog.is_publish {
         crate::i18n::tr(lang, "Compiling & Publishing Publication")
@@ -498,7 +504,7 @@ pub(super) fn render_compile_progress_modal(
                 let progress_bar = egui::ProgressBar::new(fraction)
                     .show_percentage()
                     .desired_width(ui.available_width())
-                    .text(format!("{}/{} halaman", prog.current_page, prog.total_pages));
+                    .text(format!("{}/{} {}", prog.current_page, prog.total_pages, crate::i18n::tr(lang, "pages")));
                 ui.add(progress_bar);
 
                 ui.label(
@@ -529,7 +535,7 @@ pub(super) fn render_compile_progress_modal(
                                 prog.completed = true;
                             }
                             Err(e) => {
-                                prog.error_msg = Some(format!("Ekspor PDF gagal: {e}"));
+                                prog.error_msg = Some(crate::i18n::tr(lang, "PDF export failed: {error}").replace("{error}", &e));
                             }
                         }
                     } else {
@@ -541,6 +547,14 @@ pub(super) fn render_compile_progress_modal(
             }
         },
     );
+
+    // W5.2: a state change away from the keyboard's focus is announced through egui's live region.
+    if !had_error && let Some(err) = prog.error_msg.clone() {
+        craft_ui_widgets::runtime::access::announce(ctx, err, craft_ui_widgets::runtime::access::Politeness::Assertive);
+    } else if !was_completed && prog.completed {
+        let msg = crate::i18n::tr(lang, "Publication ready: {pages} pages").replace("{pages}", &prog.total_pages.to_string());
+        craft_ui_widgets::runtime::access::announce(ctx, msg, craft_ui_widgets::runtime::access::Politeness::Polite);
+    }
 
     if close {
         state.compile_progress = None;
@@ -566,11 +580,25 @@ fn sanitize_file_stem(title: &str) -> String {
 /// Renders the Re-compilation Safety Guard Dialog (3-way modal: Overwrite / Save v2 / Cancel).
 pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, state: &mut OrchestratorWorkspaceState, t: &Tokens, lang: &str) {
     if !state.show_guard_dialog {
+        state.guard_shown_last_frame = false;
         return;
     }
 
     let mut close = false;
     let mut chosen_action = None;
+
+    // W5.2: the guard opens away from the keyboard's focus, so on its first frame it says so
+    // through the live region and puts focus on its first action; later frames leave focus alone.
+    let opening = !state.guard_shown_last_frame;
+    state.guard_shown_last_frame = true;
+    if opening {
+        craft_ui_widgets::runtime::access::announce(
+            ctx,
+            crate::i18n::tr(lang, "Compilation Safety Guard: the active layout already has pages and manual edits."),
+            craft_ui_widgets::runtime::access::Politeness::Polite,
+        );
+    }
+    let mut actions: [Option<egui::Id>; 3] = [None; 3];
 
     let guard_title = crate::i18n::tr(lang, "Compilation Safety Guard");
     egui::Window::new(guard_title).collapsible(false).resizable(false).fixed_size([460.0, 240.0]).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(
@@ -600,36 +628,38 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
             ui.add_space(6.0);
 
             ui.horizontal(|ui| {
-                if ui
+                let resp = ui
                     .add_sized(
                         [175.0, 26.0],
                         egui::Button::new(
                             RichText::new(crate::i18n::tr(lang, "Save as New Version (v2)")).font(semibold(11.0)).color(Color32::WHITE),
                         )
                         .fill(t.accent_strong),
-                    )
-                    .on_hover_text(crate::i18n::tr(lang, "Keep the old layout and compile into a new (_v2) file"))
-                    .clicked()
-                {
+                    );
+                guard_focus_ring(ui, &resp, t);
+                actions[0] = Some(resp.id);
+                if resp.on_hover_text(crate::i18n::tr(lang, "Keep the old layout and compile into a new (_v2) file")).clicked() {
                     chosen_action = Some(1); // New version
                     close = true;
                 }
 
-                if ui
-                    .add_sized(
-                        [165.0, 26.0],
-                        egui::Button::new(RichText::new(crate::i18n::tr(lang, "Overwrite Layout")).font(semibold(11.0)).color(t.caption_close_text))
-                            .fill(t.caption_close),
-                    )
-                    .on_hover_text(crate::i18n::tr(lang, "Replace the active document with a fresh compile from the source data"))
-                    .clicked()
-                {
+                let resp = ui.add_sized(
+                    [165.0, 26.0],
+                    egui::Button::new(RichText::new(crate::i18n::tr(lang, "Overwrite Layout")).font(semibold(11.0)).color(t.caption_close_text))
+                        .fill(t.caption_close),
+                );
+                guard_focus_ring(ui, &resp, t);
+                actions[1] = Some(resp.id);
+                if resp.on_hover_text(crate::i18n::tr(lang, "Replace the active document with a fresh compile from the source data")).clicked() {
                     chosen_action = Some(2); // Overwrite
                     close = true;
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(crate::i18n::tr(lang, "Cancel")).clicked() {
+                    let resp = ui.button(crate::i18n::tr(lang, "Cancel"));
+                    guard_focus_ring(ui, &resp, t);
+                    actions[2] = Some(resp.id);
+                    if resp.clicked() {
                         close = true;
                     }
                 });
@@ -637,8 +667,52 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
         },
     );
 
+    let action_ids: Vec<egui::Id> = actions.iter().flatten().copied().collect();
+    if opening {
+        if let Some(id) = action_ids.first() {
+            ctx.memory_mut(|mem| mem.request_focus(*id));
+        }
+    } else if !action_ids.is_empty() {
+        // W5.2: the guard asks for a decision, and it is drawn after the panel, so egui's own Tab
+        // order wraps back into that panel behind it. Tab, Shift+Tab and the arrow keys cycle between
+        // its three actions here instead, so every answer stays keyboard-reachable (#776).
+        let step = ctx.input(|i| {
+            let back = (i.key_pressed(egui::Key::Tab) && i.modifiers.shift_only())
+                || i.key_pressed(egui::Key::ArrowLeft)
+                || i.key_pressed(egui::Key::ArrowUp);
+            let forward =
+                (i.key_pressed(egui::Key::Tab) && !i.modifiers.any()) || i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowDown);
+            if back {
+                -1
+            } else if forward {
+                1
+            } else {
+                0
+            }
+        });
+        if step != 0 {
+            // Consume the key as well: egui's own Tab order runs at the end of the pass and would
+            // otherwise move focus out of the guard, back into the panel behind it.
+            ctx.input_mut(|i| {
+                if step < 0 {
+                    i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
+                } else {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+                }
+            });
+            if let Some(id) = next_guard_action(&action_ids, ctx.memory(|mem| mem.focused()), step) {
+                ctx.memory_mut(|mem| mem.request_focus(id));
+            }
+        }
+    }
+
     if close {
         state.show_guard_dialog = false;
+        state.guard_shown_last_frame = false;
     }
 
     if let Some(act) = chosen_action {
@@ -653,10 +727,34 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
             let _ = app.run("file.new", serde_json::json!({}));
             start_compile_job(app, ctx, state, is_publish, lang);
         } else if act == 2 {
-            state.execution_log.push(format!("[{now}] Menimpa tata letak aktif dengan hasil generate segar dari worksheet..."));
+            state
+                .execution_log
+                .push(format!("[{now}] {}", crate::i18n::tr(lang, "Overwriting the active layout with a fresh generate from the worksheet…")));
             let _ = app.run("file.new", serde_json::json!({}));
             start_compile_job(app, ctx, state, is_publish, lang);
         }
+    }
+}
+
+/// The guard action the keyboard moves to: `step` 1 goes forward, -1 backward, and the ends wrap. A
+/// focus that is not one of the actions (the modal was just opened, or the panel behind took it)
+/// starts again at the first action.
+pub(super) fn next_guard_action(actions: &[egui::Id], focused: Option<egui::Id>, step: i32) -> Option<egui::Id> {
+    if actions.is_empty() {
+        return None;
+    }
+    let pos = focused.and_then(|cur| actions.iter().position(|id| *id == cur));
+    match pos {
+        Some(pos) => Some(actions[(pos as i32 + step).rem_euclid(actions.len() as i32) as usize]),
+        None => actions.first().copied(),
+    }
+}
+
+/// W5.2: a guard button that holds keyboard focus draws the accent rim the mode pills use, so the
+/// keyboard's place is visible without the pointer.
+fn guard_focus_ring(ui: &Ui, resp: &Response, t: &Tokens) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(resp.rect, CornerRadius::same(t.radius), egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     }
 }
 

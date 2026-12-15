@@ -143,6 +143,15 @@ fn framework_opacity(app: &DesignApp) -> Value {
 
 pub fn inspect(app: &DesignApp, ctx: &egui::Context) -> Value {
     let r = ctx.content_rect();
+    // The generator's safety guard is a modal too: it holds the compile until someone answers it,
+    // so automation reads it where it reads a framework dialog.
+    #[cfg(feature = "pubgen")]
+    let pubgen_guard = {
+        let (shown, publish) = crate::dock::pubgen::workspace::with_state_read(ctx, |ws| (ws.show_guard_dialog, ws.guard_is_publish));
+        shown.then(|| json!({"id": "pubgen.compileGuard", "open": true, "publish": publish}))
+    };
+    #[cfg(not(feature = "pubgen"))]
+    let pubgen_guard: Option<Value> = None;
     json!({
         "tool": app.session.tool_id(),
         "ui": serde_json::to_value(&app.ui).unwrap_or_default(),
@@ -155,7 +164,7 @@ pub fn inspect(app: &DesignApp, ctx: &egui::Context) -> Value {
             .documents()
             .iter()
             .map(|d| {
-                let mut v = json!({"title": d.title(), "dirty": d.is_dirty()});
+                let mut v = json!({"title": d.title(), "dirty": d.is_dirty(), "pages": d.doc.pages().count()});
                 if app.session.new_document_preview() == Some(d.uid) {
                     v["preview"] = json!(true);
                 }
@@ -164,7 +173,9 @@ pub fn inspect(app: &DesignApp, ctx: &egui::Context) -> Value {
             .collect::<Vec<_>>(),
         "currentPage": crate::canvas::current_page(app),
         "separations": crate::separations::inspect(app),
-        "dialog": app.ui.dialog.as_ref().map(|d| serde_json::to_value(d).unwrap_or_default()),
+        "dialog": app.ui.dialog.as_ref().map(|d| serde_json::to_value(d).unwrap_or_default()).or(pubgen_guard),
+        // Which widget the keyboard is on, so a keyboard route can be checked, not just seen.
+        "focus": ctx.memory(|m| m.focused()).map(|id| format!("{id:?}")),
         "activeDocument": app.session.active_index(),
         "perf": {"frameMs": app.perf.frame_ms, "renderMs": app.perf.render_ms, "fps": app.perf.fps, "patches": app.canvas.patches},
         // The Transform fields' rects, as the craft UI framework laid them out.
@@ -325,6 +336,14 @@ fn handle_request(app: &mut DesignApp, ctx: &egui::Context, req: &ControlRequest
             // A key the command's description doesn't name is an error, not a default (#776).
             if let Err(e) = designcraft_engine::check_params(id, &params) {
                 return err(e.to_string());
+            }
+            // A UI command with parameters (the PubGen cards, the Orchestrator mode switch) runs
+            // here too, so automation reaches everything a panel button does. An engine command
+            // keeps its own path, and `check_params` still guards it.
+            if designcraft_engine::find_command(id).is_none()
+                && let Some(result) = menus::run_ui(app, id, &params)
+            {
+                return wrap(result);
             }
             wrap(app.run(id, params))
         }
@@ -1041,6 +1060,38 @@ mod automation_contract_tests {
         }
         assert!(app.run("app.exportPng", json!({"page":Value::Null,"path":"unchanged.png"})).is_err());
         assert!(writes.lock().unwrap().is_empty());
+    }
+
+    /// The Orchestrator's safety guard holds a compile until someone answers it, so `ui.inspect`
+    /// reports it where it reports a framework dialog.
+    #[cfg(feature = "pubgen")]
+    #[test]
+    fn inspect_reports_the_pubgen_guard_as_an_open_dialog() {
+        let app = app();
+        let ctx = crate::test_window::context();
+        assert!(inspect(&app, &ctx)["dialog"].is_null(), "no guard before it opens");
+        let mut state = crate::dock::pubgen::workspace::get_state(&ctx);
+        state.show_guard_dialog = true;
+        state.guard_is_publish = true;
+        crate::dock::pubgen::workspace::set_state(&ctx, state);
+        let dialog = inspect(&app, &ctx)["dialog"].clone();
+        assert_eq!(dialog["id"], "pubgen.compileGuard", "{dialog}");
+        assert_eq!(dialog["publish"], true, "{dialog}");
+    }
+
+    /// A UI command the engine does not know (`window.panel.activate`, a PubGen card) takes its
+    /// parameters over the channel, so automation reaches what a panel button does; an id nothing
+    /// knows still errors (#776).
+    #[test]
+    fn control_runs_a_ui_command_with_its_parameters_and_rejects_an_unknown_id() {
+        let mut app = app();
+        let ctx = crate::test_window::context();
+        let shown = call(&mut app, &ctx, "ui.menu.invoke", json!({"command":"window.panel.activate","params":{"panel":"layers"}}));
+        assert_eq!(shown["ok"], true, "{shown}");
+        assert!(crate::panel_docking::showing(&app, "layers"), "the panel the UI command activated shows");
+        let unknown = call(&mut app, &ctx, "ui.menu.invoke", json!({"command":"no.such.command","params":{}}));
+        assert_eq!(unknown["ok"], false);
+        assert!(unknown["error"].as_str().is_some_and(|e| e.contains("no.such.command")), "{unknown}");
     }
 }
 

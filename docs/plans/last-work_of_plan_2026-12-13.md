@@ -1,4 +1,4 @@
-Analyzed plan.rs:L1-40
+﻿Analyzed plan.rs:L1-40
 Edited lib.rs
 Edited cover.rs
 Edited cover.rs
@@ -40,4 +40,25 @@ Commit **`83cf47e14`** sudah dibuat di `feat/pubgen-headless-compiler` beserta p
 ### Sisa Item di Plan yang Sengaja Dipisah / Belum Ditutup
 1. **M2 W2.6** (`.github/workflows/pubgen.yml` dengan `validate-pdf`) — dipisah ke PR workflow tersendiri sesuai aturan `AGENTS.md` #17.
 2. **Penghapusan pipeline Excel warisan** (`pages/generate.rs`, `compile/job.rs`) & sisa **W4.1** di tree warisan tersebut (366/87).
-3. **W5.1 & W5.2 non-workspace** — pembersihan sisa literal bahasa Indonesia di panel non-workspace dan audit skrip keyboard-only penuh lewat control channel.
+3. **W5.1 & W5.2 non-workspace** — pembersihan sisa literal bahasa Indonesia di panel non-workspace dan audit skrip keyboard-only penuh lewat control channel.### Sesi 2026-12-15 - M5 W5.1/W5.2 (i18n rescan + accessibility)
+
+Menyelesaikan sisa M5 di `feat/pubgen-headless-compiler` (belum di-push).
+
+### Yang Baru Diselesaikan
+- **W5.2 (aksesibilitas)** - label, state dan fokus keyboard pada kontrol pubgen yang tadinya tanpa `widget_info`: toggle Language Mode (`selected`, state terbaca), banner add-on (`Add-on preview: {name}`), tab sheet workbook (`Sheet: {name}`, selected) + tombol `+`, ikon mata pratinjau gaya sampul (hover-only, tidak lagi Tab mati) dan header/footer, tautan e-mail (`Role::Link`), progress bar kompilasi (`{n}/{total} pages`).
+- **Rute keyboard Generate** - `pubgen.compileProject` (Ctrl+Shift+B) tanpa `path` tidak lagi membaca `.pubgen` sebagai manifest; workspace yang terbuka menerima permintaan lewat `compile_open_workspace`. Guard "Compilation Safety Guard" kini mengambil fokus pada frame pertama, memutar tiga aksinya dengan Tab/Shift+Tab/panah, menggambar rim fokus, dan mengumumkan sekali per pembukaan.
+- **Live region** - mulai kompilasi, selesai (sekali, tidak tiap frame), gagal (assertive), dan pembukaan guard lewat `craft_ui_widgets::runtime::access::announce`.
+- **W5.1 (rescan case-insensitive)** - dua sisa literal Indonesia tertangkap dan diperbaiki di `workspace/compile_modals.rs`: progress bar `"{}/{} halaman"` menjadi `"{n}/{total} pages"` dan pesan `"Ekspor PDF gagal: {e}"` menjadi `"PDF export failed: {error}"`. Sisa 100+ hit adalah data/konten (`locale.rs`, `Tanpa sumber`, label kolom workbook, teks sampel, slot id, matcher TOC).
+- **Katalog id** - 9 baris baru untuk key W5.2 (`pages`, `PDF export failed: {error}`, `Publication ready: {pages} pages`, `Generating publication pages`, judul guard, `Add-on preview: {name}`, `Sheet: {name}`, dua label pratinjau). Total 1128 baris untuk 886 key `tr`.
+- **Skrip keyboard-only** - `scripts/pubgen-keyboard-only.ps1` (control channel, tanpa pointer): **7/7 lulus** pada run bersih (Ctrl+2 ke Orchestrator, `pubgen.openProject`, 12x Shift+Tab + ketik mendarat di Publishing Agency dan terbukti di `metadata.json` paket tersimpan, Ctrl+Shift+B generate pages 1 -> 41, guard dijawab Tab+Enter, `pubgen.compileProject {publish:true}` menulis `outputs/KECAMATAN_KARAWANG_TIMUR.pdf`). Run itu juga menemukan bug: Tab guard perlu di-consume karena urutan Tab egui memindahkan fokus kembali ke panel di belakang modal.
+
+### Verifikasi
+- `cargo check -p designcraft-ui-egui --features pubgen --all-targets` - bersih
+- `cargo clippy -p designcraft-ui-egui --features pubgen --all-targets -- -D warnings` - bersih
+- `cargo test -p designcraft-ui-egui --features pubgen --lib i18n` - 22 lulus
+- `cargo test -p designcraft-ui-egui --features pubgen pubgen` - 526 lulus, 8 gagal; 8 kegagalan itu sudah ada di HEAD (9 gagal / 517 lulus tanpa perubahan ini, dicek lewat `git stash`), bukan dari sesi ini.
+
+### Sisa / Catatan
+1. **W5.2 selesai**: tidak ada gap tersisa; run terakhir 7/7 (field Document Settings terjangkau keyboard lewat 12x Shift+Tab).
+2. **M2 W2.6** (`.github/workflows/pubgen.yml`) tetap PR terpisah (AGENTS #17); pipeline Excel warisan (`pages/generate.rs`, `compile/job.rs`) belum dipensiunkan.
+3. Larangan repo: jangan jalankan `cargo fmt`/`rustfmt` (merusak berkas dengan duplikasi isi di mesin ini).

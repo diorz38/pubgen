@@ -44,7 +44,8 @@ fn toggle_lang_button(ui: &mut Ui, t: &Tokens, lang: &str, bilingual: bool) -> O
         p.rect_stroke(r, 3.0, Stroke::new(1.0, t.field_border), egui::StrokeKind::Inside);
         crate::rtl::paint(p, r.center(), egui::Align2::CENTER_CENTER, label, crate::theme::semibold(11.0), t.text_dim);
     }
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
+    // W5.2: the toggle carries its state, not only its current label.
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, bilingual, label));
 
     if resp.clicked() { Some(!bilingual) } else { None }
 }
@@ -113,6 +114,8 @@ pub(crate) fn about_pubgen_dialog(app: &mut DesignApp, ctx: &egui::Context, open
                 .add(egui::Label::new(egui::RichText::new("dior@bps.go.id").size(12.0).color(t.accent).underline()).sense(Sense::click()))
                 .on_hover_text(crate::i18n::tr(&lang, "Send email to dior@bps.go.id"))
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
+            // W5.2: the address is a link, not plain text, and its name is the visible label.
+            mail_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "dior@bps.go.id"));
             if mail_resp.clicked() {
                 app.ui.pending_urls.push("mailto:dior@bps.go.id".to_string());
             }
@@ -937,8 +940,12 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
             show_style_thumbnail_tooltip(ui, st.cover_style, &cur_style, t);
         });
 
-        // Small eye preview icon button that also triggers hover preview
-        let (thumb_icon_rect, thumb_resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
+        // Small eye preview icon: hover-only, so it is not a dead Tab stop (W5.2), but it still
+        // carries a name for the accessibility tree.
+        let (thumb_icon_rect, thumb_resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::hover());
+        thumb_resp.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Label, true, crate::i18n::tr(&lang, "Cover style preview: {style}").replace("{style}", &cur_style))
+        });
         let icon_hovered = thumb_resp.hovered();
         ui.painter().rect_filled(thumb_icon_rect, 3.0, if icon_hovered { t.accent } else { t.panel });
         ui.painter().rect_stroke(thumb_icon_rect, 3.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Outside);
@@ -1741,5 +1748,54 @@ mod tests {
         });
         h.run_steps(2);
         assert!(h.state().ai_quota_popup.is_none(), "Escape closed the popup");
+    }
+
+    /// W5.2: the Language Mode toggle speaks its visible label, reports its state, takes keyboard
+    /// focus, and Space switches it like a click.
+    #[test]
+    fn the_language_mode_toggle_speaks_its_name_and_state() {
+        use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+        let ctx = crate::test_window::context();
+        crate::theme::install_fonts(&ctx, "en");
+        crate::theme::apply(&ctx, &crate::theme::Tokens::for_brightness(crate::theme::Brightness::MediumDark));
+        let mut h = Harness::builder().with_context(ctx).with_size(egui::vec2(400.0, 200.0)).build_ui_state(
+            |ui, out: &mut Vec<bool>| {
+                let t = crate::theme::Tokens::get(ui.ctx());
+                // The toggle owns the state, exactly as the header does in the app.
+                let bilingual = out.last().copied().unwrap_or(false);
+                if let Some(next) = toggle_lang_button(ui, &t, "en", bilingual) {
+                    out.push(next);
+                }
+            },
+            Vec::new(),
+        );
+        h.run_steps(2);
+
+        let node = h.get_by_role_and_label(egui::accesskit::Role::Button, "Single Lang");
+        assert_eq!(node.accesskit_node().toggled(), Some(egui::accesskit::Toggled::False), "the inactive mode reports itself off");
+
+        node.focus();
+        h.run_steps(2);
+        assert!(
+            h.get_by_role_and_label(egui::accesskit::Role::Button, "Single Lang").accesskit_node().is_focused(),
+            "the Language Mode toggle takes keyboard focus"
+        );
+        for pressed in [true, false] {
+            h.input_mut().events.push(egui::Event::Key {
+                key: egui::Key::Space,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        h.run_steps(2);
+        assert_eq!(h.state().as_slice(), [true], "Space switched the mode to Dual Lang");
+        assert_eq!(
+            h.get_by_role_and_label(egui::accesskit::Role::Button, "Dual Lang").accesskit_node().toggled(),
+            Some(egui::accesskit::Toggled::True),
+            "the active mode now reports itself on"
+        );
     }
 }

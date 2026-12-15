@@ -699,6 +699,32 @@ fn saving_a_project_overlays_the_panel_state_on_the_opened_manifest() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// An asset opened under both its folder path and its bare alias saves once, so a package that was
+/// opened can be saved again (the container reader refuses duplicate names).
+#[test]
+fn an_asset_cached_under_its_alias_does_not_duplicate_the_package_entry() {
+    let dir = temp_dir("pubgen-asset-alias");
+    let pkg_path = dir.join("asset_output.pubgen");
+    let ctx = egui::Context::default();
+    let mut app = app();
+    app.egui_ctx = Some(ctx.clone());
+
+    // What opening a package leaves in the workspace: the asset once under its folder path and
+    // once under the bare alias the lookups fall back to.
+    let mut orch = crate::dock::pubgen::workspace::OrchestratorWorkspaceState::default();
+    let cache = std::sync::Arc::make_mut(&mut orch.cached_content);
+    cache.insert("assets/B01_pict1.jpg".into(), b"jpeg bytes".to_vec());
+    cache.insert("B01_pict1.jpg".into(), b"jpeg bytes".to_vec());
+    crate::dock::pubgen::workspace::set_state(&ctx, orch);
+
+    save_project_to(&mut app, &pkg_path.to_string_lossy()).unwrap();
+    let opened = pubgen_core::container::open_pubgen(&pkg_path).unwrap();
+    let names: Vec<&str> = opened.content.assets.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["B01_pict1.jpg"], "the package carries the asset once, not its alias too");
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn saving_without_any_project_data_is_an_error() {
     let dir = temp_dir("save-empty");

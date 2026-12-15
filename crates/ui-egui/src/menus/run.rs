@@ -410,6 +410,12 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
         #[cfg(feature = "pubgen")]
         "pubgen.compileProject" => crate::dock::pubgen::compile_project(app, p),
         #[cfg(feature = "pubgen")]
+        "pg_view_dc" => crate::dock::pubgen::set_studio_mode_cmd(app, &json!({"mode": "designcraft"})),
+        #[cfg(feature = "pubgen")]
+        "pg_view_orch" => crate::dock::pubgen::set_studio_mode_cmd(app, &json!({"mode": "orchestrator"})),
+        #[cfg(feature = "pubgen")]
+        "pg_view_wb" => crate::dock::pubgen::set_studio_mode_cmd(app, &json!({"mode": "workbook"})),
+        #[cfg(feature = "pubgen")]
         "pubgen.rebuildToc" => crate::dock::pubgen::rebuild_project_tocs(app, p),
         #[cfg(feature = "pubgen")]
         "pubgen.newProject" => crate::dock::pubgen::new_project(app, p),

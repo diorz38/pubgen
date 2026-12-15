@@ -80,6 +80,24 @@ use divider_art::DividerArtVals;
 
 pub(crate) const PANEL_ID: &str = "pubgen_panel_state";
 
+/// Switches the studio mode from the View menu, a shortcut or automation (W5.2: the mode switch is
+/// keyboard-only as well as clickable). Leaving the DesignCraft canvas for the Orchestrator also
+/// brings its panel forward, as the mode pill does.
+pub(crate) fn set_studio_mode_cmd(app: &mut DesignApp, p: &Value) -> Result<Value, String> {
+    let name = p.get("mode").and_then(Value::as_str).unwrap_or("designcraft");
+    let Some(mode) = crate::menus::pubgen_bar::StudioMode::parse(name) else {
+        return Err(format!("unknown studio mode `{name}` (designcraft, orchestrator or workbook)"));
+    };
+    if let Some(ctx) = app.egui_ctx.clone() {
+        crate::menus::pubgen_bar::set_studio_mode(&ctx, mode);
+        ctx.request_repaint();
+    }
+    if mode == crate::menus::pubgen_bar::StudioMode::Orchestrator {
+        app.run("window.panel.activate", json!({"panel": "pubgen"}))?;
+    }
+    Ok(json!({"mode": mode.as_str()}))
+}
+
 /// Open the Vector Chart Options dialog window.
 pub fn open_chart_dialog(app: &mut DesignApp, edit: bool) -> Result<(), String> {
     if let Some(ctx) = app.egui_ctx.clone() {

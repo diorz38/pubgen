@@ -21,6 +21,28 @@ pub enum StudioMode {
     Workbook,
 }
 
+impl StudioMode {
+    /// The mode's name in a command result and in an automation script ("designcraft",
+    /// "orchestrator", "workbook").
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StudioMode::DesignCraft => "designcraft",
+            StudioMode::Orchestrator => "orchestrator",
+            StudioMode::Workbook => "workbook",
+        }
+    }
+
+    /// The mode a command parameter names; `None` for a name no mode has.
+    pub fn parse(name: &str) -> Option<StudioMode> {
+        match name {
+            "designcraft" => Some(StudioMode::DesignCraft),
+            "orchestrator" => Some(StudioMode::Orchestrator),
+            "workbook" => Some(StudioMode::Workbook),
+            _ => None,
+        }
+    }
+}
+
 /// The egui memory key holding the active Studio mode.
 const STUDIO_MODE: &str = "pubgen_studio_active_mode";
 
@@ -81,7 +103,7 @@ fn mode_tab_button(ui: &mut egui::Ui, label: &str, active: bool, tip: &str) -> e
     let size = egui::vec2(galley.size().x + 14.0, row_h);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
     let pill_rect = rect.shrink2(egui::vec2(0.0, ((row_h - pill_h) * 0.5).max(0.0)));
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label.to_string()));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label.to_string()));
     let p = ui.painter();
 
     if active {
@@ -98,11 +120,30 @@ fn mode_tab_button(ui: &mut egui::Ui, label: &str, active: bool, tip: &str) -> e
         p.galley(pill_rect.center() - galley.size() / 2.0, galley, t.text_dim);
     }
 
+    if resp.has_focus() {
+        ui.painter().rect_stroke(pill_rect, 3.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+    }
+
     resp.on_hover_text(tip)
 }
 
+/// W5.2: a focused mode pill answers Enter and Space, so the mode switch is keyboard-only.
+fn mode_tab_activated(resp: &egui::Response, ui: &egui::Ui) -> bool {
+    resp.clicked() || (resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space)))
+}
+
+/// A mode pill's tooltip: its translated name and the shortcut that reaches it from the keyboard.
+fn mode_tip(lang: &str, command: &str, name: &str) -> String {
+    let label = crate::i18n::tr(lang, name).to_string();
+    match crate::menus::state::default_shortcut(command) {
+        Some(shortcut) => format!("{label}  ({shortcut})"),
+        None => label,
+    }
+}
+
 /// Renders the mode switcher ("DesignCraft" | "Orchestrator" | "Workbook"); the active pill uses the theme's
-/// selection colours so all modes share one chrome treatment in every brightness.
+/// selection colours so all modes share one chrome treatment in every brightness. A pill runs the same
+/// command as the View menu item, so the click, the shortcut and automation take one path.
 pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
     let mode = studio_mode(ui.ctx());
 
@@ -111,27 +152,26 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
 
         // --- DesignCraft Button ---
         let dc_active = mode == StudioMode::DesignCraft;
-        let dc_tip = crate::i18n::tr(&app.ui.language, "DesignCraft Layout Studio");
-
-        if mode_tab_button(ui, "DesignCraft", dc_active, dc_tip).clicked() {
-            set_studio_mode(ui.ctx(), StudioMode::DesignCraft);
+        let dc_tip = mode_tip(&app.ui.language, "pg_view_dc", "DesignCraft Layout Studio");
+        let dc = mode_tab_button(ui, "DesignCraft", dc_active, &dc_tip);
+        if mode_tab_activated(&dc, ui) {
+            let _ = app.run("pg_view_dc", serde_json::json!({}));
         }
 
         // --- Orchestrator Button ---
         let orch_active = mode == StudioMode::Orchestrator;
-        let orch_tip = crate::i18n::tr(&app.ui.language, "Publication Orchestrator");
-
-        if mode_tab_button(ui, "Orchestrator", orch_active, orch_tip).clicked() {
-            set_studio_mode(ui.ctx(), StudioMode::Orchestrator);
-            let _ = app.run("window.panel.activate", serde_json::json!({"panel": "pubgen"}));
+        let orch_tip = mode_tip(&app.ui.language, "pg_view_orch", "Publication Orchestrator");
+        let orch = mode_tab_button(ui, "Orchestrator", orch_active, &orch_tip);
+        if mode_tab_activated(&orch, ui) {
+            let _ = app.run("pg_view_orch", serde_json::json!({}));
         }
 
         // --- Workbook Button (Native XLSX + WYSIWYG RTF replacement, separate from Cards) ---
         let wb_active = mode == StudioMode::Workbook;
-        let wb_tip = crate::i18n::tr(&app.ui.language, "Content Workbook (Native Tables, Charts & WYSIWYG Docs)");
-
-        if mode_tab_button(ui, "Workbook", wb_active, wb_tip).clicked() {
-            set_studio_mode(ui.ctx(), StudioMode::Workbook);
+        let wb_tip = mode_tip(&app.ui.language, "pg_view_wb", "Content Workbook (Native Tables, Charts & WYSIWYG Docs)");
+        let wb = mode_tab_button(ui, "Workbook", wb_active, &wb_tip);
+        if mode_tab_activated(&wb, ui) {
+            let _ = app.run("pg_view_wb", serde_json::json!({}));
         }
 
         ui.add_space(4.0);

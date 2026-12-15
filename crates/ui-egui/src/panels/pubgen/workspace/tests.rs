@@ -2234,3 +2234,120 @@ fn compile_workspace_with_diagnostics_surfaces_coded_fault_for_missing_asset() {
         "expected input.missing diagnostic for card G_MISS, got: {diagnostics:?}"
     );
 }
+
+/// What one frame announced through the live region.
+fn frame_announcements(ctx: &egui::Context) -> Vec<String> {
+    craft_ui_widgets::runtime::frame::take_output(ctx).announcements
+}
+
+/// Drives the compile-progress modal for `frames` frames and returns what its live region said.
+fn compile_modal_announcements(state: &mut OrchestratorWorkspaceState, frames: usize) -> Vec<String> {
+    let ctx = crate::test_window::context();
+    let t = Tokens::for_brightness(crate::theme::Brightness::MediumDark);
+    crate::theme::install_fonts(&ctx, "en");
+    crate::theme::apply(&ctx, &t);
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+
+    let mut said = Vec::new();
+    for _ in 0..frames {
+        let mut out = ctx.run_ui(Default::default(), |ctx| {
+            render_compile_progress_modal(&mut app, ctx, state, &t, "en");
+        });
+        out.textures_delta.clear();
+        said.extend(frame_announcements(&ctx));
+    }
+    said
+}
+
+/// W5.2: the compile finishes away from the keyboard's focus, so it is announced through the live region.
+#[test]
+fn a_finished_compile_is_announced_through_the_live_region() {
+    let mut state = OrchestratorWorkspaceState::default();
+    state.compile_progress = Some(CompileProgressState { status_text: "Building page preview cache…".into(), total_pages: 3, ..Default::default() });
+    let expected = crate::i18n::tr("en", "Publication ready: {pages} pages").replace("{pages}", "3");
+
+    let said = compile_modal_announcements(&mut state, 8);
+    assert!(said.iter().any(|text| text.contains(&expected)), "the finished compile is announced, got: {said:?}");
+}
+
+/// W5.2: a modal that stays open on a finished compile does not announce it again every frame.
+#[test]
+fn a_finished_compile_is_announced_only_once() {
+    let mut state = OrchestratorWorkspaceState::default();
+    state.compile_progress = Some(CompileProgressState { status_text: "Layout ready".into(), total_pages: 0, completed: true, ..Default::default() });
+    let expected = crate::i18n::tr("en", "Publication ready: {pages} pages").replace("{pages}", "0");
+
+    let said = compile_modal_announcements(&mut state, 6);
+    assert!(!said.iter().any(|text| text.contains(&expected)), "a compile that was already finished is not announced again, got: {said:?}");
+}
+
+/// Drives the safety guard for `frames` frames and returns what its live region said in each frame
+/// and whether egui held keyboard focus at the end of that frame.
+fn guard_frames(state: &mut OrchestratorWorkspaceState, frames: usize) -> (Vec<Vec<String>>, Vec<bool>) {
+    let ctx = crate::test_window::context();
+    let t = Tokens::for_brightness(crate::theme::Brightness::MediumDark);
+    crate::theme::install_fonts(&ctx, "en");
+    crate::theme::apply(&ctx, &t);
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+
+    let mut said = Vec::new();
+    let mut focused = Vec::new();
+    for _ in 0..frames {
+        let mut out = ctx.run_ui(Default::default(), |ctx| {
+            render_guard_dialog(&mut app, ctx, state, &t, "en");
+        });
+        out.textures_delta.clear();
+        // The status node keeps an announcement for a while, so the frame's own output is what says
+        // whether the guard announced in that frame.
+        said.push(frame_announcements(&ctx));
+        focused.push(ctx.memory(|mem| mem.focused()).is_some());
+    }
+    (said, focused)
+}
+
+/// W5.2: the guard opens away from the keyboard's focus, so it takes focus and announces itself
+/// once instead of on every frame.
+#[test]
+fn the_guard_takes_focus_and_announces_itself_once() {
+    let mut state = OrchestratorWorkspaceState::default();
+    state.show_guard_dialog = true;
+    let expected = crate::i18n::tr("en", "Compilation Safety Guard: the active layout already has pages and manual edits.");
+
+    let (said, focused) = guard_frames(&mut state, 4);
+    assert!(said[0].iter().any(|text| *text == expected), "the opening frame announces the guard, got: {said:?}");
+    assert!(said[1..].iter().flatten().all(|text| *text != expected), "a guard that stays open does not announce itself again, got: {said:?}");
+    assert!(focused.last().copied().unwrap_or(false), "the guard leaves keyboard focus on one of its actions, frames: {focused:?}");
+}
+
+/// W5.2: a guard that closed and opened again announces the new opening, so the first frame's
+/// bookkeeping is reset while the guard is hidden.
+#[test]
+fn a_reopened_guard_announces_itself_again() {
+    let mut state = OrchestratorWorkspaceState::default();
+    let expected = crate::i18n::tr("en", "Compilation Safety Guard: the active layout already has pages and manual edits.");
+
+    state.show_guard_dialog = true;
+    guard_frames(&mut state, 2);
+    state.show_guard_dialog = false;
+    guard_frames(&mut state, 1);
+    state.show_guard_dialog = true;
+    let (said, _) = guard_frames(&mut state, 2);
+    assert!(said[0].iter().any(|text| *text == expected), "the reopened guard announces the new opening, got: {said:?}");
+}
+
+/// W5.2: the guard asks for a decision and is drawn after the panel, so its own Tab handling keeps
+/// the keyboard on its three actions and wraps at both ends.
+#[test]
+fn the_guard_keyboard_moves_wrap_around_its_actions() {
+    let actions = [egui::Id::unique("guard action"), egui::Id::unique("guard action"), egui::Id::unique("guard action")];
+
+    assert_eq!(next_guard_action(&actions, None, 1), Some(actions[0]), "an unowned focus starts at the first action");
+    assert_eq!(
+        next_guard_action(&actions, Some(egui::Id::unique("guard action")), 1),
+        Some(actions[0]),
+        "a focus outside the guard comes back to it"
+    );
+    assert_eq!(next_guard_action(&actions, Some(actions[2]), 1), Some(actions[0]), "forward from the last action wraps to the first");
+    assert_eq!(next_guard_action(&actions, Some(actions[0]), -1), Some(actions[2]), "backward from the first action wraps to the last");
+    assert_eq!(next_guard_action(&[], None, 1), None, "a guard with no actions has nothing to focus");
+}
