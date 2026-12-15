@@ -295,11 +295,11 @@ impl Default for ProfileTableStyling {
 }
 
 // Bundled profile JSON strings
-pub static BUNDLED_BPS_DDA: &str = include_str!("../../../assets/pubgen/profiles/bps_dda.json");
-pub static BUNDLED_BPS_BRS: &str = include_str!("../../../assets/pubgen/profiles/bps_brs.json");
-pub static BUNDLED_BPS_GENERAL_REPORT: &str = include_str!("../../../assets/pubgen/profiles/bps_general_report.json");
-pub static BUNDLED_CORPORATE_ANNUAL: &str = include_str!("../../../assets/pubgen/profiles/corporate_annual.json");
-pub static BUNDLED_ACADEMIC_MONOGRAPH: &str = include_str!("../../../assets/pubgen/profiles/academic_monograph.json");
+pub static BUNDLED_BPS_DDA: &str = include_str!("../../../assets/addons/bps_dda/profile.json");
+pub static BUNDLED_BPS_BRS: &str = include_str!("../../../assets/addons/bps_brs/profile.json");
+pub static BUNDLED_BPS_GENERAL_REPORT: &str = include_str!("../../../assets/addons/bps_general_report/profile.json");
+pub static BUNDLED_CORPORATE_ANNUAL: &str = include_str!("../../../assets/addons/corporate_annual/profile.json");
+pub static BUNDLED_ACADEMIC_MONOGRAPH: &str = include_str!("../../../assets/addons/academic_monograph/profile.json");
 
 /// Manages built-in and user-custom publication profiles.
 pub struct ProfileManager;

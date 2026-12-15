@@ -251,6 +251,10 @@ pub fn menu_enabled(app: &DesignApp, id: &str) -> bool {
         || id == "pubgen.importXlsx"
         || id == "pubgen.generateFromExcel"
         || id == "pubgen.profileCustomize"
+        || id == "pubgen.manageAddons"
+        || id == "pubgen.installAddon"
+        || id == "pubgen.listAddons"
+        || id == "pubgen.removeAddon"
     {
         return true;
     }

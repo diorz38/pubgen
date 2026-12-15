@@ -131,9 +131,23 @@ pub fn rtf(doc: &Document, story: &Story) -> String {
     let starts = || numbers.get_or_init(|| number_starts(doc));
     let mut left = MAX_GENERATED_BYTES;
     let targets = XrefTargets::new(doc);
+    let mut style_names: Vec<String> = Vec::new();
+    let mut style_map: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut para_style_indices: Vec<Option<usize>> = Vec::with_capacity(ranges.len());
     for (i, r) in ranges.into_iter().enumerate() {
         let mut label = labels.next(i, &r, true, &starts).filter(|_| !starts_with_table(story, &spans, &r));
         let pf = story.paras.get(i).cloned().unwrap_or_default();
+        let style_idx = if pf.style.is_empty() || pf.style == designcraft_doc::story::BASIC_PARAGRAPH {
+            None
+        } else if let Some(&idx) = style_map.get(&pf.style) {
+            Some(idx)
+        } else {
+            let idx = style_names.len() + 1;
+            style_names.push(pf.style.clone());
+            style_map.insert(pf.style.clone(), idx);
+            Some(idx)
+        };
+        para_style_indices.push(style_idx);
         let (pp, base) = styles.resolve_para(&pf);
         let mut para = craft_rtf::Para {
             left_indent: twips(pp.left_indent),
@@ -210,7 +224,47 @@ pub fn rtf(doc: &Document, story: &Story) -> String {
         }
         neutral.blocks.push(craft_rtf::Block::Para(para));
     }
-    craft_rtf::write(&neutral, "Source Serif 4")
+    let raw = craft_rtf::write(&neutral, "Source Serif 4");
+    inject_rtf_stylesheet(raw, &style_names, &para_style_indices)
+}
+
+/// Inserts a `\stylesheet` group and per-paragraph `\sN` tags into `craft_rtf::write`'s output so
+/// paragraph style names (`Heading 1`, `Heading 2`, `Title`, …) survive an RTF round-trip.
+fn inject_rtf_stylesheet(raw: String, style_names: &[String], para_style_indices: &[Option<usize>]) -> String {
+    use std::fmt::Write as _;
+
+    if style_names.is_empty() {
+        return raw;
+    }
+
+    let mut stylesheet = String::from("{\\stylesheet{\\s0 Normal;}");
+    for (i, name) in style_names.iter().enumerate() {
+        let _ = write!(stylesheet, "{{\\s{} {};}}", i + 1, craft_rtf::esc_font(name));
+    }
+    stylesheet.push_str("}\n");
+
+    let mut out = String::with_capacity(raw.len() + stylesheet.len() + para_style_indices.len() * 4);
+    let mut inserted_stylesheet = false;
+    let mut para_idx = 0usize;
+    for chunk in raw.split_inclusive('\n') {
+        if !inserted_stylesheet {
+            out.push_str(chunk);
+            out.push_str(&stylesheet);
+            inserted_stylesheet = true;
+            continue;
+        }
+        if let Some(rest) = chunk.strip_prefix("\\pard") {
+            if let Some(Some(s_idx)) = para_style_indices.get(para_idx) {
+                let _ = write!(out, "\\pard\\s{s_idx}{rest}");
+            } else {
+                out.push_str(chunk);
+            }
+            para_idx += 1;
+        } else {
+            out.push_str(chunk);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

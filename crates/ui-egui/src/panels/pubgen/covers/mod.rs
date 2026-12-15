@@ -65,6 +65,15 @@ pub(crate) const COVER_THEMES: &[&str] = &[
     "Custom",
 ];
 
+/// Built-in cover theme labels followed by any themes contributed by installed add-ons.
+pub(crate) fn all_cover_theme_labels() -> Vec<String> {
+    let mut labels: Vec<String> = COVER_THEMES.iter().map(|s| (*s).to_string()).collect();
+    for theme in super::addons::addon_themes() {
+        labels.push(theme.name);
+    }
+    labels
+}
+
 pub(crate) fn default_theme_for_cover_style(style: usize) -> usize {
     match style {
         0..=8 => THEME_CORPORATE_NAVY,
@@ -103,6 +112,13 @@ pub(crate) fn apply_cover_theme_preset(st: &mut PubgenState, preset_idx: usize) 
             st.cover_color_primary = "#f68839".into();
             st.cover_color_accent = "#febd27".into();
             st.cover_color_dark = "#f0c5b5".into();
+        }
+        idx if idx >= COVER_THEMES.len() => {
+            if let Some(theme) = super::addons::addon_themes().get(idx - COVER_THEMES.len()) {
+                st.cover_color_primary = theme.primary.clone();
+                st.cover_color_accent = theme.accent.clone();
+                st.cover_color_dark = theme.dark.clone();
+            }
         }
         _ => {}
     }

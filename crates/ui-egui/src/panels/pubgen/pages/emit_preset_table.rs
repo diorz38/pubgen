@@ -324,7 +324,7 @@ pub(super) fn emit_preset_table_row(
             [dir.join(row.file_val), dir.join(format!("{}.csv", row.file_val)), dir.join(format!("{}.csv", excel::sanitize_filename(row.file_val)))];
         if let Some(tbl_file) = candidates.into_iter().find(|p| p.is_file()) {
             let cur_page_idx = app.session.active().map(|s| s.doc.page_count().saturating_sub(1)).unwrap_or(0);
-            if insert_table_from_csv_file(app, st, &tbl_file, row.theme_val, cur_page_idx, doc_margins) {
+            if insert_table_from_csv_file(app, st, &tbl_file, row.theme_val, row.table_footer_override, cur_page_idx, doc_margins) {
                 counts.inserted_tables = counts.inserted_tables.saturating_add(1);
             }
         }

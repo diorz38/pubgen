@@ -469,6 +469,7 @@ pub fn dialog_profile_customize_ui(_app: &mut DesignApp, ctx: &egui::Context, st
 
 pub fn show_all_dialogs(app: &mut DesignApp, ctx: &egui::Context, st: &mut PubgenState) {
     dialog_profile_customize_ui(app, ctx, st);
+    super::addons::dialog_addons_ui(app, ctx, st);
     dialog_table_range_ui(app, ctx, st);
     dialog_excel_ui(app, ctx, st);
     dialog_chart_ui(app, ctx, st);

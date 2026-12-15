@@ -44,6 +44,7 @@ pub(super) struct RowCtx<'a> {
     pub is_preface_row: bool,
     pub row_chapter_id: Option<String>,
     pub page_before: usize,
+    pub table_footer_override: Option<bool>,
 }
 
 struct CatalogCols {
@@ -54,6 +55,7 @@ struct CatalogCols {
     theme: usize,
     section: usize,
     section_en: usize,
+    table_footer: usize,
 }
 
 impl CatalogCols {
@@ -71,6 +73,7 @@ impl CatalogCols {
                 &["section_en", "sectionen", "subtitle_en", "subtitleen", "subbaben", "subjudulen"],
                 999,
             ),
+            table_footer: effective_col(999, &st.card1_headers, &["table_footer", "tablefooter", "apply_table_footer", "footer"], 999),
         }
     }
 }
@@ -143,12 +146,15 @@ pub(super) fn apply_row_section_and_styles(app: &mut DesignApp, tracker: &mut Se
     if tracker.is_dda && is_front_matter {
         if !tracker.front_matter_sec_created {
             let start_page = row.page_before + 1;
+            let pn = pubgen_core::addons::builtin_addon_extensions("bps_dda").and_then(|e| e.page_numbering);
+            let style = pn.as_ref().and_then(|p| p.front_matter_style.as_deref()).unwrap_or("lowerRoman");
+            let start_num = pn.as_ref().and_then(|p| p.front_matter_start).unwrap_or(1);
             let _ = app.run(
                 "layout.section",
                 serde_json::json!({
                     "page": start_page,
-                    "startNumber": 1,
-                    "style": "lowerRoman",
+                    "startNumber": start_num,
+                    "style": style,
                     "marker": "",
                 }),
             );
@@ -166,9 +172,12 @@ pub(super) fn apply_row_section_and_styles(app: &mut DesignApp, tracker: &mut Se
             });
             let mut params = serde_json::json!({ "page": start_page, "marker": marker });
             if tracker.is_dda {
-                params["style"] = serde_json::json!("arabic");
+                let pn = pubgen_core::addons::builtin_addon_extensions("bps_dda").and_then(|e| e.page_numbering);
+                let style = pn.as_ref().and_then(|p| p.body_style.as_deref()).unwrap_or("arabic");
+                let start_num = pn.as_ref().and_then(|p| p.body_start).unwrap_or(1);
+                params["style"] = serde_json::json!(style);
                 if !tracker.body_sec_created {
-                    params["startNumber"] = serde_json::json!(1);
+                    params["startNumber"] = serde_json::json!(start_num);
                     tracker.body_sec_created = true;
                 }
             }
@@ -283,6 +292,7 @@ pub(super) fn insert_table_from_csv_file(
     st: &PubgenState,
     tbl_file: &std::path::Path,
     theme_val: &str,
+    table_footer_override: Option<bool>,
     mut cur_page_idx: usize,
     doc_margins: designcraft_doc::Margins,
 ) -> bool {
@@ -297,6 +307,9 @@ pub(super) fn insert_table_from_csv_file(
     let display_matrix =
         if st.bilingual_output && st.translate_with_ai { ai::pair_cells(&tbl_matrix, &st.translations, &st.glossary) } else { tbl_matrix };
     let mut table_st = st.clone();
+    if let Some(tf) = table_footer_override {
+        table_st.card2_table_footer = tf;
+    }
     if !theme_val.is_empty() {
         table_st.card2_theme_override = Some(theme_val.to_string());
     }
@@ -357,6 +370,11 @@ fn build_row_ctx<'a>(st: &PubgenState, cols: &CatalogCols, row: &'a [String], pa
     let section_val = row.get(cols.section).map(String::as_str).unwrap_or("").trim();
     let section_en_val = row.get(cols.section_en).map(String::as_str).unwrap_or("").trim();
     let row_tpl_spec = row.get(cols.template).map(String::as_str).unwrap_or("").trim();
+    let table_footer_override = row.get(cols.table_footer).map(|s| s.trim()).and_then(|s| match s.to_ascii_lowercase().as_str() {
+        "true" | "1" | "yes" | "ya" => Some(true),
+        "false" | "0" | "no" | "tidak" => Some(false),
+        _ => None,
+    });
 
     let (clean_id_title, clean_en_title) = if let Some((id_t, en_t)) = locale::split_pair(title_val) {
         (id_t, if title_en_val.is_empty() { en_t } else { title_en_val })
@@ -408,6 +426,7 @@ fn build_row_ctx<'a>(st: &PubgenState, cols: &CatalogCols, row: &'a [String], pa
         is_preface_row,
         row_chapter_id,
         page_before,
+        table_footer_override,
     }
 }
 
@@ -658,28 +677,26 @@ fn finalize_generated_document(app: &mut DesignApp, st: &PubgenState, is_facing:
 
     if is_dda || is_brs {
         let mut hf_st = st.clone();
-        if is_dda {
-            hf_st.hf_style = "hf-dda".into();
+        let addon_id = if is_dda { "bps_dda" } else { "bps_brs" };
+        if let Some(hf) = pubgen_core::addons::builtin_addon_extensions(addon_id).and_then(|e| e.header_footer) {
+            hf_st.hf_style = hf.style;
             hf_st.hf_sided = 0;
-            hf_st.hf_header_single = "{section}\u{e006}{page}".into();
-            hf_st.hf_header_left = "{section}\u{e006}{page}".into();
-            hf_st.hf_header_right = "{page}\u{e006}{section}".into();
-            let dda_footer = crate::dock::pubgen::header_footer::resolve_dda_footer_text(&hf_st);
-            hf_st.hf_footer_single = dda_footer.clone();
-            hf_st.hf_footer_left = dda_footer.clone();
-            hf_st.hf_footer_right = dda_footer;
-            hf_st.hf_header_rule = false;
-            hf_st.hf_footer_rule = false;
-            hf_st.hf_top_accent_bar = false;
-        } else {
-            hf_st.hf_style = "hf-brs".into();
-            hf_st.hf_sided = 0;
-            hf_st.hf_header_single.clear();
-            hf_st.hf_header_left.clear();
-            hf_st.hf_header_right.clear();
-            hf_st.hf_footer_single = "{title}\n{nopub}".into();
-            hf_st.hf_footer_left = "{title}\n{nopub}".into();
-            hf_st.hf_footer_right = "{title}\n{nopub}".into();
+            hf_st.hf_header_single = hf.header_single;
+            hf_st.hf_header_left = hf.header_left;
+            hf_st.hf_header_right = hf.header_right;
+            if is_dda {
+                let dda_footer = crate::dock::pubgen::header_footer::resolve_dda_footer_text(&hf_st);
+                hf_st.hf_footer_single = dda_footer.clone();
+                hf_st.hf_footer_left = dda_footer.clone();
+                hf_st.hf_footer_right = dda_footer;
+            } else {
+                hf_st.hf_footer_single = hf.footer_single;
+                hf_st.hf_footer_left = hf.footer_left;
+                hf_st.hf_footer_right = hf.footer_right;
+            }
+            hf_st.hf_header_rule = hf.header_rule;
+            hf_st.hf_footer_rule = hf.footer_rule;
+            hf_st.hf_top_accent_bar = hf.top_accent_bar;
         }
         let _ = crate::dock::pubgen::header_footer::execute_apply_header_footer(app, &hf_st);
     }

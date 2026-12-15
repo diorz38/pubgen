@@ -221,7 +221,40 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
             content.fragments.push((name.to_string(), bytes));
         }
     }
+    heal_stylesheetless_rtfs_from_fragments(&mut content);
     Ok(OpenedProject { manifest, metadata, glossary, tm, content })
+}
+
+/// Packages saved before `fragment_to_rtf` emitted `\stylesheet` carry styled `fragments/<id>.json`
+/// alongside flat `text/<id>.rtf` copies. Re-export those RTFs on open so `Heading 1`/`Heading 2`
+/// paragraphs remain visible to the Table of Contents and bilingual column pairing.
+fn heal_stylesheetless_rtfs_from_fragments(content: &mut ProjectContent) {
+    if content.fragments.is_empty() || content.text.is_empty() {
+        return;
+    }
+    for (frag_name, frag_bytes) in &content.fragments {
+        let Some(stem) = std::path::Path::new(frag_name).file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let Ok(frag) = serde_json::from_slice::<crate::native_docs::FragmentDoc>(frag_bytes) else {
+            continue;
+        };
+        let has_named_styles =
+            frag.story.paras.iter().any(|p| !p.style.is_empty() && p.style != designcraft_doc::story::BASIC_PARAGRAPH);
+        if !has_named_styles {
+            continue;
+        }
+        let mut regenerated: Option<Vec<u8>> = None;
+        for (text_name, text_bytes) in &mut content.text {
+            let p = std::path::Path::new(text_name);
+            let is_rtf = p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("rtf"));
+            let matches_stem = p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case(stem));
+            if is_rtf && matches_stem && !text_bytes.windows(11).any(|w| w == b"\\stylesheet") {
+                let bytes = regenerated.get_or_insert_with(|| crate::rtf_migration::fragment_to_rtf(&frag));
+                *text_bytes = bytes.clone();
+            }
+        }
+    }
 }
 
 fn reserve_name(names: &mut HashSet<String>, name: &str) -> Result<(), ContainerError> {

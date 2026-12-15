@@ -444,7 +444,7 @@ impl ChartDialog {
             show_grid: self.show_grid,
             max_value_override: max_val,
             geojson_path: if self.chart_type == ChartType::Map {
-                let stock_maps = super::stock_maps::list_stock_map_charts();
+                let stock_maps = super::super::addons::list_stock_map_charts_with_addons();
                 if self.map_stock_idx == 999 {
                     let custom = self.map_custom_path.trim();
                     (!custom.is_empty()).then(|| custom.to_string())
@@ -476,15 +476,17 @@ impl ChartDialog {
     /// Apply or insert the chart on the active document spread.
     pub fn apply_chart(&mut self, app: &mut DesignApp, bilingual: bool, font: &str) -> Result<u64, String> {
         let sheet_data = self.parse_sheet_data();
-        let spec = self.build_spec();
+        let mut spec = self.build_spec();
 
         let (categories, series_values) = extract_chart_data(&sheet_data, &spec).map_err(|e| format!("Failed to extract chart data: {e}"))?;
 
-        // Validate the GeoJSON before touching the document, so a bad map path cannot leave
-        // an empty chart page behind.
+        // Validate and resolve the GeoJSON (including add-on maps) before touching the document,
+        // so a bad map path cannot leave an empty chart page behind.
         if spec.chart_type == ChartType::Map {
             let path = spec.geojson_path.as_deref().unwrap_or("");
-            super::stock_maps::load_chart_geo_map(path).map_err(|e| format!("Cannot render map chart: {e}"))?;
+            let resolved = super::super::addons::resolve_chart_map_spec(path);
+            super::stock_maps::load_chart_geo_map(&resolved).map_err(|e| format!("Cannot render map chart: {e}"))?;
+            spec.geojson_path = Some(resolved);
         }
 
         // If insert_on_new_page is enabled and not editing an existing chart,
@@ -1294,7 +1296,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     .color(t.text_dim),
                 );
 
-                let stock_maps = super::stock_maps::list_stock_map_charts();
+                let stock_maps = super::super::addons::list_stock_map_charts_with_addons();
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(crate::i18n::tr(&lang, "Stock Map:")).size(11.0).color(t.text));
                     let cur_map_label = if dialog.map_stock_idx == 999 {

@@ -26,6 +26,7 @@ pub mod dialogs;
 pub use dialogs::{pubgen_dialogs, show_all_dialogs};
 pub use page_utils::{execute_add_blank_page, execute_set_page_margins};
 
+pub mod addons;
 pub mod ai;
 pub mod ai_cover;
 pub mod ai_cover_job;

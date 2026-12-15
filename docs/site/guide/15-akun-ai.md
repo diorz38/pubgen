@@ -7,7 +7,7 @@ Dua fitur PGS memakai layanan AI daring, dan keduanya memakai kredensial yang An
 | **Terjemahan AI** (§13) | [Groq](https://console.groq.com) | API key `gsk_…` | Dialog **Translate with AI — setup** |
 | **Sampul gaya AI** (§3) | [Cloudflare Workers AI](https://dash.cloudflare.com/sign-up/workers-and-pages) | **Account ID** + API token | Dialog **AI Base Cover Setup** |
 
-Kedua dialog itu masih berbahasa Inggris (labelnya sengaja dikutip apa adanya di bawah), sementara menu dan panel di sekitarnya berbahasa Indonesia. Fitur ini hanya ada pada build daring: aplikasi **PubGen Studio** sudah mengaktifkannya (`pubgen`, `ai-translate-online`, `ai-cover-online`); build DesignCraft biasa tanpa fitur itu menampilkan **`AI Offline`** dan menolak dengan pesan yang menyebut `--features ai-cover-online`.
+Kedua jendela pengaturan tersebut masih berbahasa Inggris (nama tombol dan kolom dikutip apa adanya di bawah agar mudah dicocokkan), sementara menu di sekitarnya berbahasa Indonesia. Fitur AI daring ini sudah aktif langsung di aplikasi **PubGen Studio**. Jika Anda menggunakan versi DesignCraft standar tanpa modul AI, statusnya akan tampil **`AI Offline`**.
 
 ### 16.1 Groq — API key untuk Terjemahan AI
 

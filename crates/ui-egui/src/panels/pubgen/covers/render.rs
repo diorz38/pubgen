@@ -5,20 +5,32 @@ use super::brs_and_ai::{apply_ai_cover_front, apply_cover_map_overlay};
 use super::{build_template_palette_overrides, resolve_cover_image, resolve_cover_theme_images};
 
 pub(super) fn resolve_template_path(path: &str) -> Option<std::path::PathBuf> {
-    let p = std::path::Path::new(path);
-    if p.is_file() {
-        return Some(p.to_path_buf());
+    let mut candidates = vec![path.to_string()];
+    if let Some(rel) = path.strip_prefix("assets/templates/") {
+        if let Some(addon_path) = super::super::addons::resolve_addon_template_path(rel) {
+            return Some(std::path::PathBuf::from(addon_path));
+        }
+        candidates.push(format!("assets/addons/bps_brs/templates/{rel}"));
+        candidates.push(format!("assets/addons/bps_dda/templates/{rel}"));
+    } else if let Some(addon_path) = super::super::addons::resolve_addon_template_path(path) {
+        return Some(std::path::PathBuf::from(addon_path));
     }
-    let from_manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join(path);
-    if from_manifest.is_file() {
-        return Some(from_manifest);
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(exe_dir) = exe.parent()
-    {
-        let from_exe = exe_dir.join(path);
-        if from_exe.is_file() {
-            return Some(from_exe);
+    let repo_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf));
+    for cand in candidates {
+        let p = std::path::Path::new(&cand);
+        if p.is_file() {
+            return Some(p.to_path_buf());
+        }
+        let from_manifest = repo_root.join(&cand);
+        if from_manifest.is_file() {
+            return Some(from_manifest);
+        }
+        if let Some(ref dir) = exe_dir {
+            let from_exe = dir.join(&cand);
+            if from_exe.is_file() {
+                return Some(from_exe);
+            }
         }
     }
     None
@@ -1062,16 +1074,35 @@ pub fn execute_generate_back_cover(app: &mut DesignApp, st: &PubgenState) -> Res
     Ok(())
 }
 
+fn strip_cover_ui_prefix(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    for prefix in [
+        "Sampul Rilis:",
+        "Sampul Publikasi:",
+        "Sampul:",
+        "Cover Release:",
+        "Publication Cover:",
+        "Cover:",
+    ] {
+        if let Some(rest) = trimmed.get(..prefix.len()).filter(|h| h.eq_ignore_ascii_case(prefix)).and_then(|_| trimmed.get(prefix.len()..)) {
+            return rest.trim();
+        }
+    }
+    trimmed
+}
+
 pub(crate) fn get_cover_text_vals(st: &PubgenState) -> (&str, String, &str, &str, String, String) {
-    let title_text = if st.cover_title.trim().is_empty() { "KARAWANG TIMUR" } else { st.cover_title.trim() };
-    let raw_t2 = st.cover_title2.trim();
-    let effective_t2 = if raw_t2 == "Title 2" && !st.cover_title_en.trim().is_empty() { "" } else { raw_t2 };
+    let clean_title = strip_cover_ui_prefix(&st.cover_title);
+    let title_text = if clean_title.is_empty() { "KARAWANG TIMUR" } else { clean_title };
+    let raw_t2 = strip_cover_ui_prefix(&st.cover_title2);
+    let clean_en = strip_cover_ui_prefix(&st.cover_title_en);
+    let effective_t2 = if raw_t2 == "Title 2" && !clean_en.is_empty() { "" } else { raw_t2 };
     let title2_text = if st.bilingual_output {
         let t2 = effective_t2;
-        let ten = if !st.cover_title_en.trim().is_empty() {
-            st.cover_title_en.trim()
+        let ten = if !clean_en.is_empty() {
+            clean_en
         } else if st.translate_with_ai {
-            st.translations.get(title_text.trim()).map(String::as_str).unwrap_or("")
+            st.translations.get(title_text.trim()).map(|s| strip_cover_ui_prefix(s)).unwrap_or("")
         } else {
             ""
         };
@@ -1092,7 +1123,7 @@ pub(crate) fn get_cover_text_vals(st: &PubgenState) -> (&str, String, &str, &str
     } else if !effective_t2.is_empty() {
         effective_t2.to_string()
     } else {
-        st.cover_title_en.trim().to_string()
+        clean_en.to_string()
     };
     let year_text = if st.cover_year.trim().is_empty() { "2026" } else { st.cover_year.trim() };
     let volume_text = if st.cover_volume.trim().is_empty() { "Volume 23 2026" } else { st.cover_volume.trim() };

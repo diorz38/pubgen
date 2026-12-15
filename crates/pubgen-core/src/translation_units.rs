@@ -238,13 +238,30 @@ fn extract_table_note_content(row: &[String]) -> Option<String> {
     None
 }
 
+fn strip_cover_card_prefix(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    for prefix in [
+        "Sampul Rilis:",
+        "Sampul Publikasi:",
+        "Sampul:",
+        "Cover Release:",
+        "Publication Cover:",
+        "Cover:",
+    ] {
+        if let Some(rest) = trimmed.get(..prefix.len()).filter(|head| head.eq_ignore_ascii_case(prefix)).and_then(|_| trimmed.get(prefix.len()..)) {
+            return rest.trim();
+        }
+    }
+    trimmed
+}
+
 fn collect_card(draft: &WorkspaceDraft, card: &PublicationCard, protected: &[String], out: &mut Vec<TransUnit>, seen: &mut BTreeSet<String>) {
     match card.kind {
         CardKind::Cover => {
-            push(out, seen, protected, &card.title, UnitRole::CoverTitle, &card.id);
+            push(out, seen, protected, strip_cover_card_prefix(&card.title), UnitRole::CoverTitle, &card.id);
             for key in ["cover_title2", "title2"] {
                 if let Some(value) = card.settings.get(key).and_then(|v| v.as_str()) {
-                    push(out, seen, protected, value, UnitRole::CoverTitle, &card.id);
+                    push(out, seen, protected, strip_cover_card_prefix(value), UnitRole::CoverTitle, &card.id);
                 }
             }
         }
@@ -623,6 +640,18 @@ mod tests {
             units.iter().any(|u| u.role == UnitRole::TableNote && u.text == "Badan Pusat Statistik, Pendataan Potensi Desa (Podes)"),
             "table source content must be collected, found: {units:?}"
         );
+    }
+
+    #[test]
+    fn cover_card_ui_prefix_is_stripped_before_translation() {
+        let mut draft = draft();
+        draft.metadata.cards.push(card(CardKind::Cover, "Sampul Rilis: KECAMATAN KARAWANG TIMUR DALAM ANGKA", &[]));
+        let units = collect_units(&draft);
+        assert!(
+            units.iter().any(|u| u.role == UnitRole::CoverTitle && u.text == "KECAMATAN KARAWANG TIMUR DALAM ANGKA"),
+            "cover title must strip 'Sampul Rilis:' prefix: {units:?}"
+        );
+        assert!(!units.iter().any(|u| u.text.contains("Sampul Rilis")), "UI prefix must not be sent to translator: {units:?}");
     }
 
     fn narrative_card(title: &str, source: &str) -> PublicationCard {

@@ -33,7 +33,7 @@ pub(crate) fn user_thumbs_dir() -> Option<std::path::PathBuf> {
 /// image wins. Relative sample folders are anchored to the crate too, so the app finds them from
 /// any working directory.
 fn thumb_dirs() -> Vec<std::path::PathBuf> {
-    let legacy = ["assets/pubgen/thumbs", "plan/pubgen/samples/thumb", "samples/thumb", "outputs"];
+    let legacy = ["assets/addons/bps_dda/thumbs", "assets/pubgen/thumbs", "plan/pubgen/samples/thumb", "samples/thumb", "outputs"];
     let mut dirs = Vec::new();
     if let Some(d) = std::env::var_os("DESIGNCRAFT_PUBGEN_THUMBS") {
         dirs.push(std::path::PathBuf::from(d));
@@ -46,6 +46,7 @@ fn thumb_dirs() -> Vec<std::path::PathBuf> {
         });
         dirs.push(dir);
     }
+    dirs.extend(super::addons::addon_thumbs_dirs());
     dirs.extend(legacy.iter().map(std::path::PathBuf::from));
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
     dirs.extend(legacy.iter().map(|rel| root.join(rel)));
@@ -183,12 +184,27 @@ fn thumb_path_in(dirs: &[std::path::PathBuf], style_idx: usize) -> Option<std::p
 }
 
 fn style_thumbnail_texture(ctx: &egui::Context, style_idx: usize) -> Option<egui::TextureHandle> {
-    // Keyed by the file's identity as well as the style: a replaced or regenerated PNG reloads on
-    // the next hover, an unchanged one stays cached.
-    let path = thumb_path(style_idx)?;
-    let meta = std::fs::metadata(&path).ok()?;
+    // Cache per style_idx for 5 seconds so hovering a cover style never hits `read_dir` +
+    // `metadata` on every frame, while still picking up replaced/regenerated PNGs shortly after.
+    let fast_key = egui::Id::unique(("pubgen_cover_style_thumbnail_fast", style_idx));
+    if let Some((checked_at, cached)) = ctx.data(|d| d.get_temp::<(web_time::Instant, Option<egui::TextureHandle>)>(fast_key))
+        && checked_at.elapsed().as_secs() < 5
+    {
+        return cached;
+    }
+
+    let now = web_time::Instant::now();
+    let Some(path) = thumb_path(style_idx) else {
+        ctx.data_mut(|d| d.insert_temp(fast_key, (now, None::<egui::TextureHandle>)));
+        return None;
+    };
+    let Some(meta) = std::fs::metadata(&path).ok() else {
+        ctx.data_mut(|d| d.insert_temp(fast_key, (now, None::<egui::TextureHandle>)));
+        return None;
+    };
     let key = egui::Id::unique(("pubgen_cover_style_thumbnail_tex", style_idx, path.clone(), meta.len(), meta.modified().ok()));
     if let Some(tex) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(key)) {
+        ctx.data_mut(|d| d.insert_temp(fast_key, (now, Some(tex.clone()))));
         return Some(tex);
     }
     let bytes = std::fs::read(&path).ok()?;
@@ -196,7 +212,10 @@ fn style_thumbnail_texture(ctx: &egui::Context, style_idx: usize) -> Option<egui
     let ci = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data_as_u8_slice());
     let fitted = crate::widgets::fit_texture(ci, 300);
     let tex = ctx.load_texture(format!("pubgen_cover_thumb_{style_idx}"), fitted, egui::TextureOptions::LINEAR);
-    ctx.data_mut(|d| d.insert_temp(key, tex.clone()));
+    ctx.data_mut(|d| {
+        d.insert_temp(key, tex.clone());
+        d.insert_temp(fast_key, (now, Some(tex.clone())));
+    });
     Some(tex)
 }
 
@@ -1201,11 +1220,11 @@ mod tests {
         }
     }
 
-    /// The checked-in samples resolve through `assets/pubgen/thumbs`.
+    /// The checked-in samples resolve through `assets/addons/bps_dda/thumbs`.
     #[test]
     fn the_repo_sample_folder_is_found() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/pubgen/thumbs");
-        assert!(dir.is_dir(), "expected assets/pubgen/thumbs to exist");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/addons/bps_dda/thumbs");
+        assert!(dir.is_dir(), "expected assets/addons/bps_dda/thumbs to exist");
         for (style, name) in [(0, "wave_curves.png"), (8, "business_report.png"), (12, "quarter_stack.png")] {
             let found = thumb_path_in(std::slice::from_ref(&dir), style);
             assert!(found.as_deref().and_then(|p| p.file_name()).and_then(|n| n.to_str()) == Some(name), "{style}");

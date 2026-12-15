@@ -20,6 +20,6 @@ Cara memakainya:
 
 **Kustomisasi** — dibuka lewat **Sesuaikan Profil Aktif…** — mengubah profil aktif di tempat: ukuran halaman dan halaman berhadapan, empat margin, tiga opsi gaya tabel (baris nomor kolom, hanya garis horizontal, baris zebra), prefiks bab/tabel/grafik, serta judul daftar isi. Dialog **Sesuaikan Profil Publikasi** memakai tombol **Terapkan Sesi Ini** untuk menyimpan perubahan dan **Reset ke BPS DDA** untuk kembali ke bawaan. Label sumber dan catatan, penomoran bagian awal, pembatas bab, sampul dalam/belakang, dan judul daftar tabel/grafik tidak ada di dialog ini; aturlah lewat berkas profilnya.
 
-Dua batasan yang perlu diketahui: pilihan profil aktif hanya hidup di memori sesi (tidak disimpan antar peluncuran), sedangkan profil kustom ikut tersimpan di dalam manifest proyek versi 2 (`profile_data`) dan dipulihkan saat manifest dibuka; profil belum bisa diimpor atau diekspor sebagai berkas tersendiri.
+Dua hal yang perlu diketahui: pilihan profil aktif hanya berlaku selama aplikasi sedang dibuka (saat dibuka ulang kembali ke profil bawaan). Sementara itu, profil khusus yang Anda ubah akan ikut tersimpan di dalam proyek saat disimpan bersama konfigurasi proyek; ekspor/impor profil sebagai file terpisah belum tersedia.
 
 

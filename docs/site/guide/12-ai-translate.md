@@ -2,7 +2,7 @@
 
 PGS menerjemahkan publikasi berbahasa Indonesia ke bahasa Inggris dengan model chat yang kompatibel dengan OpenAI pilihan Anda, dan menyimpan setiap keputusan di dalam paket proyek. Terjemahan disiapkan **sebelum** kompilasi: tahap **Translate Worksheet** di Orchestrator (§2) mengisi teks Inggris dan Anda mengulasnya. Halaman yang dihasilkan dari lembar kerja Orchestrator (**Generate Publikasi**) lalu merender teks Inggris itu — judul, keterangan, catatan, sel tabel yang berpasangan, dan badan narasi Inggris. Jalur kompilasi manifest/`pgs-cli compile` tidak membaca memori terjemahan (lihat batasan). Tindakan per halaman di dalam dokumen tetap tersedia untuk membetulkan satu halaman secara manual.
 
-Semua di bawah ini memerlukan build daring (`--features pubgen,ai-translate-online`; aplikasi Studio mengaktifkannya) dan penyedia yang sudah dikonfigurasi. Model NLLB luring tidak dapat berjalan di build ini — baris **Offline on this computer** di dialog penyiapan menyatakannya.
+Semua fitur di bawah ini tersedia pada aplikasi **PubGen Studio** (versi daring) setelah Anda memilih penyedia AI di pengaturan. Mode terjemahan tanpa internet (offline penuh di komputer) belum tersedia pada versi ini.
 
 ### Penyiapan
 
@@ -41,7 +41,7 @@ Tombol menampilkan progres (`Menerjemahkan dengan AI… 12/84`, berbahasa Indone
 | **MapChart** | judul; kolom `title` dari sheet peta | **Title EN**; memori | judul peta — kolom `title_en` di sheet peta tetap menang |
 | **Image** | keterangan, atau judul bila tidak ada keterangan | **Title EN** | keterangan di bawah grafik |
 | **Toc** | hanya judul daftar itu sendiri; entri mewarisi bahasa Inggris kartunya dan tidak pernah diterjemahkan sendiri | **Title EN** | judul Inggris daftar |
-| **Header/Footer** | belum ada: `UnitRole::HeaderFooter` dideklarasikan tetapi tidak ada jenis kartu yang mengumpulkan baris tersebut | — | `{title_en}` di templat header/footer mencetak judul publikasi yang diterjemahkan |
+| **Header/Footer** | belum otomatis diterjemahkan | — | teks `{title_en}` di templat header/footer tetap memakai judul publikasi yang sudah diterjemahkan |
 
 **Tidak pernah diterjemahkan** — unit tidak dikirim bila:
 
@@ -51,7 +51,7 @@ Tombol menampilkan progres (`Menerjemahkan dengan AI… 12/84`, berbahasa Indone
 - nama diri yang dilindungi — nama wilayah GeoJSON pada kartu peta (`nmdesa`/`nmkec`), serta nama instansi, kantor, dan kontak pada sampul;
 - sudah dwibahasa (mengandung ` / ` atau pemisah baris paksa) atau sudah dikenal (teks yang sama hanya dikumpulkan sekali).
 
-Baris header dan footer juga tidak dikumpulkan: `UnitRole::HeaderFooter` ada, tetapi tidak ada jenis kartu yang menghasilkannya, sehingga teks header/footer tetap berbahasa Indonesia; token `{title_en}` tetap mencetak judul yang diterjemahkan.
+Baris header dan footer belum dikumpulkan secara otomatis, sehingga teks header/footer tetap berbahasa Indonesia. Namun, penanda `{title_en}` di templat tetap mencetak judul publikasi versi Inggris yang sudah diterjemahkan.
 
 Metadata sampul tidak pernah dikumpulkan sama sekali: tahun, volume, katalog, ISSN/ISBN, nomor/tanggal/bulan rilis, instansi, alamat kantor, serta nama, telepon, e-mail, dan foto PIC. Nilai sumbu dan label data grafik, sel angka tabel, nomor halaman daftar isi, serta batas klasifikasi dan angka legenda peta digambar dari angka, bukan teks. Angka di dalam unit yang diterjemahkan (judul, catatan) disamarkan dan kembali identik byte demi byte.
 
@@ -100,7 +100,7 @@ Glosarium resmi menjaga keluaran AI tetap memakai istilah statistik baku — *Ke
 - **Fill AI Drafts** mengisi sel Inggris kosong itu dari model, istilah per istilah. Kotak **Auto** di sampingnya mengulang langkah ini setelah setiap generate.
 - **Fix Terms** menerapkan glosarium pada terjemahan yang sudah ada di halaman terpilih; **Retranslate (Glossary)** membetulkan istilah tersebut lalu menerjemahkan ulang hanya teks yang ditandai glosarium (satu batch permintaan).
 
-### Terjemahan tanpa antarmuka dengan pgs-cli
+### Menjalankan Terjemahan Lewat Baris Perintah (CLI) — *Khusus Pengguna Teknis*
 
 ```sh
 pgs-cli translate <PROJECT.pubgen> --provider <groq|custom|local> --model <MODEL> \
@@ -118,11 +118,11 @@ pgs-cli translate <PROJECT.pubgen> --provider <groq|custom|local> --model <MODEL
 
 - **Halaman tabel langsung BRS tetap satu bahasa.** Impor sheet BRS merender tabel semacam itu dengan judul dan sel satu bahasa Indonesia; hanya jalur tabel templat (DDA) yang menulis judul tabel dwibahasa dan baris catatan/sumber berpasangan.
 - **Sel tabel Inggris dan badan narasi Inggris dirender oleh Generate, bukan oleh kompilasi manifest.** Halaman yang dihasilkan dari lembar kerja Orchestrator memasangkan setiap sel header dan baris dari memori (bahasa Inggris di baris kedua) dan membangun ulang badan narasi Inggris; jalur kompilasi manifest/`pgs-cli compile` tidak membaca memori, jadi merender sel dan badan berbahasa Indonesia. Tidak ada sakelar per halaman terpisah untuk ini: tahap **Translate Worksheet** mengisi memori, dan Generate membacanya otomatis. Anda tetap bisa membetulkan satu halaman tabel dengan tindakan tabel di dalam dokumen, atau menyebut RTF Inggris di `file_en` kartu.
-- **Baris header dan footer belum diterjemahkan.** `UnitRole::HeaderFooter` dideklarasikan tetapi tidak ada jenis kartu yang mengumpulkan baris tersebut, sehingga teks header/footer tetap berbahasa Indonesia; `{title_en}` di templat tetap mencetak judul publikasi yang diterjemahkan.
-- **Paragraf narasi tanpa bahasa Inggris yang bisa dipakai mempertahankan teks Indonesianya.** Saat badan Inggris dibangun ulang dari memori, paragraf yang targetnya hilang, kosong, atau akan menambah pemisah baris tetap memakai paragraf Indonesia; jumlah paragraf dan setiap gaya paragraf dipertahankan, dan sisa badan tetap terbit.
-- **Deteksi judul Inggris membutuhkan gaya paragraf.** Dalam spread narasi, judul dikenali dari gaya paragrafnya (**Title**, **Heading 1**, **Heading 2**). Dokumen Indonesia lama yang paragrafnya tidak memakai gaya tersebut jatuh ke heuristik teks: judul Indonesia yang dikenal, plus paragraf pendek berawalan `A. `, `B. `, atau `C. ` yang dikenali sebagai **Title**.
-- **Kompilasi manifest tidak menerjemahkan.** `pubgen.compileProject` dan `pgs-cli compile` mulai dari keadaan generasi baru: keduanya tidak menjalankan tahap lembar kerja dan tidak membaca memori, jadi hanya merender kolom Inggris milik buku kerja itu sendiri dan glosarium. Lakukan Generate dari Orchestrator untuk bahasa Inggris dari AI.
-- **TLS hanya memercayai root publik.** Klien HTTP adalah ureq 2 dengan root store Mozilla yang dikompilasi ke dalamnya (webpki-roots); klien tidak membaca certificate store sistem operasi. Endpoint di balik CA privat — gateway internal atau proxy korporat — gagal dengan kesalahan sertifikat. Gunakan Local AI melalui `http://localhost` biasa, atau sertifikat dari CA yang dipercaya publik.
-- **Model luring tidak ada di build ini**, apa pun yang dilaporkan panel perangkat keras.
+- **Baris header dan footer belum diterjemahkan secara otomatis.** Teks header/footer tetap berbahasa Indonesia, kecuali penanda `{title_en}` yang tetap mencetak judul publikasi versi Inggris.
+- **Paragraf narasi tanpa bahasa Inggris yang bisa dipakai mempertahankan teks Indonesianya.** Saat badan Inggris dibangun ulang dari memori, paragraf yang terjemahannya kosong atau belum tersedia tetap memakai teks Indonesia agar susunan paragraf dan format tetap utuh.
+- **Deteksi judul Inggris membutuhkan gaya paragraf.** Dalam halaman ulasan, judul dikenali dari gaya paragraf Word (**Title**, **Heading 1**, **Heading 2**). Dokumen lama tanpa gaya tersebut akan dikenali dari pola teks yang umum (judul Indonesia standar atau paragraf pendek berawalan `A. `, `B. `, `C. `).
+- **Kompilasi multi-bab (`pubgen_project.json`) tidak menerjemahkan otomatis.** Jalur compiler/CLI hanya memakai teks Inggris yang sudah ada di Excel dan daftar istilah (glosarium). Gunakan tombol **Generate Publikasi** dari Orchestrator agar hasil terjemahan AI ikut tercetak.
+- **Koneksi ke server AI dengan sertifikat internal kantor mungkin gagal.** Klien internet PGS hanya memercayai sertifikat keamanan web publik standar. Bila kantor Anda memakai server AI di balik jaringan internal/proxy khusus, gunakan **Local AI** (`http://localhost`) atau sertifikat publik.
+- **Mode terjemahan offline belum tersedia di versi ini**, meskipun panel pengaturan tetap menampilkan baris informasinya.
 
 > **Tidak ada di produk:** peringkas narasi *Draft Review* yang lama sudah dihapus pada Oktober 2026. PGS tidak menyusun prosa bab dari angka tabel saat ini; pekerjaan AI-nya adalah terjemahan dan terminologi. Bila perlu paragraf ulasan, tulis sendiri lalu tempatkan sebagai RTF.

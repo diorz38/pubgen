@@ -208,11 +208,19 @@ impl OrchestratorTabs {
     /// Save the visible 3-panel state into the active tab and adopt a package opened from the
     /// File menu or renamed by Save As.
     pub fn sync_from_ui(&mut self, ctx: &egui::Context) {
-        let state = workspace::get_state(ctx);
-        let Some(path) = state.recent_documents.first().filter(|path| path.to_ascii_lowercase().ends_with(".pubgen")) else {
+        let recent_path: Option<String> = workspace::with_state_read(ctx, |state| {
+            state.recent_documents.first().filter(|path| path.to_ascii_lowercase().ends_with(".pubgen")).cloned()
+        });
+        let Some(path) = recent_path else {
             return;
         };
-        if let Some(index) = self.index_of(Path::new(path)) {
+        // Fast path (99.9% of frames): the active tab already points at this package, so avoid
+        // cloning the workspace state or serializing JSON on every repaint.
+        if self.tabs.get(self.active).and_then(|tab| tab.project.path.as_deref()) == Some(Path::new(&path)) {
+            return;
+        }
+        let state = workspace::get_state(ctx);
+        if let Some(index) = self.index_of(Path::new(&path)) {
             if index != self.active && !self.same_active_workspace(&state) {
                 self.snapshot_active(ctx);
                 self.active = index;
@@ -222,7 +230,7 @@ impl OrchestratorTabs {
         }
         if self.same_active_workspace(&state) {
             if let Some(tab) = self.tabs.get_mut(self.active) {
-                tab.project.path = Some(PathBuf::from(path));
+                tab.project.path = Some(PathBuf::from(&path));
             }
             return;
         }
@@ -230,7 +238,7 @@ impl OrchestratorTabs {
             return;
         }
         let mut project = OrchestratorProject::default();
-        if project.open(Path::new(path)).is_err() {
+        if project.open(Path::new(&path)).is_err() {
             return;
         }
         let ui_state = serde_json::to_string(&state).ok();
@@ -238,12 +246,29 @@ impl OrchestratorTabs {
         self.active = self.tabs.len().saturating_sub(1);
     }
 
+    /// Lightweight per-frame sync: updates only the active tab's dirty flag and package path
+    /// without cloning or JSON-serializing the entire workspace state.
+    pub fn sync_active_metadata(&mut self, ctx: &egui::Context) {
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        workspace::with_state_read(ctx, |state| {
+            tab.dirty = state.is_dirty;
+            if let Some(path) = state.recent_documents.first()
+                && path.to_ascii_lowercase().ends_with(".pubgen")
+                && tab.project.path.as_deref() != Some(Path::new(path))
+            {
+                tab.project.path = Some(PathBuf::from(path));
+            }
+        });
+    }
+
     /// Capture the visible workspace state and the active tab's dirty flag.
+    #[cfg(test)]
     pub fn publish_snapshot(&mut self, ctx: &egui::Context) {
-        let state = workspace::get_state(ctx);
-        let mut tab_state = state.clone();
-        tab_state.view = OrchestratorView::Studio;
-        let ui_state = serde_json::to_string(&tab_state).ok();
+        let mut state = workspace::get_state(ctx);
+        state.view = OrchestratorView::Studio;
+        let ui_state = serde_json::to_string(&state).ok();
         if let Some(tab) = self.tabs.get_mut(self.active) {
             tab.dirty = state.is_dirty;
             tab.ui_state = ui_state;

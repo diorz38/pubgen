@@ -707,8 +707,24 @@ pub(super) fn render_chart_options_form(
             });
 
             if card.chart_csv_grid_preview {
-                let delim = crate::dock::pubgen::csv::detect_delimiter(&card.chart_raw_data);
-                let grid = crate::dock::pubgen::csv::parse_csv_content_with_delim(&card.chart_raw_data, delim);
+                let raw_hash = {
+                    use std::hash::{Hash, Hasher};
+                    let mut h = std::collections::hash_map::DefaultHasher::new();
+                    card.chart_raw_data.hash(&mut h);
+                    h.finish()
+                };
+                let csv_cache_id = egui::Id::unique("pubgen_chart_card_csv_preview_cache");
+                let grid: std::sync::Arc<Vec<Vec<String>>> = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<(usize, u64, std::sync::Arc<Vec<Vec<String>>>)>(csv_cache_id))
+                    .filter(|(len, h, _)| *len == card.chart_raw_data.len() && *h == raw_hash)
+                    .map(|(_, _, g)| g)
+                    .unwrap_or_else(|| {
+                        let delim = crate::dock::pubgen::csv::detect_delimiter(&card.chart_raw_data);
+                        let parsed = std::sync::Arc::new(crate::dock::pubgen::csv::parse_csv_content_with_delim(&card.chart_raw_data, delim));
+                        ui.ctx().data_mut(|d| d.insert_temp(csv_cache_id, (card.chart_raw_data.len(), raw_hash, std::sync::Arc::clone(&parsed))));
+                        parsed
+                    });
                 if !grid.is_empty() {
                     egui::ScrollArea::both().id_salt("pubgen_chart_card_csv_preview").max_height(140.0).show(ui, |ui| {
                         egui::Grid::new("pubgen_chart_card_csv_preview_grid").striped(true).spacing([12.0, 2.0]).show(ui, |ui| {
@@ -820,6 +836,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
         if card.kind != CardKind::Cover {
             crate::dock::pubgen::with_state(ctx, |pubgen_st| {
                 if card.hf_enabled && !card.hf_style.is_empty() {
+                    pubgen_st.hf_initialized = true;
                     pubgen_st.hf_style = card.hf_style.clone();
                     pubgen_st.hf_sided = card.hf_sided;
                     pubgen_st.hf_header_single = card.hf_header_single.clone();
@@ -833,9 +850,10 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                     pubgen_st.hf_header_offset = card.hf_header_offset;
                     pubgen_st.hf_footer_offset = card.hf_footer_offset;
                 }
+                let doc_page = app.session.active().map(|a| super::compile_modals::resolve_card_doc_page(&a.doc, card)).unwrap_or_else(|| card.page.max(1));
                 pubgen_st.hf_scope = if card.hf_scope_forward { 4 } else { 3 };
-                pubgen_st.hf_scope_start = card.page.max(1);
-                pubgen_st.hf_scope_end = card.page.max(1);
+                pubgen_st.hf_scope_start = doc_page;
+                pubgen_st.hf_scope_end = doc_page;
             });
         } else {
             crate::dock::pubgen::with_state(ctx, |pubgen_st| {
@@ -1228,7 +1246,11 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         ui.label(RichText::new("Aturan Ingest & Format Tabel (Table Rules):").font(semibold(11.0)).color(t.text_strong));
                                         ui.checkbox(&mut card.table_first_row_header, crate::i18n::tr(lang, "First row as table header"));
                                         ui.checkbox(&mut card.table_col_numbers, crate::i18n::tr(lang, "Show column numbers (1)(2)..."));
-                                        ui.checkbox(&mut card.table_footer, crate::i18n::tr(lang, "Table footer (notes & source)"));
+                                        ui.checkbox(&mut card.table_footer, crate::i18n::tr(lang, "Apply table footer (last-row shading)"))
+                                            .on_hover_text(crate::i18n::tr(
+                                                lang,
+                                                "When enabled, styles the last row of the table as a footer row with cell background shading and a separator rule.",
+                                            ));
                                         ui.checkbox(&mut card.table_row_conditions, crate::i18n::tr(lang, "Zebra striping"));
 
                                         ui.separator();
@@ -1342,12 +1364,17 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         // Pilihan GeoJSON (Stock vs Custom)
                                         ui.horizontal(|ui| {
                                             ui.label(RichText::new(crate::i18n::tr(lang, "GeoJSON Source:")).font(semibold(11.0)));
-                                            if ui.selectable_label(!card.map_is_custom, crate::i18n::tr(lang, "Stock Map (@assets/pubgen/maps)")).clicked() {
+                                            if ui.selectable_label(!card.map_is_custom, crate::i18n::tr(lang, "Stock / Add-on Map")).clicked() {
                                                 card.map_is_custom = false;
-                                                if card.map_stock_name.is_empty() {
-                                                    card.map_stock_name = "CILAMAYA_WETAN".into();
+                                                let maps = crate::dock::pubgen::addons::list_stock_map_charts_with_addons();
+                                                if card.map_stock_name.is_empty()
+                                                    && let Some(first) = maps.first()
+                                                {
+                                                    card.map_stock_name = first.id.clone();
+                                                    card.source = first.path.to_string_lossy().into_owned();
+                                                } else {
+                                                    card.source = crate::dock::pubgen::addons::resolve_chart_map_spec(&card.map_stock_name);
                                                 }
-                                                card.source = format!("assets/pubgen/maps/{}_DESA.geojson", card.map_stock_name.trim_end_matches("_DESA").to_uppercase().replace([' ', '-'], "_"));
                                             }
                                             if ui.selectable_label(card.map_is_custom, crate::i18n::tr(lang, "Custom GeoJSON (File Link)")).clicked() {
                                                 card.map_is_custom = true;
@@ -1360,29 +1387,15 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         if !card.map_is_custom {
                                             ui.horizontal(|ui| {
                                                 ui.label(RichText::new(crate::i18n::tr(lang, "Region Map Picker:")).font(semibold(11.0)));
-                                                let mut stock_maps = crate::dock::pubgen::charts::stock_maps::list_stock_map_charts();
-                                                if stock_maps.is_empty() {
-                                                    stock_maps = vec![
-                                                        crate::dock::pubgen::charts::stock_maps::StockMapEntry {
-                                                            id: "CILAMAYA_WETAN".into(),
-                                                            display_name: "Cilamaya Wetan (Desa)".into(),
-                                                            path: std::path::PathBuf::from("assets/pubgen/maps/CILAMAYA_WETAN_DESA.geojson"),
-                                                        },
-                                                        crate::dock::pubgen::charts::stock_maps::StockMapEntry {
-                                                            id: "KARAWANG_TIMUR".into(),
-                                                            display_name: "Karawang Timur (Desa)".into(),
-                                                            path: std::path::PathBuf::from("assets/pubgen/maps/KARAWANG_TIMUR_DESA.geojson"),
-                                                        },
-                                                    ];
-                                                }
-                                                let current_norm = card.map_stock_name.trim_end_matches("_DESA").to_uppercase().replace([' ', '-'], "_");
+                                                let stock_maps = crate::dock::pubgen::addons::list_stock_map_charts_with_addons();
+                                                let current_norm = card.map_stock_name.trim_end_matches("_DESA").trim_end_matches("_desa").to_uppercase().replace([' ', '-'], "_");
                                                 let selected_display = stock_maps
                                                     .iter()
                                                     .find(|m| m.id == current_norm || m.id == card.map_stock_name.to_uppercase() || m.display_name.eq_ignore_ascii_case(&card.map_stock_name))
                                                     .map(|m| m.display_name.clone())
                                                     .unwrap_or_else(|| {
                                                         if !card.map_stock_name.is_empty() {
-                                                            format!("{} (Desa)", card.map_stock_name)
+                                                            card.map_stock_name.clone()
                                                         } else {
                                                             crate::i18n::tr(lang, "Pick a region map…").to_string()
                                                         }
@@ -1392,11 +1405,14 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                     .selected_text(&selected_display)
                                                     .width(260.0)
                                                     .show_ui(ui, |ui| {
+                                                        if stock_maps.is_empty() {
+                                                            ui.label(RichText::new(crate::i18n::tr(lang, "No maps installed. Install a map .pgsaddon in Add-ons & Market.")).size(10.0).color(t.text_dim));
+                                                        }
                                                         for m in &stock_maps {
                                                             let is_sel = m.id == current_norm || m.display_name == selected_display;
                                                             if ui.selectable_label(is_sel, &m.display_name).clicked() {
                                                                 card.map_stock_name = m.id.clone();
-                                                                card.source = format!("assets/pubgen/maps/{}_DESA.geojson", m.id);
+                                                                card.source = m.path.to_string_lossy().into_owned();
                                                             }
                                                         }
                                                     });
@@ -1679,7 +1695,11 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                         CardEditTab::HeaderFooter => {
                             // Section 5: Pengaturan Header & Footer (Header-Footer Setup for this publication page)
                             if card.kind != CardKind::Cover {
-                                let card_page = card.page.max(1);
+                                let card_page = app
+                                    .session
+                                    .active()
+                                    .map(|a| super::compile_modals::resolve_card_doc_page(&a.doc, card))
+                                    .unwrap_or_else(|| card.page.max(1));
                                 egui::Frame::NONE
                                     .fill(t.panel)
                                     .stroke(Stroke::new(1.0, t.field_border))
@@ -1881,8 +1901,19 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
             card.settings.insert("toc_pair_bilingual".into(), card.toc_pair_bilingual.to_string());
         }
         state.is_dirty = true;
-        if state.cards.get(idx).map(|c| c.kind != CardKind::Cover).unwrap_or(false) && app.session.active().is_some() {
+        if let Some(card) = state.cards.get(idx)
+            && card.kind != CardKind::Cover
+            && card.hf_enabled
+            && app.session.active().is_some()
+        {
+            let card_page = app.session.active().map(|a| super::compile_modals::resolve_card_doc_page(&a.doc, card)).unwrap_or_else(|| card.page.max(1));
             crate::dock::pubgen::with_state(ctx, |st| {
+                if st.hf_scope == 3 {
+                    st.hf_scope_start = card_page;
+                    st.hf_scope_end = card_page;
+                } else if st.hf_scope == 4 {
+                    st.hf_scope_start = card_page;
+                }
                 let _ = crate::dock::pubgen::header_footer::execute_apply_header_footer(app, st);
             });
         }

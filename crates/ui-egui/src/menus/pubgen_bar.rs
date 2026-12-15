@@ -467,7 +467,7 @@ fn content(app: &mut DesignApp, ui: &mut egui::Ui, lang: &str, rtl: bool) {
         ui,
         lang,
         "Page & Layout Utilities",
-        &["pubgen.profileCustomize", "pubgen.profileMargins", "pubgen.bpsMargins", "pubgen.marginsDialog"],
+        &["pubgen.profileCustomize", "pubgen.manageAddons", "pubgen.profileMargins", "pubgen.bpsMargins", "pubgen.marginsDialog"],
     );
     ui.separator();
     let dual = [super::cmd_item("pubgen.dualLanguage", serde_json::Value::Null)];
@@ -807,7 +807,7 @@ mod framework {
                     ui,
                     &lang,
                     "Page & Layout Utilities",
-                    &["pubgen.profileCustomize", "pubgen.profileMargins", "pubgen.bpsMargins", "pubgen.marginsDialog"],
+                    &["pubgen.profileCustomize", "pubgen.manageAddons", "pubgen.profileMargins", "pubgen.bpsMargins", "pubgen.marginsDialog"],
                     &asks,
                 );
                 Divider::horizontal().show(ui);

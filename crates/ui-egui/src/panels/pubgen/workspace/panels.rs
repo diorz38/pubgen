@@ -1249,6 +1249,30 @@ fn clean_slot_id(id: &str) -> String {
 
 fn role_budget_for_profile(prof: &str, role: pubgen_core::translation_units::UnitRole) -> Option<usize> {
     use pubgen_core::translation_units::UnitRole;
+    if let Some(ext) = pubgen_core::addons::builtin_addon_extensions(prof) {
+        let key = match role {
+            UnitRole::CoverTitle => "role.cover_title",
+            UnitRole::DividerTitle => "role.divider_title",
+            UnitRole::TocTitle => "role.toc_title",
+            UnitRole::NarrativeTitle => "role.narrative_title",
+            UnitRole::NarrativeBody => "role.narrative_body",
+            UnitRole::TableTitle => "role.table_title",
+            UnitRole::TableNote => "role.table_note",
+            UnitRole::TableHeader => "role.table_header",
+            UnitRole::TableRowLabel => "role.table_row_label",
+            UnitRole::ChartSeries => "role.chart_series",
+            UnitRole::MapTitle => "role.map_title",
+            UnitRole::HeaderFooter => "role.header_footer",
+            UnitRole::ImageCaption => "role.image_caption",
+            _ => "role.default",
+        };
+        return ext
+            .slots
+            .iter()
+            .find(|s| s.name == key)
+            .and_then(|s| s.budget)
+            .or_else(|| ext.slots.iter().find(|s| s.name == "role.default").and_then(|s| s.budget));
+    }
     match prof {
         "bps_brs" => match role {
             UnitRole::CoverTitle => Some(60),
@@ -1343,7 +1367,7 @@ fn detect_slots_bps_brs(state: &OrchestratorWorkspaceState, collected_units: &[p
     } else {
         "Perkembangan Nilai Tukar Petani Jawa Barat".to_string()
     };
-    sink.push_unique("cover_headline".into(), Some(60), headline);
+    sink.push_unique("cover_headline".into(), pubgen_core::addons::slot_budget_for_profile("bps_brs", "cover_headline"), headline);
 
     let default_summary = "NTP Jawa Barat pada Oktober 2026 sebesar 112,45 atau naik 0,65 persen dibanding bulan sebelumnya.".to_string();
     let summary_text = collected_units
@@ -1365,14 +1389,14 @@ fn detect_slots_bps_brs(state: &OrchestratorWorkspaceState, collected_units: &[p
                 .map(str::to_string)
         })
         .unwrap_or(default_summary);
-    sink.push_unique("ringkasan_eksekutif".into(), Some(280), summary_text);
+    sink.push_unique("ringkasan_eksekutif".into(), pubgen_core::addons::slot_budget_for_profile("bps_brs", "ringkasan_eksekutif"), summary_text);
 
     let note_text = collected_units
         .iter()
         .find(|u| u.role == UnitRole::TableNote)
         .map(|u| u.text.clone())
         .unwrap_or_else(|| "Sumber: Badan Pusat Statistik Provinsi Jawa Barat, Sensus Pertanian 2026.".to_string());
-    sink.push_unique("catatan_kaki_tabel".into(), Some(150), note_text);
+    sink.push_unique("catatan_kaki_tabel".into(), pubgen_core::addons::slot_budget_for_profile("bps_brs", "catatan_kaki_tabel"), note_text);
 
     for (card_idx, card) in state.cards.iter().enumerate() {
         let card_core_id = if card.chapter_id.is_empty() { format!("card_{}", card_idx + 1) } else { card.chapter_id.clone() };
@@ -1442,12 +1466,16 @@ fn detect_slots_bps_brs(state: &OrchestratorWorkspaceState, collected_units: &[p
 fn detect_slots_bps_dda(state: &OrchestratorWorkspaceState, collected_units: &[pubgen_core::translation_units::TransUnit], sink: &mut SlotSink) {
     use pubgen_core::translation_units::UnitRole;
     let cover_title = if !state.meta_title.trim().is_empty() { state.meta_title.clone() } else { "KABUPATEN DALAM ANGKA 2026".to_string() };
-    sink.push_unique("cover_title".into(), Some(100), cover_title);
+    sink.push_unique("cover_title".into(), pubgen_core::addons::slot_budget_for_profile("bps_dda", "cover_title"), cover_title);
     if !state.meta_subtitle.trim().is_empty() {
-        sink.push_unique("cover_title_en".into(), Some(100), state.meta_subtitle.clone());
+        sink.push_unique(
+            "cover_title_en".into(),
+            pubgen_core::addons::slot_budget_for_profile("bps_dda", "cover_title_en"),
+            state.meta_subtitle.clone(),
+        );
     }
     if !state.meta_agency.trim().is_empty() {
-        sink.push_unique("cover_agency".into(), Some(80), state.meta_agency.clone());
+        sink.push_unique("cover_agency".into(), pubgen_core::addons::slot_budget_for_profile("bps_dda", "cover_agency"), state.meta_agency.clone());
     }
 
     for (card_idx, card) in state.cards.iter().enumerate() {

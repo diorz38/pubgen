@@ -197,13 +197,28 @@ fn stage_path(stage: &std::path::Path, key: &str) -> Option<String> {
     (rel != "Tanpa sumber" && !rel.is_empty()).then(|| stage.join(rel.replace('\\', "/")).to_string_lossy().into_owned())
 }
 
+fn has_cover_ui_prefix(title: &str) -> bool {
+    let trimmed = title.trim();
+    ["Sampul Rilis:", "Sampul Publikasi:", "Sampul:", "Cover Release:", "Publication Cover:", "Cover:"]
+        .iter()
+        .any(|p| trimmed.get(..p.len()).is_some_and(|head| head.eq_ignore_ascii_case(p)))
+}
+
 fn strip_cover_prefix(title: &str) -> String {
-    title
-        .strip_prefix("Sampul Rilis: ")
-        .or_else(|| title.strip_prefix("Sampul Publikasi: "))
-        .or_else(|| title.strip_prefix("Sampul: "))
-        .unwrap_or(title)
-        .to_string()
+    let trimmed = title.trim();
+    for prefix in [
+        "Sampul Rilis:",
+        "Sampul Publikasi:",
+        "Sampul:",
+        "Cover Release:",
+        "Publication Cover:",
+        "Cover:",
+    ] {
+        if let Some(rest) = trimmed.get(..prefix.len()).filter(|head| head.eq_ignore_ascii_case(prefix)).and_then(|_| trimmed.get(prefix.len()..)) {
+            return rest.trim().to_string();
+        }
+    }
+    trimmed.to_string()
 }
 
 fn build_cover_from_card(
@@ -212,17 +227,27 @@ fn build_cover_from_card(
     stage: &std::path::Path,
 ) -> crate::dock::pubgen::excel::ExcelCoverData {
     let field_or = |primary: &str, key: &str| super::cover_sync::field_or_setting(primary, &card.settings, key);
+    let clean_t2 = strip_cover_prefix(&field_or(&card.cover_title2, "title2"));
+    let clean_card_en = strip_cover_prefix(&card.title_en);
+    let clean_setting_en = card.settings.get("title_en").map(|s| strip_cover_prefix(s)).unwrap_or_default();
+    let card_en_polluted = has_cover_ui_prefix(&card.title_en);
+    let setting_en_polluted = card.settings.get("title_en").is_some_and(|s| has_cover_ui_prefix(s));
+    let title_en = if !clean_card_en.is_empty() && !card_en_polluted {
+        clean_card_en
+    } else if !clean_setting_en.is_empty() && !setting_en_polluted {
+        clean_setting_en
+    } else if !clean_t2.is_empty() {
+        clean_t2.clone()
+    } else if !clean_card_en.is_empty() {
+        clean_card_en
+    } else {
+        clean_setting_en
+    };
     let mut cover = crate::dock::pubgen::excel::ExcelCoverData {
         style: field_or(&card.cover_template, "style"),
         title1: if !card.title.trim().is_empty() { strip_cover_prefix(&card.title) } else { state.meta_title.clone() },
-        title2: field_or(&card.cover_title2, "title2"),
-        title_en: if !card.title_en.trim().is_empty() && !card.title_en.starts_with("Cover Release:") && !card.title_en.starts_with("Sampul") {
-            card.title_en.clone()
-        } else if let Some(ten) = card.settings.get("title_en").filter(|s| !s.trim().is_empty()) {
-            ten.clone()
-        } else {
-            field_or(&card.cover_title2, "title2")
-        },
+        title2: clean_t2,
+        title_en,
         title_publication: {
             let raw = card.settings.get("title_publication").or_else(|| card.settings.get("title publication")).cloned().unwrap_or_default();
             if !raw.trim().is_empty() {
@@ -410,6 +435,7 @@ fn build_catalog_row_from_card(card: &PublicationCard, state: &OrchestratorWorks
         section_en,
         image1,
         image2,
+        if card.table_footer { "true".to_string() } else { "false".to_string() },
     ]
 }
 
@@ -482,6 +508,7 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
         "section_en".into(),
         "image1".into(),
         "image2".into(),
+        "table_footer".into(),
     ];
     st.card1_records = rows;
     st.card1_type_col = 0;
@@ -590,6 +617,8 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
         let _ = crate::dock::pubgen::toc::generate_toc(app, &toc_st, target_page, &plan, false);
     }
 
+    apply_per_card_header_footer_overrides(app, state, &st);
+
     // A translation job still in flight has not written any memory entry yet, so the pages above
     // rendered the previous memory and the English column keeps the Indonesian body — which looks
     // exactly like the bug being fixed. Say so instead of letting the user re-report it.
@@ -600,6 +629,110 @@ pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorW
     } else {
         gen_res
     })
+}
+
+/// Resolves the actual 1-based page number of `card` inside a generated `Document`.
+///
+/// `card.page` is the 1-based card index in the workspace list, which diverges from the actual
+/// document page whenever covers span 2 pages (front + inside) or narratives/tables/TOCs flow
+/// across multiple pages. Falls back to `card.page.max(1)` when no generated match exists.
+pub(super) fn resolve_card_doc_page(doc: &designcraft_doc::Document, card: &PublicationCard) -> usize {
+    let fallback = card.page.max(1);
+    let total = doc.page_count();
+    if total == 0 {
+        return fallback;
+    }
+
+    let needle = strip_cover_prefix(&card.title);
+    let needle_lower = needle.trim().to_ascii_lowercase();
+    let chapter_lower = card.chapter_id.trim().to_ascii_lowercase();
+
+    // 1. TOC cards: match by generated TOC story title / first line.
+    if card.kind == CardKind::Toc {
+        for toc in &doc.tocs {
+            let title_match = !needle_lower.is_empty() && toc.title.trim().to_ascii_lowercase() == needle_lower;
+            let first_line_match = doc
+                .story(toc.story)
+                .and_then(|s| s.text.lines().next())
+                .is_some_and(|l| !needle_lower.is_empty() && l.trim().to_ascii_lowercase().contains(&needle_lower));
+            if (title_match || first_line_match)
+                && let Some(fid) = doc.story(toc.story).and_then(|s| s.frames.first().copied())
+                && let Some(pg) = doc.page_of_item(fid)
+            {
+                return pg + 1;
+            }
+        }
+    }
+
+    // 2. Non-TOC cards: scan non-TOC stories in page order for a line/text match.
+    let toc_stories: std::collections::HashSet<designcraft_doc::StoryId> = doc.tocs.iter().map(|t| t.story).collect();
+    if !needle_lower.is_empty() {
+        for p in 0..total {
+            let Some((si, pi)) = doc.page_loc(p) else { continue };
+            let sp = &doc.spreads[si];
+            let pg = &sp.pages[pi];
+            let (pg_x0, pg_x1) = (pg.x, pg.x + pg.width);
+            for it in &sp.items {
+                let b = it.bounds();
+                let cx = (b.x0 + b.x1) * 0.5;
+                if cx < pg_x0 || cx > pg_x1 {
+                    continue;
+                }
+                let Some(tf) = it.text_frame() else { continue };
+                if toc_stories.contains(&tf.story) {
+                    continue;
+                }
+                let Some(story) = doc.story(tf.story) else { continue };
+                let text_lower = story.text.to_ascii_lowercase();
+                if text_lower.lines().any(|l| {
+                    let lt = l.trim();
+                    !lt.is_empty() && (lt == needle_lower || lt.contains(&needle_lower))
+                }) {
+                    return p + 1;
+                }
+            }
+        }
+    }
+
+    // 3. Fallback: match by section marker / chapter_id if present.
+    if !chapter_lower.is_empty()
+        && let Some(sec) = doc.sections.iter().find(|s| s.marker.to_ascii_lowercase().contains(&chapter_lower))
+    {
+        return sec.start + 1;
+    }
+
+    fallback
+}
+
+/// Applies per-card Header & Footer overrides saved from the card edit modal to their actual
+/// generated document pages.
+fn apply_per_card_header_footer_overrides(app: &mut DesignApp, state: &OrchestratorWorkspaceState, base_st: &crate::dock::pubgen::PubgenState) {
+    for card in state.cards.iter().filter(|c| c.hf_enabled && c.kind != CardKind::Cover) {
+        let doc_page = app.session.active().map(|a| resolve_card_doc_page(&a.doc, card)).unwrap_or_else(|| card.page.max(1));
+        let mut hf_st = base_st.clone();
+        hf_st.hf_scope = if card.hf_scope_forward { 4 } else { 3 };
+        hf_st.hf_scope_start = doc_page;
+        hf_st.hf_scope_end = doc_page;
+        if !card.hf_style.trim().is_empty() {
+            hf_st.hf_style = card.hf_style.clone();
+        }
+        hf_st.hf_sided = card.hf_sided;
+        hf_st.hf_header_single = card.hf_header_single.clone();
+        hf_st.hf_header_left = card.hf_header_left.clone();
+        hf_st.hf_header_right = card.hf_header_right.clone();
+        hf_st.hf_footer_single = card.hf_footer_single.clone();
+        hf_st.hf_footer_left = card.hf_footer_left.clone();
+        hf_st.hf_footer_right = card.hf_footer_right.clone();
+        hf_st.hf_header_rule = card.hf_header_rule;
+        hf_st.hf_footer_rule = card.hf_footer_rule;
+        if card.hf_header_offset > 0.0 {
+            hf_st.hf_header_offset = card.hf_header_offset;
+        }
+        if card.hf_footer_offset > 0.0 {
+            hf_st.hf_footer_offset = card.hf_footer_offset;
+        }
+        let _ = crate::dock::pubgen::header_footer::execute_apply_header_footer(app, &hf_st);
+    }
 }
 
 fn start_compile_job(app: &mut DesignApp, ctx: &egui::Context, state: &mut OrchestratorWorkspaceState, publish: bool, lang: &str) {

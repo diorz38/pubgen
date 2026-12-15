@@ -746,14 +746,36 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
 
         // Compute scope pages and detect canonical geometry
         let target_pages = compute_scope_pages(d, &hf.scope);
+        if target_pages.is_empty() {
+            return Err(bad(
+                CMD,
+                format!("scope matched 0 pages (document has {} page(s))", d.page_count()),
+            ));
+        }
         let (doc_cols, doc_gutter, doc_margins) = detect_doc_geometry(d, &target_pages, explicit_margins);
         let doc_page_size = detect_doc_page_size(d, &target_pages);
 
-        // Resolve or create parent spread
-        let parent_id = resolve_parent_spread(d, doc_cols, doc_gutter, doc_margins)?;
+        // Resolve or create parent spread for this scope without clobbering other pages' overrides.
+        let (parent_id, reused_tracked_parent) = resolve_parent_spread(d, &hf.scope, &target_pages, doc_cols, doc_gutter, doc_margins)?;
         hf.parent = Some(parent_id);
 
         let parent_idx = d.parent_index(parent_id).ok_or_else(|| bad(CMD, "parent index missing"))?;
+
+        if !reused_tracked_parent {
+            // Item IDs copied from `doc.header_footer` belong to a different parent spread.
+            // Reset them so we never mutate or delete another parent's frames, and clear any
+            // previous generated items on `parent_id` before rebuilding.
+            hf.header_items = SidedItems::default();
+            hf.footer_items = SidedItems::default();
+            hf.rule_items = SidedItems::default();
+            hf.accent_bar_items = SidedItems::default();
+            hf.footer_rule_items = SidedItems::default();
+            hf.folio_items = SidedItems::default();
+            let old_ids: Vec<ItemId> = d.parents.get(parent_idx).map(|sp| sp.items.iter().map(|it| it.id).collect()).unwrap_or_default();
+            for id in old_ids {
+                remove_optional_item(d, Some(id));
+            }
+        }
 
         // Synchronize parent spread pages with document margins
         let new_page_id = designcraft_doc::PageId(d.alloc());
@@ -1136,16 +1158,8 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
             }
         }
 
-        // Apply parent to scoped pages
-        let fallback_parent = d.parents.first().filter(|p| p.id != parent_id).map(|p| p.id);
-
-        // Clear parent from pages previously assigned to header/footer parent that are no longer in scope
-        let pages_to_clear: Vec<usize> =
-            (0..d.page_count()).filter(|&i| d.page(i).is_some_and(|p| p.parent == Some(parent_id)) && !target_pages.contains(&i)).collect();
-        if !pages_to_clear.is_empty() {
-            d.apply_parent(&pages_to_clear, fallback_parent)?;
-        }
-
+        // Apply parent to scoped pages only; pages outside `target_pages` keep their own
+        // parent spreads (including any independent per-page or document-wide header/footer).
         if !target_pages.is_empty() {
             d.apply_parent(&target_pages, Some(parent_id))?;
         }
@@ -1158,41 +1172,64 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
 /// Removes header/footer frames, resets parent assignments, and clears doc.header_footer.
 fn remove(s: &mut Session, _: &Value) -> Result<Value> {
     s.edit(|d, _| {
-        let Some(hf) = d.header_footer.take() else {
-            return ok();
-        };
+        let hf_opt = d.header_footer.take();
 
-        // Remove all generated items
-        for id in [
-            hf.header_items.single,
-            hf.header_items.left,
-            hf.header_items.right,
-            hf.footer_items.single,
-            hf.footer_items.left,
-            hf.footer_items.right,
-            hf.rule_items.single,
-            hf.rule_items.left,
-            hf.rule_items.right,
-            hf.accent_bar_items.single,
-            hf.accent_bar_items.left,
-            hf.accent_bar_items.right,
-            hf.footer_rule_items.single,
-            hf.footer_rule_items.left,
-            hf.footer_rule_items.right,
-            hf.folio_items.single,
-            hf.folio_items.left,
-            hf.folio_items.right,
-        ]
-        .into_iter()
-        .flatten()
+        let mut hf_parent_ids: Vec<SpreadId> = d.parents.iter().filter(|sp| is_hf_parent(sp)).map(|sp| sp.id).collect();
+        if let Some(pid) = hf_opt.as_ref().and_then(|hf| hf.parent)
+            && !hf_parent_ids.contains(&pid)
         {
+            hf_parent_ids.push(pid);
+        }
+
+        if hf_opt.is_none() && hf_parent_ids.is_empty() {
+            return ok();
+        }
+
+        // Remove all generated items tracked on `doc.header_footer`
+        if let Some(hf) = &hf_opt {
+            for id in [
+                hf.header_items.single,
+                hf.header_items.left,
+                hf.header_items.right,
+                hf.footer_items.single,
+                hf.footer_items.left,
+                hf.footer_items.right,
+                hf.rule_items.single,
+                hf.rule_items.left,
+                hf.rule_items.right,
+                hf.accent_bar_items.single,
+                hf.accent_bar_items.left,
+                hf.accent_bar_items.right,
+                hf.footer_rule_items.single,
+                hf.footer_rule_items.left,
+                hf.footer_rule_items.right,
+                hf.folio_items.single,
+                hf.folio_items.left,
+                hf.folio_items.right,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                remove_optional_item(d, Some(id));
+            }
+        }
+
+        // Remove any remaining items on all header/footer parent spreads (including per-page overrides)
+        let extra_ids: Vec<ItemId> = d
+            .parents
+            .iter()
+            .filter(|sp| hf_parent_ids.contains(&sp.id))
+            .flat_map(|sp| sp.items.iter().map(|it| it.id))
+            .collect();
+        for id in extra_ids {
             remove_optional_item(d, Some(id));
         }
 
-        // Reset parent on pages that have the header/footer parent
-        if let Some(pid) = hf.parent {
-            let fallback = d.parents.first().filter(|p| p.id != pid).map(|p| p.id);
-            let pages_with_hf: Vec<usize> = (0..d.page_count()).filter(|&i| d.page(i).is_some_and(|p| p.parent == Some(pid))).collect();
+        // Reset parent on every page that uses any header/footer parent spread
+        if !hf_parent_ids.is_empty() {
+            let fallback = d.parents.iter().find(|p| !hf_parent_ids.contains(&p.id)).map(|p| p.id);
+            let pages_with_hf: Vec<usize> =
+                (0..d.page_count()).filter(|&i| d.page(i).and_then(|p| p.parent).is_some_and(|pid| hf_parent_ids.contains(&pid))).collect();
             if !pages_with_hf.is_empty() {
                 let _ = d.apply_parent(&pages_with_hf, fallback);
             }
@@ -1227,42 +1264,86 @@ fn compute_scope_pages(d: &Document, scope: &HfScope) -> Vec<usize> {
     }
 }
 
-/// Resolves or creates the parent spread ("H-Header/Footer") with inheritance.
-fn resolve_parent_spread(d: &mut Document, columns: u32, gutter: f64, margins: Margins) -> Result<SpreadId> {
-    let base_parent = d.parents.iter().find(|p| p.parent.as_ref().is_some_and(|pi| pi.name != "Header/Footer")).map(|p| p.id);
+/// Returns true if a parent spread was created by the Header/Footer engine.
+fn is_hf_parent(sp: &designcraft_doc::Spread) -> bool {
+    sp.parent.as_ref().is_some_and(|pi| pi.name == "Header/Footer" || pi.name.starts_with("Header/Footer ("))
+}
 
-    // 1. Existing parent recorded in doc.header_footer
-    if let Some(pid) = d.header_footer.as_ref().and_then(|hf| hf.parent).filter(|&pid| d.parent_index(pid).is_some()) {
+/// Returns a descriptive parent name for a header/footer scope.
+fn parent_name_for_scope(scope: &HfScope) -> String {
+    match scope {
+        HfScope::All => "Header/Footer".to_string(),
+        HfScope::Section(idx) => format!("Header/Footer (Sec {})", idx + 1),
+        HfScope::Range { first, last } if first == last => format!("Header/Footer (p. {first})"),
+        HfScope::Range { first, last } => format!("Header/Footer (p. {first}-{last})"),
+    }
+}
+
+/// Resolves or creates a parent spread for `scope` without mutating any parent spread still used
+/// by pages outside `target_pages`.
+///
+/// Returns `(parent_id, reused_tracked_parent)` where `reused_tracked_parent` is true only when
+/// `parent_id` matches `d.header_footer.parent` (so existing tracked item IDs can be updated in
+/// place).
+fn resolve_parent_spread(
+    d: &mut Document,
+    scope: &HfScope,
+    target_pages: &[usize],
+    columns: u32,
+    gutter: f64,
+    margins: Margins,
+) -> Result<(SpreadId, bool)> {
+    let base_parent = d.parents.iter().find(|p| !is_hf_parent(p)).map(|p| p.id);
+    let tracked_parent = d.header_footer.as_ref().and_then(|hf| hf.parent).filter(|&pid| d.parent_index(pid).is_some());
+
+    let ensure_based_on = |d: &mut Document, pid: SpreadId| {
         if let Some(pi) = d.parents.iter_mut().find(|p| p.id == pid).and_then(|sp| Arc::make_mut(sp).parent.as_mut())
             && pi.based_on.is_none()
         {
             pi.based_on = base_parent;
         }
-        return Ok(pid);
-    }
+    };
 
-    // 2. Existing parent named "Header/Footer"
-    if let Some(existing_id) = d.parents.iter().find(|p| p.parent.as_ref().is_some_and(|pi| pi.name == "Header/Footer")).map(|p| p.id) {
-        if let Some(pi) = d.parents.iter_mut().find(|p| p.id == existing_id).and_then(|sp| Arc::make_mut(sp).parent.as_mut())
-            && pi.based_on.is_none()
-        {
-            pi.based_on = base_parent;
+    if matches!(scope, HfScope::All) {
+        // Document-wide scope: reuse the primary "Header/Footer" parent (or tracked parent).
+        let existing_all = d
+            .parents
+            .iter()
+            .find(|p| p.parent.as_ref().is_some_and(|pi| pi.name == "Header/Footer"))
+            .map(|p| p.id)
+            .or(tracked_parent);
+        if let Some(pid) = existing_all {
+            ensure_based_on(d, pid);
+            return Ok((pid, tracked_parent == Some(pid)));
         }
-        return Ok(existing_id);
+    } else if !target_pages.is_empty() {
+        // Scoped override: reuse an existing HF parent ONLY if every page in `target_pages`
+        // already uses it and NO page outside `target_pages` uses it.
+        let first_pid = d.page(target_pages[0]).and_then(|p| p.parent);
+        if let Some(pid) = first_pid {
+            let is_hf = d.parents.iter().any(|sp| sp.id == pid && (is_hf_parent(sp) || tracked_parent == Some(pid)));
+            let all_target_use_pid = target_pages.iter().all(|&i| d.page(i).is_some_and(|p| p.parent == Some(pid)));
+            let no_other_uses_pid = (0..d.page_count()).filter(|i| !target_pages.contains(i)).all(|i| d.page(i).is_none_or(|p| p.parent != Some(pid)));
+            if is_hf && all_target_use_pid && no_other_uses_pid {
+                ensure_based_on(d, pid);
+                return Ok((pid, tracked_parent == Some(pid)));
+            }
+        }
     }
 
-    // 3. Create fresh parent "H-Header/Footer"
+    // Create a fresh dedicated parent spread so pages outside `target_pages` keep their existing
+    // header/footer parents untouched.
     let prefix =
         if d.parents.iter().any(|p| p.parent.as_ref().is_some_and(|pi| pi.prefix == "H")) { d.next_parent_prefix() } else { "H".to_string() };
+    let name = parent_name_for_scope(scope);
+    let parent_id = d.add_parent(&prefix, &name, columns, gutter, margins);
 
-    let parent_id = d.add_parent(&prefix, "Header/Footer", columns, gutter, margins);
-
-    // Parent inheritance: set based_on to first existing parent so artwork/guides from A-Parent are kept
+    // Parent inheritance: set based_on to first existing non-HF parent so artwork/guides from A-Parent are kept
     if let Some(pi) = d.parents.iter_mut().find(|p| p.id == parent_id).and_then(|sp| Arc::make_mut(sp).parent.as_mut()) {
         pi.based_on = base_parent;
     }
 
-    Ok(parent_id)
+    Ok((parent_id, false))
 }
 
 /// Resolves the canonical column count, gutter, and margins from the document:
@@ -1300,7 +1381,7 @@ fn detect_doc_geometry(d: &Document, target_pages: &[usize], explicit_margins: O
 
     // 3. Check any existing parent spread (other than Header/Footer)
     for p in &d.parents {
-        if p.parent.as_ref().is_some_and(|pi| pi.name == "Header/Footer") {
+        if is_hf_parent(p) {
             continue;
         }
         for pg in &p.pages {
@@ -2338,6 +2419,122 @@ mod tests {
         for id in [hf.footer_items.left, hf.footer_items.right].into_iter().flatten() {
             let b = doc.item(id).expect("the footer frame exists").bounds();
             assert!((b.y1 - (A4.1 - 14.0)).abs() < 0.01, "footer bottom {} should sit at the BPS position {}", b.y1, A4.1 - 14.0);
+        }
+    }
+
+    #[test]
+    fn test_adjacent_pages_keep_independent_header_footer_overrides() {
+        let mut s = session_with_doc(true, 5);
+
+        // 1. Document-wide baseline header/footer across all 5 pages.
+        s.execute(
+            "layout.headerFooter.apply",
+            &json!({
+                "preset": "custom",
+                "sided": "double",
+                "scope": "all",
+                "header": { "left": "Baseline Left", "right": "Baseline Right" },
+                "footer": { "left": "Baseline Footer", "right": "Baseline Footer" }
+            }),
+        )
+        .unwrap();
+        let base_parent = s.doc().unwrap().doc.header_footer.as_ref().unwrap().parent.unwrap();
+
+        // 2. Override page 2 only.
+        s.execute(
+            "layout.headerFooter.apply",
+            &json!({
+                "preset": "custom",
+                "sided": "double",
+                "scope": { "range": [2, 2] },
+                "header": { "left": "Page Two Header", "right": "Page Two Header" },
+                "footer": { "left": "Page Two Footer", "right": "Page Two Footer" }
+            }),
+        )
+        .unwrap();
+        let p2_parent = s.doc().unwrap().doc.page(1).unwrap().parent.unwrap();
+        assert_ne!(p2_parent, base_parent, "page 2 override must get its own parent spread");
+
+        // 3. Override adjacent page 3 only with a different header/footer.
+        s.execute(
+            "layout.headerFooter.apply",
+            &json!({
+                "preset": "custom",
+                "sided": "double",
+                "scope": { "range": [3, 3] },
+                "header": { "left": "Page Three Header", "right": "Page Three Header" },
+                "footer": { "left": "Page Three Footer", "right": "Page Three Footer" }
+            }),
+        )
+        .unwrap();
+
+        let parent_texts = |doc: &Document, pid: SpreadId| -> Vec<String> {
+            let sp = doc.parents.iter().find(|p| p.id == pid).expect("parent exists");
+            sp.items
+                .iter()
+                .filter_map(|it| it.text_frame())
+                .filter_map(|tf| doc.story(tf.story))
+                .map(|st| st.text.clone())
+                .collect()
+        };
+
+        let p3_parent = {
+            let doc = &s.doc().unwrap().doc;
+            assert!(doc.check().is_ok());
+
+            let p1 = doc.page(0).unwrap().parent.unwrap();
+            let p2 = doc.page(1).unwrap().parent.unwrap();
+            let p3 = doc.page(2).unwrap().parent.unwrap();
+            let p4 = doc.page(3).unwrap().parent.unwrap();
+            let p5 = doc.page(4).unwrap().parent.unwrap();
+
+            assert_eq!(p1, base_parent, "page 1 keeps baseline parent");
+            assert_eq!(p2, p2_parent, "page 2 keeps its own override parent");
+            assert_ne!(p3, base_parent, "page 3 gets its own override parent");
+            assert_ne!(p3, p2_parent, "page 3 parent differs from adjacent page 2");
+            assert_eq!(p4, base_parent, "page 4 keeps baseline parent");
+            assert_eq!(p5, base_parent, "page 5 keeps baseline parent");
+
+            assert!(parent_texts(doc, base_parent).iter().any(|t| t.contains("Baseline Left")));
+            assert!(parent_texts(doc, p2_parent).iter().any(|t| t.contains("Page Two Header")));
+            assert!(parent_texts(doc, p3).iter().any(|t| t.contains("Page Three Header")));
+            assert!(!parent_texts(doc, p2_parent).iter().any(|t| t.contains("Page Three")));
+            assert!(!parent_texts(doc, base_parent).iter().any(|t| t.contains("Page Three")));
+            p3
+        };
+
+        // 4. Re-editing page 2 reuses page 2's exclusive parent without leaking a new parent or touching page 3.
+        let parent_count_before = s.doc().unwrap().doc.parents.len();
+        s.execute(
+            "layout.headerFooter.apply",
+            &json!({
+                "preset": "custom",
+                "sided": "double",
+                "scope": { "range": [2, 2] },
+                "header": { "left": "Page Two Revised", "right": "Page Two Revised" },
+                "footer": { "left": "Page Two Footer", "right": "Page Two Footer" }
+            }),
+        )
+        .unwrap();
+        {
+            let doc = &s.doc().unwrap().doc;
+            assert!(doc.check().is_ok());
+            assert_eq!(doc.parents.len(), parent_count_before, "re-editing page 2 reuses its exclusive parent");
+            assert_eq!(doc.page(1).unwrap().parent, Some(p2_parent));
+            assert_eq!(doc.page(2).unwrap().parent, Some(p3_parent));
+            assert!(parent_texts(doc, p2_parent).iter().any(|t| t.contains("Page Two Revised")));
+            assert!(parent_texts(doc, p3_parent).iter().any(|t| t.contains("Page Three Header")));
+        }
+
+        // 5. Removing header/footer cleans up ALL override parents and resets every page.
+        s.execute("layout.headerFooter.remove", &json!({})).unwrap();
+        let doc = &s.doc().unwrap().doc;
+        assert!(doc.header_footer.is_none());
+        for i in 0..5 {
+            let p = doc.page(i).unwrap().parent;
+            assert_ne!(p, Some(base_parent));
+            assert_ne!(p, Some(p2_parent));
+            assert_ne!(p, Some(p3_parent));
         }
     }
 }

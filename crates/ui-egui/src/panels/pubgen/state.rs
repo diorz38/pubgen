@@ -351,7 +351,14 @@ pub struct PubgenState {
     pub profile_detected_id: Option<String>,
     /// Customize Profile modal dialog open state.
     #[serde(skip)]
+    #[serde(default)]
     pub dialog_profile_customize_open: bool,
+    /// Open state of the Add-ons Manager dialog.
+    #[serde(default)]
+    pub dialog_addons_open: bool,
+    /// Last status message from installing or removing an add-on.
+    #[serde(default)]
+    pub addons_status: Option<(String, bool)>,
     /// Status message for header actions (e.g. Set Page Margin)
     #[serde(default)]
     pub header_status: Option<(String, bool)>,
@@ -764,6 +771,8 @@ impl Default for PubgenState {
             profile_user_locked: false,
             profile_detected_id: None,
             dialog_profile_customize_open: false,
+            dialog_addons_open: false,
+            addons_status: None,
             excel_cover: None,
         }
     }

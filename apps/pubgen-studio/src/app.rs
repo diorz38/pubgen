@@ -108,7 +108,7 @@ impl eframe::App for PubgenStudioApp {
                 }
             }
             crate::workspaces::orchestrator::render_close_dialog(ui, &mut self.orchestrator_tabs);
-            self.orchestrator_tabs.publish_snapshot(&ctx);
+            self.orchestrator_tabs.sync_active_metadata(&ctx);
         }
 
         // Handle Guard Dialog actions when triggered

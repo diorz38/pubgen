@@ -91,6 +91,18 @@ Copy-Item (Join-Path $Root 'NOTICE') (Join-Path $Stage 'NOTICE')
 Copy-Item (Join-Path $Root 'LICENSE-MIT') (Join-Path $Stage 'LICENSE-MIT')
 Copy-Item (Join-Path $Root 'LICENSE-APACHE') (Join-Path $Stage 'LICENSE-APACHE')
 Copy-Item (Join-Path $PSScriptRoot 'msix\Assets\*') (Join-Path $Stage 'Assets')
+$AddonsSrc = Join-Path $Root 'assets\addons'
+if (Test-Path $AddonsSrc) {
+  $StageAddons = Join-Path $Stage 'assets\addons'
+  New-Item -ItemType Directory -Force -Path $StageAddons | Out-Null
+  Copy-Item -Recurse -Force (Join-Path $AddonsSrc '*') $StageAddons
+}
+$ImgThemeSrc = Join-Path $Root 'assets\templates\image_theme'
+if (Test-Path $ImgThemeSrc) {
+  $StageImgTheme = Join-Path $Stage 'assets\templates\image_theme'
+  New-Item -ItemType Directory -Force -Path $StageImgTheme | Out-Null
+  Copy-Item -Recurse -Force (Join-Path $ImgThemeSrc '*') $StageImgTheme
+}
 
 $ManifestTpl = Get-Content -Raw (Join-Path $PSScriptRoot 'msix\AppxManifest.xml.in')
 $Manifest = $ManifestTpl `

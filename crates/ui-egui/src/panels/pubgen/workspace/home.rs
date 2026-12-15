@@ -189,28 +189,44 @@ pub(crate) fn sync_card_to_pubgen_state(
     state: &OrchestratorWorkspaceState,
     pubgen_st: &mut crate::dock::pubgen::state::PubgenState,
 ) {
+    let clean_cover_label = |raw: &str| -> String {
+        let trimmed = raw.trim();
+        for prefix in [
+            "Sampul Rilis:",
+            "Sampul Publikasi:",
+            "Sampul:",
+            "Cover Release:",
+            "Publication Cover:",
+            "Cover:",
+        ] {
+            if let Some(rest) = trimmed.get(..prefix.len()).filter(|h| h.eq_ignore_ascii_case(prefix)).and_then(|_| trimmed.get(prefix.len()..)) {
+                return rest.trim().to_string();
+            }
+        }
+        trimmed.to_string()
+    };
     let headline = card
         .settings
         .get("title")
         .or_else(|| card.settings.get("title1"))
-        .cloned()
-        .unwrap_or_else(|| card.title.strip_prefix("Sampul Rilis: ").unwrap_or(&card.title).to_string());
-    if !headline.trim().is_empty() {
+        .map(|s| clean_cover_label(s))
+        .unwrap_or_else(|| clean_cover_label(&card.title));
+    if !headline.is_empty() {
         pubgen_st.cover_title = headline;
     } else if !state.meta_title.trim().is_empty() {
-        pubgen_st.cover_title = state.meta_title.clone();
+        pubgen_st.cover_title = clean_cover_label(&state.meta_title);
     }
 
     if !card.title_en.trim().is_empty() {
-        pubgen_st.cover_title_en = card.title_en.clone();
+        pubgen_st.cover_title_en = clean_cover_label(&card.title_en);
     } else if let Some(ten) = card.settings.get("title_en") {
-        pubgen_st.cover_title_en = ten.clone();
+        pubgen_st.cover_title_en = clean_cover_label(ten);
     }
 
     if !card.cover_title2.trim().is_empty() {
-        pubgen_st.cover_title2 = card.cover_title2.clone();
+        pubgen_st.cover_title2 = clean_cover_label(&card.cover_title2);
     } else if let Some(t2) = card.settings.get("title2").filter(|s| !s.trim().is_empty()) {
-        pubgen_st.cover_title2 = t2.clone();
+        pubgen_st.cover_title2 = clean_cover_label(t2);
     } else if !pubgen_st.cover_title_en.trim().is_empty() {
         pubgen_st.cover_title2.clear();
     }
@@ -614,6 +630,18 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                             state.view = OrchestratorView::Studio;
                         }
                     }
+
+                    let addons_label = "Add-ons & Market";
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(addons_label).size(HOME_BUTTON))
+                                .corner_radius(HOME_PILL_RADIUS)
+                                .min_size(vec2(0.0, 32.0)),
+                        )
+                        .clicked()
+                    {
+                        state.view = OrchestratorView::Addons;
+                    }
                 });
 
                 ui.add_space(28.0);
@@ -732,6 +760,12 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
 
     if state.view == OrchestratorView::Home {
         render_orchestrator_home(app, ui, &mut state, &t, &lang);
+        set_state(ui.ctx(), state);
+        return;
+    }
+
+    if state.view == OrchestratorView::Addons {
+        crate::dock::pubgen::addons::show_addons_page(app, ui, &mut state);
         set_state(ui.ctx(), state);
         return;
     }
