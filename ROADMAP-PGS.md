@@ -7,10 +7,11 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
-- **2026-12-15** · **Release `v0.22.0-pgs.0.11.0` (`pgs-dev`)**: **Headless publication compiler (M0–M5 Path B), pensiun pipeline warisan, dan sinkronisasi `v0.10.8` + `upstream/main`**:
+- **2026-12-15** · **Release `v0.22.0-pgs.0.11.0` (`pgs-dev` · `e40952ef2`)**: **Headless publication compiler (M0–M5 Path B), pensiun pipeline warisan, dan sinkronisasi `v0.10.8` + `upstream/main`**:
   - ***PR #24 (`feat/pubgen-headless-compiler` → `pgs-dev`):*** Menyatukan `pubgen-compile` (headless compiler, print contract PDF/X-4, preflight gate, EPUB/HTML channels, `manifest.catalog`, `pubgen-lints`), `pubgen-cli build`/`catalog`, serta Workspace Orchestrator (`generate_from_workspace`), ditambah CI `validate-pdf` (PR #22) dan pensiun pipeline Excel/manifest warisan (PR #23).
   - ***Merge `origin/pgs-0.10.X` (`1542106d3`) & `upstream/main` (`4f7f547e7`):*** Membawa `bps_brs` market add-on (`v0.10.8`) dengan daftar profil dinamis `all_profiles()` (key `i18n` `Yes`/`No`) serta pembaruan upstream (`storytold/designcraft`).
-  - ***Rilis:*** Bump versi workspace ke `0.22.0-pgs.0.11.0` di `Cargo.toml`/`Cargo.lock` dan catatan rilis di `WHATS-NEW.md`.
+  - ***Stabilitas & paritas pasca-merge (`00884cea1`..`e40952ef2`):*** Membersihkan warning `Utf16Units` di `designcraft-textimport`, menyelaraskan skala UI/modal kartu (`card_modal.rs`) + `docs/pubgen-guide.md` §10, menyelaraskan 8 test `dock::pubgen` terhadap pemisahan add-on `v0.10.8` & `craft-rtf` (`413 passed; 0 failed`), memperbarui 3 templat bawaan + `Cargo.lock`, serta melacak `plan/pubgen/samples/brs/ntp202610_catalog.csv`.
+  - ***Rilis & CI:*** Bump versi workspace ke `0.22.0-pgs.0.11.0` di `Cargo.toml`/`Cargo.lock`, catatan rilis di `WHATS-NEW.md`, tag `v0.22.0-pgs.0.11.0` pada `e40952ef2`; CI workflow `PubGen` (run `49544449393`) lulus penuh pada `lint` dan `gate` (`ubuntu-24.04` & `windows-latest`).
 
 - **2026-12-15** · **Pubgen (`refactor/retire-legacy-pubgen-excel`)**: **Pensiun pipeline Excel & manifest warisan (`pages/generate.rs`, `compile/job.rs`)**:
   - ***Dihapus:*** `pages/generate.rs`, `pages/narrative.rs`, `pages/emit_{chart_map,preset_table,template,ulasan}.rs`, `compile/job.rs`, dan `divider_art.rs`, beserta fungsi `execute_excel_and_generate` & `generate_publication_pages` di `excel/panel.rs`, serta `poll_compile_job` & `start_compile` di `compile/{project_io,dialog}.rs`. `compile_project` kini mengembalikan error eksplisit bila menerima path manifest `.json` warisan (`compile_project_rejects_retired_manifest_path`).
