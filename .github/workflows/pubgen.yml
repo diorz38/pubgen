@@ -8,6 +8,7 @@ on:
     branches: [main, pgs-dev]
   pull_request:
     paths:
+      - crates/pubgen-compile/**
       - crates/pubgen-core/**
       - apps/pubgen-cli/**
       - .github/workflows/pubgen.yml
@@ -30,8 +31,11 @@ jobs:
       os: '["ubuntu-24.04", "windows-latest"]'
       # Same craft-fonts commit as ci.yml and release.yml.
       craft-fonts-ref: b076417b5880bd4154bd22f00695b1d28c6bea83
-      command: cargo test -p pubgen-core -p pubgen-cli
-      lint-command: cargo clippy -p pubgen-core -p pubgen-cli --all-targets -- -D warnings
+      command: >-
+        cargo test -p pubgen-compile -p pubgen-core -p pubgen-cli &&
+        cargo run -p pubgen-cli --bin pgs-cli -- build crates/pubgen-compile/tests/it/fixtures/brs-mini/brs-mini.pubgen --out target/ci-validate-pdf --no-document &&
+        cargo run -p designcraft-cli -- validate-pdf target/ci-validate-pdf/brs-mini.pdf
+      lint-command: cargo clippy -p pubgen-compile -p pubgen-core -p pubgen-cli --all-targets -- -D warnings
       packages: >-
         pkg-config libfontconfig1-dev libfreetype-dev
       timeout-minutes: 45
