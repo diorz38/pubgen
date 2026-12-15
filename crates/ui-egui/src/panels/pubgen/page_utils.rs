@@ -3,8 +3,7 @@
 #[cfg(test)]
 use super::Value;
 use super::{
-    Color32, DesignApp, PubgenState, RichText, Tokens, Ui, divider, full_width, json, outline_button, rebuild_all_tocs, section,
-    target_page_index,
+    Color32, DesignApp, PubgenState, RichText, Tokens, Ui, divider, full_width, json, outline_button, rebuild_all_tocs, section, target_page_index,
 };
 
 /// Returns the custom document margins:

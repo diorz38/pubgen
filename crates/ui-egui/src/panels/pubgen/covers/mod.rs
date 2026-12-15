@@ -12,9 +12,9 @@ pub use brs_and_ai::{
 };
 #[cfg(test)]
 pub(crate) use brs_and_ai::{apply_cover_map_overlay, execute_generate_brs_back_cover, execute_generate_cover, get_cover_page_dimensions};
+pub use render::{ensure_back_cover_at_end, find_back_cover_page};
 #[cfg(test)]
 pub(crate) use render::{execute_generate_back_cover, is_cover_page};
-pub use render::{ensure_back_cover_at_end, find_back_cover_page};
 pub(crate) use render::{find_existing_covers, replace_existing_covers};
 
 use super::{DesignApp, PubgenState, Value, json};
