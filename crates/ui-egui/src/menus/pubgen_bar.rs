@@ -465,7 +465,7 @@ fn submenu(ui: &mut egui::Ui, lang: &str, rtl: bool, label: &str, min_width: f32
 fn pipeline(app: &mut DesignApp, ui: &mut egui::Ui) {
     let covering = crate::dock::pubgen::with_state(ui.ctx(), |st| st.cover_job.is_some());
     #[cfg(not(target_arch = "wasm32"))]
-    let compiling = crate::dock::pubgen::with_state(ui.ctx(), |st| st.compile_job.is_some());
+    let compiling = crate::dock::pubgen::with_state(ui.ctx(), |st| st.is_compiling);
     #[cfg(target_arch = "wasm32")]
     let compiling = false;
     let items: Vec<crate::menus::Item> = [
@@ -777,7 +777,7 @@ mod framework {
 
         let covering = crate::dock::pubgen::with_state(ui.ctx(), |st| st.cover_job.is_some());
         #[cfg(not(target_arch = "wasm32"))]
-        let compiling = crate::dock::pubgen::with_state(ui.ctx(), |st| st.compile_job.is_some());
+        let compiling = crate::dock::pubgen::with_state(ui.ctx(), |st| st.is_compiling);
         #[cfg(target_arch = "wasm32")]
         let compiling = false;
 
@@ -1390,7 +1390,7 @@ mod tests {
         assert!(!publication_rows(&mut app, &ctx).iter().any(|t| t.starts_with('●')), "idle: no dot");
 
         crate::dock::pubgen::with_state(&ctx, |st| {
-            st.compile_job = Some(Box::new(crate::dock::pubgen::compile::CompileJob::fake_running()));
+            st.is_compiling = true;
         });
 
         let rows = publication_rows(&mut app, &ctx);

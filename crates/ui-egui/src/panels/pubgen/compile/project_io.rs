@@ -5,11 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::super::{PubgenState, rebuild_all_tocs};
-use super::dialog::{
-    NewProjectDialog, deduce_chapter_title, ensure_output_not_open, format_report, pdf_override, relative_to_proj, remember_manifest, report_json,
-    write_manifest,
-};
-use super::job::{CompileJob, StepOutcome};
+use super::dialog::{NewProjectDialog, deduce_chapter_title, relative_to_proj, remember_manifest, write_manifest};
 use super::{ChapterSpec, CompilePlan, GenerateSettings, MAX_CHAPTERS, MAX_PATH_CHARS, PaginationSpec, ProjectManifest, TocSpec};
 use crate::DesignApp;
 
@@ -25,7 +21,7 @@ pub(crate) fn compile_project(app: &mut DesignApp, p: &Value) -> Result<Value, S
     // path, and compiling it through the manifest reader would fail on its zip bytes.
     let is_package = |p: &str| p.to_ascii_lowercase().ends_with(".pubgen");
     let path = path.filter(|p| !is_package(p));
-    let Some(path) = path else {
+    let Some(_path) = path else {
         // A `.pubgen` package carries its manifest inside the container, so there is no manifest
         // path to compile: an open Orchestrator workspace takes the request instead, which is the
         // keyboard route to the panel's Generate button (#776).
@@ -41,45 +37,7 @@ pub(crate) fn compile_project(app: &mut DesignApp, p: &Value) -> Result<Value, S
         }
         return Ok(serde_json::json!({"dialog": "pubgen.compileProject", "open": true}));
     };
-    if path.chars().count() > MAX_PATH_CHARS {
-        return Err("path: too long".into());
-    }
-    let mut plan = CompilePlan::load(Path::new(&path))?;
-    if let Some(pdf) = p.get("pdf").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-        plan.output_pdf = Some(pdf_override(&plan, pdf)?);
-    }
-    ensure_output_not_open(app, &plan)?;
-    remember_manifest(app, &path)?;
-    let bilingual = plan.manifest.bilingual;
-    if let Some(ctx) = app.egui_ctx.clone() {
-        super::super::with_state(&ctx, |st| st.bilingual_output = bilingual);
-        ctx.request_repaint();
-    }
-    let sync = p.get("sync").and_then(Value::as_bool).unwrap_or(true);
-    if sync || app.egui_ctx.is_none() {
-        let mut job = CompileJob::new(plan);
-        return job.run_all(app).map(|report| report_json(&report));
-    }
-    let state_id = egui::Id::unique(super::super::PANEL_ID);
-    let mut st = app.egui_ctx.as_ref().and_then(|ctx| ctx.data(|d| d.get_temp::<PubgenState>(state_id))).unwrap_or_else(|| PubgenState {
-        bilingual_output: true,
-        cover_include_inside_back: true,
-        ..Default::default()
-    });
-    if st.compile_job.is_some() {
-        return Err("a publication compile is already running".into());
-    }
-    st.compile_manifest_path = path.clone();
-    st.compile_checked = path.clone();
-    st.compile_summary = plan.summary_line();
-    st.bilingual_output = bilingual;
-    st.compile_status = Some(("Compiling…".into(), true));
-    st.compile_job = Some(Box::new(CompileJob::new(plan)));
-    if let Some(ctx) = &app.egui_ctx {
-        ctx.data_mut(|d| d.insert_temp(state_id, st));
-        ctx.request_repaint();
-    }
-    Ok(serde_json::json!({"started": true, "path": path}))
+    Err("Manifest compilation (pubgen_project.json) is retired; open a .pubgen package in the workspace or run `pubgen-cli build`.".into())
 }
 
 /// Rebuild all tables of contents in the active document.
@@ -723,27 +681,4 @@ pub(super) fn merge_project_dialog(manifest: &mut ProjectManifest, dialog: &NewP
     };
     manifest.header_footer.preset = dialog.header_footer_preset.clone();
     manifest.build.export_pdf = dialog.export_pdf;
-}
-
-/// Advance a frame-stepped compile by one step. The panel calls this once per frame.
-pub(crate) fn poll_compile_job(app: &mut DesignApp, st: &mut PubgenState) {
-    let Some(mut job) = st.compile_job.take() else { return };
-    match job.advance(app) {
-        StepOutcome::Pending => {
-            let (done, total) = job.progress();
-            let step = job.current_step().unwrap_or_default();
-            st.compile_status = Some((format!("Compiling step {done} of {total}: {step}"), true));
-            st.compile_job = Some(job);
-            if let Some(ctx) = &app.egui_ctx {
-                ctx.request_repaint();
-            }
-        }
-        StepOutcome::Done => st.compile_status = Some((format_report(job.report()), true)),
-        StepOutcome::Cancelled => {
-            st.compile_status = Some(("Compile cancelled — the document is open and unsaved; the previous build is unchanged.".into(), false))
-        }
-        StepOutcome::Failed(e) => {
-            st.compile_status = Some((format!("Compile failed — {e}. The document is open and unsaved; the previous build is unchanged."), false))
-        }
-    }
 }

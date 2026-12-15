@@ -1,8 +1,9 @@
 //! Page utility commands: renumbering, continue numbering, page from RTF, page from image.
 
+#[cfg(test)]
+use super::Value;
 use super::{
-    Color32, DesignApp, PubgenState, RichText, Tokens, Ui, Value, divider, full_width, json, outline_button, rebuild_all_tocs, section,
-    target_page_index,
+    Color32, DesignApp, PubgenState, RichText, Tokens, Ui, divider, full_width, json, outline_button, rebuild_all_tocs, section, target_page_index,
 };
 
 /// Returns the custom document margins:
@@ -201,6 +202,7 @@ pub fn execute_continue_numbering(app: &mut DesignApp, st: &mut PubgenState) -> 
     Ok(format!("Continued numbering on Page {page_num} (now '{new_label}'){toc_msg}"))
 }
 
+#[cfg(test)]
 pub fn execute_page_from_rtf(app: &mut DesignApp, st: &mut PubgenState, path: &str) -> Result<String, String> {
     let target_path = if path.trim().is_empty() { st.rtf_path.trim().to_string() } else { path.trim().to_string() };
     if target_path.is_empty() {
@@ -553,45 +555,6 @@ pub(crate) mod tests {
         crate::dialogs::open_table_options(&mut app).unwrap();
         assert_eq!(app.ui.dialog.as_ref().unwrap().id, "tableOptions");
         assert!(!app.ui.dialog.as_ref().unwrap().b("inTable"));
-    }
-
-    #[test]
-    fn test_execute_renumber_page_restarts_numbering_and_rebuilds_toc() {
-        let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
-        app.run("file.new", json!({})).unwrap();
-
-        let mut st = PubgenState {
-            card1_records: vec![vec!["Tabel".into(), "01.01.".into(), "Data Demografi".into()]],
-            card1_type_col: 0,
-            card1_num_col: 1,
-            card1_title_col: 2,
-            card1_preset: 0,
-            toc_style: "TOC Entry".into(),
-            ..Default::default()
-        };
-
-        // Generates Page 2 for Data Demografi
-        execute_generate_pages(&mut app, &st).unwrap();
-
-        // Add TOC on Page 1
-        crate::canvas::go_to_page(&mut app, 0);
-        execute_add_toc(&mut app, &mut st).unwrap();
-
-        // Now select Page 2 (Chapter 1) and restart page numbering at 1 with Arabic numerals
-        crate::canvas::go_to_page(&mut app, 1);
-        st.card3_renumber_start = 1;
-        st.card3_renumber_style = 0; // "1, 2, 3…"
-        let res_renum = execute_renumber_page(&mut app, &mut st);
-        assert!(res_renum.is_ok(), "execute_renumber_page should succeed: {res_renum:?}");
-
-        // Verify page label is now '1'
-        assert_eq!(app.session.page_label(1), "1");
-
-        // Verify TOC was automatically rebuilt with page number 1!
-        let active = app.session.active().unwrap();
-        let toc = active.doc.tocs.last().unwrap();
-        let text = active.doc.story(toc.story).unwrap().text.clone();
-        assert!(text.contains("Data Demografi\t1"), "TOC entry should reflect renumbered page 1: {text}");
     }
 
     #[test]

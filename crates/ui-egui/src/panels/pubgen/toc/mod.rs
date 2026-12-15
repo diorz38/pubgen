@@ -5,8 +5,8 @@ mod engine;
 pub(crate) mod tests;
 
 #[cfg(test)]
-pub(crate) use engine::{TOC_CONT_HEADER_GAP, TOC_CONT_HEADER_H, TOC_CONTINUATION_HEADER_LABEL, add_toc_self_entry, toc_story_on_page};
-pub(crate) use engine::{execute_add_toc, execute_rebuild_toc, generate_toc, rebuild_all_tocs, toc_story_page};
+pub(crate) use engine::{add_toc_self_entry, generate_toc, toc_story_on_page, toc_story_page};
+pub(crate) use engine::{execute_add_toc, execute_rebuild_toc, rebuild_all_tocs};
 
 use super::{Locale, PubgenState, Value, estimate_text_advance, json, locale};
 

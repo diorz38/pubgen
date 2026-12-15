@@ -3,7 +3,7 @@
 use super::{
     BUSINESS_STYLE, Color32, DesignApp, PRISM_STYLE, PubgenState, QUARTER_STYLE, Response, RichText, Sense, Stroke, TABLE_COLOR_THEMES, TOC_KINDS,
     TRICOLOR_STYLE, Tokens, URBAN_STYLE, Ui, ai, audit, card_header_footer_body_ui, covers, delimiter_name, detect_condition_rows,
-    detect_footnote_row, divider, execute_add_toc, execute_generate_pages, execute_insert_table, execute_rebuild_toc, execute_set_page_margins,
+    detect_footnote_row, divider, execute_add_toc, execute_insert_table, execute_rebuild_toc, execute_set_page_margins,
     full_width, load_card2_csv, outline_button, pos2, rule, section, show_style_thumbnail_tooltip, target_page_index, toc_kind_title, vec2,
 };
 
@@ -706,15 +706,7 @@ pub(crate) fn card1_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenSta
     // in show()), the same click path generates with the EN maps filled.
     let can_gen = !st.card1_records.is_empty();
     if ui.add_enabled(can_gen, egui::Button::new(crate::i18n::tr(&lang, "Generate Pages"))).clicked() {
-        let res = execute_generate_pages(app, st);
-        let collected = super::vocab::collect_document(app, st);
-        if st.auto_fill_ai_drafts {
-            ai::fill_blank_drafts(app, st, ui.ctx().clone());
-        }
-        st.card1_status = Some(match res {
-            Ok(msg) => (if collected > 0 { format!("{msg} {}", crate::i18n::tr(&lang, "Vocabulary: {collected} new term(s) collected.").replace("{collected}", &collected.to_string())) } else { msg }, true),
-            Err(err) => (err, false),
-        });
+        st.card1_status = Some(("Legacy page generation is retired; use the Workspace Orchestrator to build publications.".into(), false));
     }
 
     if let Some((msg, ok)) = &st.card1_status {

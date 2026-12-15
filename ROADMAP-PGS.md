@@ -7,6 +7,11 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-15** · **Pubgen (`refactor/retire-legacy-pubgen-excel`)**: **Pensiun pipeline Excel & manifest warisan (`pages/generate.rs`, `compile/job.rs`)**:
+  - ***Dihapus:*** `pages/generate.rs`, `pages/narrative.rs`, `pages/emit_{chart_map,preset_table,template,ulasan}.rs`, `compile/job.rs`, dan `divider_art.rs`, beserta fungsi `execute_excel_and_generate` & `generate_publication_pages` di `excel/panel.rs`, serta `poll_compile_job` & `start_compile` di `compile/{project_io,dialog}.rs`. `compile_project` kini mengembalikan error eksplisit bila menerima path manifest `.json` warisan (`compile_project_rejects_retired_manifest_path`).
+  - ***Test warisan dihapus (110 test, `AGENTS.md` #32):*** 59 di `pages/tests.rs`, 23 di `toc/tests.rs`, 16 di `compile/tests.rs`, 8 di `excel/tests.rs`, 2 di `tables/tests.rs`, 1 di `covers/tests.rs`, 1 di `page_utils.rs` (diganti 1 test baru `compile_project_rejects_retired_manifest_path`).
+  - ***Re-baseline & lints:*** `crates/pubgen-core/tests/it/fixtures/baseline.json` mengosongkan `compiledOutputs` warisan (output Path B sudah diuji langsung di `crates/pubgen-compile/tests/it/main.rs`); budget `xtask/src/pubgen_lints.rs` diturunkan dari `362/87` menjadi `230/76`.
+
 - **2026-12-15** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M4 W4.1 workspace error handling + sinkronisasi roadmap**:
   - ***Workspace guard & save (`compile_modals.rs`, `panels.rs`):*** Mengganti 4 `let _ = app.run(...)` (`file.saveAs`/`file.new` pada Compilation Safety Guard dan `pubgen.savePackageAs`) dengan propagasi error ke `execution_log`/`status_message` sehingga gagal simpan tidak menimpa dokumen dengan `file.new`.
   - ***M4 W4.1 (`pubgen-lints`):*** Menurunkan budget `crates/ui-egui/src/panels/pubgen` dari `366/87` menjadi `362/87` (`crates/pubgen-compile/src` tetap `0/0`).

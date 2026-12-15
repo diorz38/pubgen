@@ -6,11 +6,10 @@ use egui::{RichText, Ui};
 use serde_json::Value;
 
 use super::super::{PubgenState, rebuild_all_tocs};
-use super::job::{CompileJob, CompileReport};
 use super::project_io::save_project;
 use super::{
     BuildSpec, ChapterSpec, CompilePlan, CoverSpec, DocumentSpec, FrontMatterSpec, GenerateSettings, HeaderFooterSpec, OutputSpec, PaginationSpec,
-    ProjectManifest, TocSpec, require_writable_parent, resolve_against,
+    ProjectManifest, TocSpec, resolve_against,
 };
 use crate::DesignApp;
 use crate::theme::Tokens;
@@ -351,19 +350,9 @@ pub(crate) fn compile_card_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
         ui.add_space(2.0);
     }
 
-    let running = st.compile_job.is_some();
+    let running = st.is_compiling;
     let has_doc = app.session.active().is_some();
     ui.horizontal(|ui| {
-        let compile = ui.add_enabled(!running && !path.is_empty(), egui::Button::new(crate::i18n::tr(&lang, "Compile")));
-        if compile.clicked() {
-            start_compile(app, &path, st);
-        }
-        if running
-            && ui.button(crate::i18n::tr(&lang, "Cancel")).clicked()
-            && let Some(job) = &st.compile_job
-        {
-            job.cancel();
-        }
         if !running
             && has_doc
             && ui
@@ -381,15 +370,6 @@ pub(crate) fn compile_card_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
             }
         }
     });
-
-    if let Some(job) = &st.compile_job {
-        let (done, total) = job.progress();
-        let fraction = if total == 0 { 0.0 } else { done as f32 / total as f32 };
-        ui.add(egui::ProgressBar::new(fraction).text(format!("{done} / {total}")));
-        if let Some(step) = job.current_step() {
-            ui.add(egui::Label::new(RichText::new(step).size(10.0).color(t.text_dim)).wrap());
-        }
-    }
 
     if let Some((msg, ok)) = &st.compile_status {
         let color = if *ok { egui::Color32::from_rgb(80, 200, 120) } else { egui::Color32::from_rgb(220, 80, 80) };
@@ -782,11 +762,8 @@ pub(crate) fn compile_new_project_dialog_ui(app: &mut DesignApp, ui: &mut Ui, st
                 st.compile_summary.clear();
                 st.bilingual_output = dialog.bilingual;
                 let _ = remember_manifest(app, &path_str);
-                if save_and_compile {
-                    start_compile(app, &path_str, st);
-                } else {
-                    st.compile_status = Some(("Project manifest saved. Ready to compile.".into(), true));
-                }
+                let _ = save_and_compile;
+                st.compile_status = Some(("Project manifest saved.".into(), true));
                 close = true;
             }
             Err(e) => {
@@ -800,90 +777,7 @@ pub(crate) fn compile_new_project_dialog_ui(app: &mut DesignApp, ui: &mut Ui, st
     }
 }
 
-pub(super) fn start_compile(app: &mut DesignApp, path: &str, st: &mut PubgenState) {
-    match CompilePlan::load(Path::new(path)) {
-        Ok(plan) => {
-            let summary = plan.summary_line();
-            if let Err(e) = ensure_output_not_open(app, &plan).and_then(|()| remember_manifest(app, path)) {
-                st.compile_status = Some((e, false));
-                return;
-            }
-            st.compile_manifest_path = path.to_string();
-            st.compile_checked = path.to_string();
-            st.compile_summary = summary;
-            st.bilingual_output = plan.manifest.bilingual;
-            st.compile_status = Some(("Compiling...".into(), true));
-            st.compile_job = Some(Box::new(CompileJob::new(plan)));
-        }
-        Err(e) => st.compile_status = Some((e, false)),
-    }
-}
-
-pub(super) fn pdf_override(plan: &CompilePlan, path: &str) -> Result<PathBuf, String> {
-    let resolved = resolve_against(plan.dir(), path);
-    if resolved.extension().and_then(std::ffi::OsStr::to_str).is_none() {
-        return Err(format!("pdf: {} needs a .pdf extension", resolved.display()));
-    }
-    require_writable_parent(&resolved, "pdf")?;
-    Ok(resolved)
-}
-
 pub(super) fn remember_manifest(app: &mut DesignApp, path: &str) -> Result<(), String> {
     let stored = std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path)).to_string_lossy().to_string();
     app.run("prefs.set", serde_json::json!({"pubgenProjectPath": stored})).map(|_| ()).map_err(|e| format!("prefs: {e}"))
-}
-
-/// Refuse to build over a document that is open in another tab: saving would replace the file on
-/// disk while the open copy keeps editing the old state.
-pub(super) fn ensure_output_not_open(app: &DesignApp, plan: &CompilePlan) -> Result<(), String> {
-    let output = canonical_or(&plan.output_document);
-    if app.session.documents().iter().filter_map(|d| d.path.as_deref()).any(|p| canonical_or(Path::new(p)) == output) {
-        return Err(format!(
-            "{} is open in a tab; close it before compiling so the build cannot overwrite unsaved edits",
-            plan.output_document.display()
-        ));
-    }
-    Ok(())
-}
-
-pub(super) fn canonical_or(path: &Path) -> PathBuf {
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-}
-
-pub(super) fn report_json(report: &CompileReport) -> Value {
-    serde_json::json!({
-        "document": report.document,
-        "pdf": report.pdf,
-        "pages": report.pages,
-        "chapters": report
-            .chapters
-            .iter()
-            .map(|c| serde_json::json!({
-                "chapter": c.chapter,
-                "workbook": c.workbook,
-                "pages": c.pages,
-                "tables": c.tables,
-                "charts": c.charts,
-            }))
-            .collect::<Vec<_>>(),
-        "warnings": report.warnings,
-        "elapsedMs": report.elapsed_ms,
-    })
-}
-
-pub(super) fn format_report(report: &CompileReport) -> String {
-    let mut line = format!(
-        "Compiled {} page(s) from {} chapter(s) into {} in {:.1}s",
-        report.pages,
-        report.chapters.len(),
-        report.document,
-        report.elapsed_ms as f64 / 1000.0
-    );
-    if let Some(pdf) = &report.pdf {
-        line.push_str(&format!(" — PDF {pdf}"));
-    }
-    if !report.warnings.is_empty() {
-        line.push_str(&format!(". Warnings: {}", report.warnings.join("; ")));
-    }
-    line
 }

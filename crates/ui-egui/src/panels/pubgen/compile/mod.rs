@@ -7,16 +7,14 @@
 //! replaces a previous build.
 
 mod dialog;
-mod job;
 mod project_io;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use dialog::{COVER_STYLES, NewProjectDialog, compile_card_ui};
-pub(crate) use job::{CompileJob, page_is_empty};
 pub(crate) use project_io::{
-    compile_project, export_xlsx, import_xlsx, new_project, open_project, poll_compile_job, rebuild_project_tocs, save_package_as, save_project,
-    save_project_as, save_pubgen_package_to, workspace_to_opened_project,
+    compile_project, export_xlsx, import_xlsx, new_project, open_project, rebuild_project_tocs, save_package_as, save_project, save_project_as,
+    save_pubgen_package_to, workspace_to_opened_project,
 };
 
 use std::collections::HashSet;
@@ -30,21 +28,12 @@ use super::PubgenState;
 pub(super) const MAX_CHAPTERS: usize = 64;
 pub(super) const MAX_TITLE_CHARS: usize = 512;
 pub(super) const MAX_PATH_CHARS: usize = 4096;
-/// Upper bound on the page plan a compile writes back into the manifest.
-pub(super) const MAX_PAGE_PLAN: usize = 4096;
 
 pub(super) const DEFAULT_MARGIN_TOP_MM: f64 = 20.20;
 pub(super) const DEFAULT_MARGIN_BOTTOM_MM: f64 = 20.0;
 pub(super) const DEFAULT_MARGIN_INSIDE_MM: f64 = 19.0;
 pub(super) const DEFAULT_MARGIN_OUTSIDE_MM: f64 = 15.0;
 pub(super) const DEFAULT_BLEED_MM: f64 = 3.0;
-
-/// Which pages a header/footer preset covers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum HeaderScope {
-    Body,
-    All,
-}
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -499,29 +488,16 @@ pub(crate) enum ChapterSource {
     },
 }
 
-impl ChapterSource {
-    fn workbook(&self) -> &Path {
-        match self {
-            Self::Workbook(path) => path,
-            Self::Catalog { catalog, .. } => catalog,
-        }
-    }
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct ChapterPlan {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub chapter: u32,
-    pub title: String,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub source: ChapterSource,
 }
 
-impl ChapterPlan {
-    pub(crate) fn label(&self) -> String {
-        if self.title.trim().is_empty() { self.source.workbook().display().to_string() } else { self.title.clone() }
-    }
-}
-
 /// One unit of work; the job shows it and the pipeline dispatches on it.
+#[cfg(test)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CompileStep {
     NewDocument,
@@ -538,29 +514,6 @@ pub(crate) enum CompileStep {
     RunningHeaders,
     SaveDocument,
     ExportPdf,
-}
-
-impl CompileStep {
-    pub(crate) fn label(&self, plan: &CompilePlan) -> String {
-        match self {
-            Self::NewDocument => "New document".into(),
-            Self::MasterSetup => "Master pages".into(),
-            Self::FrontCover => "Front cover".into(),
-            Self::InsideCover => "Inside cover".into(),
-            Self::NormalizeSeedPage => "Normalize pages".into(),
-            Self::FrontMatter => "Front matter".into(),
-            Self::TocPlaceholders => "List placeholders".into(),
-            Self::Chapter(i) => {
-                plan.chapters.get(*i).map_or_else(|| format!("Chapter {}", i + 1), |c| format!("Chapter {} — {}", c.chapter, c.label()))
-            }
-            Self::BackCover => "Back cover".into(),
-            Self::TocFinalize => "Contents lists".into(),
-            Self::Sections => "Page numbering".into(),
-            Self::RunningHeaders => "Running headers".into(),
-            Self::SaveDocument => "Save".into(),
-            Self::ExportPdf => "Export PDF".into(),
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -619,6 +572,7 @@ impl CompilePlan {
     }
 
     /// The ordered pipeline for this plan.
+    #[cfg(test)]
     pub(crate) fn steps(&self) -> Vec<CompileStep> {
         let prof = effective_profile(&self.manifest);
         let include_inside = prof.as_ref().map(|p| p.structure.include_inside_cover).unwrap_or(true) && self.manifest.cover.include_inside;
@@ -654,22 +608,14 @@ impl CompilePlan {
         steps
     }
 
-    /// A dedicated front-matter workbook adds pages of its own; the chapter-1 fallback is emitted
-    /// by the chapter steps, which discover the leading narrative rows at compile time.
-    pub(crate) fn has_front_matter(&self) -> bool {
-        !self.manifest.front_matter.workbook.trim().is_empty()
-    }
-
+    #[cfg(test)]
     pub(crate) fn dir(&self) -> &Path {
         self.manifest_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."))
     }
 
+    #[cfg(test)]
     pub(crate) fn resolve(&self, relative: &str) -> PathBuf {
         resolve_against(self.dir(), relative)
-    }
-
-    pub(crate) fn header_scope(&self) -> HeaderScope {
-        if self.manifest.header_footer.scope.trim().eq_ignore_ascii_case("all") { HeaderScope::All } else { HeaderScope::Body }
     }
 
     /// One line for the Publication card: what the manifest makes and where it goes.
@@ -741,7 +687,7 @@ pub(super) fn plan_chapters(dir: &Path, manifest: &ProjectManifest, warnings: &m
             warnings.push(format!("chapters are out of order: {} follows {previous}", chapter.chapter));
         }
         previous = Some(chapter.chapter);
-        plans.push(ChapterPlan { chapter: chapter.chapter, title: chapter.title.trim().to_string(), source: ChapterSource::Workbook(path) });
+        plans.push(ChapterPlan { chapter: chapter.chapter, source: ChapterSource::Workbook(path) });
     }
     Ok(plans)
 }
