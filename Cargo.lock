@@ -6888,6 +6888,7 @@ dependencies = [
  "designcraft-engine",
  "designcraft-geom",
  "designcraft-pdf",
+ "image",
  "pubgen-core",
  "serde",
  "serde_json",

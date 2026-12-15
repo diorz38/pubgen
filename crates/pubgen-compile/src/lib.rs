@@ -16,6 +16,7 @@ pub mod cover;
 pub mod executor;
 pub mod host;
 pub mod stage;
+mod table;
 
 pub use build::{BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, report_to_json};
 pub use executor::{ExecOutcome, execute_plan, execute_project};

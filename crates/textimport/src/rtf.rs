@@ -39,7 +39,7 @@ fn append_para(story: &mut Story, para: &craft_rtf::Para, separate: bool) {
             Some(craft_rtf::Align::Left) | None => designcraft_doc::attrs::Align::Left,
             Some(craft_rtf::Align::Center) => designcraft_doc::attrs::Align::Center,
             Some(craft_rtf::Align::Right) => designcraft_doc::attrs::Align::Right,
-            Some(craft_rtf::Align::Justified) => designcraft_doc::attrs::Align::FullyJustified,
+            Some(craft_rtf::Align::Justified) => designcraft_doc::attrs::Align::LeftJustified,
         });
     }
     for run in &para.runs {

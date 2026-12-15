@@ -151,12 +151,24 @@ fn extract_direct_data(sheet: &ExcelSheetData, spec: &ChartSpec) -> Result<(Vec<
         if cat.is_empty() {
             continue;
         }
+        let parsed: Vec<Option<f64>> = series_cols
+            .iter()
+            .map(|&col_idx| {
+                let raw = row.get(col_idx).map(|s| s.trim().trim_matches('"').trim()).unwrap_or("");
+                if raw.is_empty() {
+                    return None;
+                }
+                let cleaned = raw.replace([' ', '%'], "").replace(',', ".");
+                cleaned.parse::<f64>().ok()
+            })
+            .collect();
+        // Skip section sub-header rows (e.g. "Desa,,,", "Kelurahan,,,") that have no numeric values.
+        if parsed.iter().all(Option::is_none) {
+            continue;
+        }
         categories.push(cat);
-        for (idx, &col_idx) in series_cols.iter().enumerate() {
-            let raw = row.get(col_idx).map(|s| s.trim().trim_matches('"').trim()).unwrap_or("0");
-            let cleaned = raw.replace([' ', '%'], "").replace(',', ".");
-            let val = cleaned.parse::<f64>().unwrap_or(0.0);
-            series_values[idx].push(val);
+        for (idx, val) in parsed.into_iter().enumerate() {
+            series_values[idx].push(val.unwrap_or(0.0));
         }
     }
     if categories.is_empty() {
@@ -243,6 +255,13 @@ fn spec_from_card_and_sheet(card: &pubgen_core::PublicationCard, sheet: &ExcelSh
         .unwrap_or(sheet.grid.len())
         .max(start_row);
     let title_en = card.settings.get("title_en").and_then(serde_json::Value::as_str).map(str::trim).unwrap_or("").to_string();
+    let show_value_labels = card.settings.get("chart_show_value_labels").and_then(serde_json::Value::as_bool).unwrap_or(false);
+    let show_legend = card.settings.get("chart_show_legend").and_then(serde_json::Value::as_bool).unwrap_or(true);
+    let show_grid = card.settings.get("chart_show_grid").and_then(serde_json::Value::as_bool).unwrap_or(true);
+    let value_format = match card.settings.get("chart_value_format").and_then(serde_json::Value::as_str).unwrap_or("") {
+        s if s.to_ascii_lowercase().contains("percent") || s.contains('%') => ValueFormat::Percent,
+        _ => ValueFormat::Number,
+    };
     Some(ChartSpec {
         chart_type: ct,
         title_id: card.title.clone(),
@@ -251,10 +270,10 @@ fn spec_from_card_and_sheet(card: &pubgen_core::PublicationCard, sheet: &ExcelSh
         series,
         data_start_row: start_row,
         data_end_row: end_row,
-        value_format: ValueFormat::Number,
-        show_value_labels: false,
-        show_legend: true,
-        show_grid: true,
+        value_format,
+        show_value_labels,
+        show_legend,
+        show_grid,
         max_value_override: None,
         geojson_path: None,
         map_palette_idx: 0,
