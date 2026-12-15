@@ -1,20 +1,10 @@
 //! CSV matrix parsing (re-exported from pubgen_core::csv_matrix) and Pubgen card loaders.
 
-use super::{PubgenState, TableColorTheme, excel, parse_table_color_theme, resolve_catalog_related_file};
+use super::{PubgenState, TableColorTheme, excel, parse_table_color_theme};
 pub(crate) use pubgen_core::csv_matrix::{delimiter_name, detect_delimiter, parse_csv_content_with_delim};
 
 /// Find a CSV column by exact header name (case-insensitive, all columns); `fallback` position
 /// when no header matches — keeps legacy fixed-position layouts working.
-/// Resolve a catalog-relative image: `resolve_catalog_related_file` for each of `exts` in
-/// turn (direct paths are already covered by that helper itself).
-pub(crate) fn resolve_image_file(base: &str, file_str: &str, exts: &[&str]) -> Option<std::path::PathBuf> {
-    let lower = file_str.to_lowercase();
-    if lower.ends_with(".rtf") || lower.ends_with(".csv") || lower.ends_with(".txt") {
-        return None;
-    }
-    exts.iter().find_map(|ext| resolve_catalog_related_file(base, file_str, ext))
-}
-
 pub(crate) fn find_named_col(headers: &[String], patterns: &[&str], fallback: usize) -> usize {
     for (i, h) in headers.iter().enumerate() {
         let lower = h.trim().to_lowercase();

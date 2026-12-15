@@ -1,0 +1,36 @@
+{
+  "_comment": [
+    "Baseline of the two committed publication samples (roadmap M0, W0.2).",
+    "cardKinds/cardCount describe what open_pubgen reads out of each .pubgen container;",
+    "compiledOutputs is empty because legacy GUI-compiled .designcraft outputs were retired under Path B;",
+    "headless page counts (BRS 27, DUAL_LANG 41) are asserted directly by crates/pubgen-compile/tests/it/main.rs."
+  ],
+  "captured": "2026-12-13",
+  "capturedBy": "designcraft 0.22.0-pgs.0.10.7 (branch feat/pubgen-headless-compiler)",
+  "samples": [
+    {
+      "id": "brs",
+      "container": "plan/pubgen/samples/brs/Perkembangan Nilai Tukar Petani.pubgen",
+      "formatVersion": 1,
+      "name": "Perkembangan Nilai Tukar Petani",
+      "profileId": "bps_brs",
+      "layout": "double",
+      "language": "id",
+      "cardCount": 14,
+      "cardKinds": { "chart": 1, "cover": 1, "image": 1, "narrative": 7, "table": 4 },
+      "compiledOutputs": {}
+    },
+    {
+      "id": "dual_lang",
+      "container": "plan/pubgen/samples/DUAL_LANG/KCDA_KARTIM_2026_translated.pubgen",
+      "formatVersion": 3,
+      "name": "KECAMATAN KARAWANG TIMUR",
+      "profileId": "bps_dda",
+      "layout": "double",
+      "language": "id_en",
+      "cardCount": 37,
+      "cardKinds": { "chart": 1, "cover": 1, "divider": 4, "map_chart": 1, "narrative": 9, "table": 18, "toc": 3 },
+      "compiledOutputs": {}
+    }
+  ]
+}

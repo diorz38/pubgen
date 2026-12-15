@@ -1315,10 +1315,11 @@ pub fn apply_table_page_result(app: &mut DesignApp, st: &PubgenState, target: &T
 /// Translates the currently active/selected page in place using AI or cached translations.
 /// Automatically detects whether the page contains an RXX review chapter or an XX_XX data table.
 pub fn execute_translate_selected_page(app: &mut DesignApp, st: &mut PubgenState, ctx: egui::Context) {
+    let lang = app.ui.language.clone();
     let page_idx = app.session.active().and_then(|s| s.selection.page).or_else(|| crate::canvas::current_page(app));
     let Some(page_idx) = page_idx else {
         log::warn!("ai-translate: execute_translate_selected_page: no active page selected");
-        st.header_status = Some(("No active page selected.".into(), false));
+        st.header_status = Some((crate::i18n::tr(&lang, "No active page selected.").to_string(), false));
         return;
     };
     let review_target = detect_page_target(app, page_idx);
@@ -1333,16 +1334,16 @@ pub fn execute_translate_selected_page(app: &mut DesignApp, st: &mut PubgenState
                 st.ai_table_target = Some(target);
                 let terms = st.glossary.prompt_pairs();
                 st.translate_job = Some(TranslateJob::spawn(&config, units, terms, ctx));
-                st.header_status = Some(("Translating table page with AI…".into(), true));
+                st.header_status = Some((crate::i18n::tr(&lang, "Translating table page with AI…").to_string(), true));
             } else {
                 apply_table_page_result(app, st, &target);
-                st.header_status = Some(("Table page translated from cache.".into(), true));
+                st.header_status = Some((crate::i18n::tr(&lang, "Table page translated from cache.").to_string(), true));
             }
         } else if units.is_empty() {
             apply_table_page_result(app, st, &target);
-            st.header_status = Some(("Table page translated from cache.".into(), true));
+            st.header_status = Some((crate::i18n::tr(&lang, "Table page translated from cache.").to_string(), true));
         } else {
-            st.header_status = Some(("AI translation: no backend configured — open Setup to configure API key.".into(), false));
+            st.header_status = Some((crate::i18n::tr(&lang, "AI translation: no backend configured — open Setup to configure API key.").to_string(), false));
         }
     } else if let Some(target) = review_target {
         let mut units = collect_page_units(app, &target);
@@ -1351,20 +1352,21 @@ pub fn execute_translate_selected_page(app: &mut DesignApp, st: &mut PubgenState
             st.ai_page_target = Some(target.clone());
             let terms = st.glossary.prompt_pairs();
             st.translate_job = Some(TranslateJob::spawn(&config, units, terms, ctx));
-            st.header_status = Some(("Translating review page with AI…".into(), true));
+            st.header_status = Some((crate::i18n::tr(&lang, "Translating review page with AI…").to_string(), true));
         } else if units.is_empty() {
             apply_page_result(app, st, &target);
-            st.header_status = Some(("Review page translated from cache.".into(), true));
+            st.header_status = Some((crate::i18n::tr(&lang, "Review page translated from cache.").to_string(), true));
         } else {
-            st.header_status = Some(("AI translation: no backend configured — open Setup to configure API key.".into(), false));
+            st.header_status = Some((crate::i18n::tr(&lang, "AI translation: no backend configured — open Setup to configure API key.").to_string(), false));
         }
     } else {
-        st.header_status = Some(("Selected page is not a recognized Review or Table page.".into(), false));
+        st.header_status = Some((crate::i18n::tr(&lang, "Selected page is not a recognized Review or Table page.").to_string(), false));
     }
 }
 
 /// Batch translates all detected table pages within the specified page range `[from..=to_inclusive]` (0-indexed).
 pub fn execute_translate_table_range(app: &mut DesignApp, st: &mut PubgenState, from: usize, to_inclusive: usize, ctx: egui::Context) {
+    let lang = app.ui.language.clone();
     let mut targets = Vec::new();
     for p in from..=to_inclusive {
         if let Some(t) = detect_table_page_target(app, p) {
@@ -1372,7 +1374,7 @@ pub fn execute_translate_table_range(app: &mut DesignApp, st: &mut PubgenState, 
         }
     }
     if targets.is_empty() {
-        st.header_status = Some(("No table pages found in selected range.".into(), false));
+        st.header_status = Some((crate::i18n::tr(&lang, "No table pages found in selected range.").to_string(), false));
         return;
     }
     let mut all_units = Vec::new();
@@ -1388,22 +1390,22 @@ pub fn execute_translate_table_range(app: &mut DesignApp, st: &mut PubgenState, 
             st.ai_table_targets_batch = targets;
             let terms = st.glossary.prompt_pairs();
             st.translate_job = Some(TranslateJob::spawn(&config, all_units, terms, ctx));
-            st.header_status = Some(("Translating table pages with AI…".into(), true));
+            st.header_status = Some((crate::i18n::tr(&lang, "Translating table pages with AI…").to_string(), true));
         } else {
             let mut count = 0;
             for t in &targets {
                 count += apply_table_page_result(app, st, t);
             }
-            st.header_status = Some((format!("{} table item(s) across {} page(s) translated from cache.", count, targets.len()), true));
+            st.header_status = Some((crate::i18n::tr(&lang, "{count} table item(s) across {pages} page(s) translated from cache.").replace("{count}", &count.to_string()).replace("{pages}", &targets.len().to_string()), true));
         }
     } else if all_units.is_empty() {
         let mut count = 0;
         for t in &targets {
             count += apply_table_page_result(app, st, t);
         }
-        st.header_status = Some((format!("{} table item(s) across {} page(s) translated from cache.", count, targets.len()), true));
+        st.header_status = Some((crate::i18n::tr(&lang, "{count} table item(s) across {pages} page(s) translated from cache.").replace("{count}", &count.to_string()).replace("{pages}", &targets.len().to_string()), true));
     } else {
-        st.header_status = Some(("AI translation: no backend configured — open Setup to configure API key.".into(), false));
+        st.header_status = Some((crate::i18n::tr(&lang, "AI translation: no backend configured — open Setup to configure API key.").to_string(), false));
     }
 }
 
@@ -1431,10 +1433,11 @@ pub fn collect_untranslated_review_targets(app: &DesignApp) -> Vec<PageTarget> {
 /// Translate every review page whose English column shows the copied Indonesian body — the action
 /// that turns the "copied to keep the layout" state into real English, in one job.
 pub fn execute_translate_untranslated_reviews(app: &mut DesignApp, st: &mut PubgenState, ctx: egui::Context) {
+    let lang = app.ui.language.clone();
     let targets = collect_untranslated_review_targets(app);
     log::info!("ai-translate: untranslated review targets={}", targets.len());
     if targets.is_empty() {
-        st.header_status = Some(("No review page is showing untranslated Indonesian.".into(), true));
+        st.header_status = Some((crate::i18n::tr(&lang, "No review page is showing untranslated Indonesian.").to_string(), true));
         return;
     }
     let mut all_units = Vec::new();
@@ -1447,21 +1450,22 @@ pub fn execute_translate_untranslated_reviews(app: &mut DesignApp, st: &mut Pubg
 
     if !all_units.is_empty() {
         let Some(config) = backend_config_from_prefs(app) else {
-            st.header_status = Some(("AI translation: no backend configured — open Setup to configure API key.".into(), false));
+            st.header_status = Some((crate::i18n::tr(&lang, "AI translation: no backend configured — open Setup to configure API key.").to_string(), false));
             return;
         };
         let terms = st.glossary.prompt_pairs();
         st.translate_job = Some(TranslateJob::spawn(&config, all_units, terms, ctx));
         st.ai_page_targets_batch = targets;
-        st.header_status = Some(("Translating review pages with AI...".into(), true));
+        st.header_status = Some((crate::i18n::tr(&lang, "Translating review pages with AI...").to_string(), true));
         return;
     }
     let count: usize = targets.iter().map(|t| apply_page_result(app, st, t)).sum();
-    st.header_status = Some((format!("{count} item(s) across {} review page(s) translated from cache.", targets.len()), true));
+    st.header_status = Some((crate::i18n::tr(&lang, "{count} item(s) across {pages} review page(s) translated from cache.").replace("{count}", &count.to_string()).replace("{pages}", &targets.len().to_string()), true));
 }
 
 /// Applies glossary terms to existing translations on the active review or table page.
 pub fn execute_fix_terms(app: &mut DesignApp, st: &mut PubgenState) {
+    let lang = app.ui.language.clone();
     let page_idx = app.session.active().and_then(|s| s.selection.page).or_else(|| crate::canvas::current_page(app));
     let Some(page_idx) = page_idx else {
         return;
@@ -1476,11 +1480,11 @@ pub fn execute_fix_terms(app: &mut DesignApp, st: &mut PubgenState) {
     }
     st.header_status = Some(if recheck.is_empty() {
         if corrected == 0 {
-            ("The glossary already agrees with this page's translations.".into(), true)
+            (crate::i18n::tr(&lang, "The glossary already agrees with this page's translations.").to_string(), true)
         } else {
-            (format!("Glossary applied: {corrected} term(s) corrected on the page."), true)
+            (crate::i18n::tr(&lang, "Glossary applied: {count} term(s) corrected on the page.").replace("{count}", &corrected.to_string()), true)
         }
     } else {
-        (format!("Glossary applied: {corrected} term(s) corrected; {} text(s) marked for re-translation.", recheck.len()), true)
+        (crate::i18n::tr(&lang, "Glossary applied: {count} term(s) corrected; {recheck} text(s) marked for re-translation.").replace("{count}", &corrected.to_string()).replace("{recheck}", &recheck.len().to_string()), true)
     });
 }

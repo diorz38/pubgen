@@ -405,6 +405,16 @@ pub fn apply_ingest_report_to_state(
     report: &pubgen_core::excel::IngestReport,
     glossary_pairs: &[(String, String)],
 ) {
+    apply_ingest_report_to_state_with_lang(state, source_name, report, glossary_pairs, "en");
+}
+
+pub fn apply_ingest_report_to_state_with_lang(
+    state: &mut OrchestratorWorkspaceState,
+    source_name: &str,
+    report: &pubgen_core::excel::IngestReport,
+    glossary_pairs: &[(String, String)],
+    lang: &str,
+) {
     state.recent_documents = vec![source_name.to_owned()];
     state.meta_title = report.metadata.title.clone();
     state.meta_subtitle = report.metadata.title_en.clone().unwrap_or_default();
@@ -567,15 +577,16 @@ pub fn apply_ingest_report_to_state(
     state.active_workbook_sheet = 0;
 
     let now = format_now();
-    state.execution_log.push(format!("[{now}] Berhasil memuat berkas Excel: {source_name}"));
+    state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Loaded Excel file: {name}").replace("{name}", source_name)));
     state.execution_log.push(format!(
-        "[{now}] Diekstrak {} berkas konten ({} CSV, {} Teks, {} Aset).",
-        state.content_files.len(),
-        report.csv.len(),
-        report.text.len(),
-        report.assets.len(),
+        "[{now}] {}",
+        crate::i18n::tr(lang, "Extracted {total} content files ({csv} CSV, {text} text, {assets} assets).")
+            .replace("{total}", &state.content_files.len().to_string())
+            .replace("{csv}", &report.csv.len().to_string())
+            .replace("{text}", &report.text.len().to_string())
+            .replace("{assets}", &report.assets.len().to_string())
     ));
-    state.status_message = Some((format!("Workbook {source_name} berhasil dimuat"), true));
+    state.status_message = Some((crate::i18n::tr(lang, "Workbook {name} loaded").replace("{name}", source_name), true));
     refresh_detected_slots(state);
     state.is_dirty = false;
 }

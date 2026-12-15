@@ -143,9 +143,13 @@ fn draw_addon_card_banner(
     entry: &MarketAddonEntry,
     width: f32,
     t: &crate::theme::Tokens,
+    lang: &str,
 ) -> egui::Response {
     let banner_h = if entry.thumbnail_url.is_some() { 82.0 } else { 36.0 };
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, banner_h), egui::Sense::click());
+    // W5.2: the banner opens the add-on preview, so it says so by name.
+    let banner_name = crate::i18n::tr(lang, "Add-on preview: {name}").replace("{name}", &entry.name);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, banner_name.as_str()));
     let (label, tag, color) = category_visual(&entry.provides);
 
     let mut drew_image = false;
@@ -166,7 +170,7 @@ fn draw_addon_card_banner(
                 ui.painter().text(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
-                    "Loading preview…",
+                    crate::i18n::tr(lang, "Loading preview…"),
                     egui::FontId::proportional(10.5),
                     t.text_dim,
                 );
@@ -187,14 +191,14 @@ fn draw_addon_card_banner(
         ui.painter().text(
             egui::pos2(rect.min.x + 10.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            label,
+            crate::i18n::tr(lang, label),
             egui::FontId::proportional(11.0),
             color,
         );
         ui.painter().text(
             egui::pos2(rect.max.x - 10.0, rect.center().y),
             egui::Align2::RIGHT_CENTER,
-            if entry.preview_urls.is_empty() { tag } else { "Preview" },
+            if entry.preview_urls.is_empty() { tag } else { crate::i18n::tr(lang, "Preview") },
             egui::FontId::proportional(10.0),
             t.text_dim,
         );
@@ -203,7 +207,7 @@ fn draw_addon_card_banner(
         ui.painter().text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "Click to Preview",
+            crate::i18n::tr(lang, "Click to Preview"),
             egui::FontId::proportional(11.0),
             egui::Color32::WHITE,
         );
@@ -212,7 +216,7 @@ fn draw_addon_card_banner(
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-fn queue_market_updates(ctx: &egui::Context, entries: Vec<MarketAddonEntry>) {
+fn queue_market_updates(ctx: &egui::Context, entries: Vec<MarketAddonEntry>, lang: &str) {
     if entries.is_empty() {
         return;
     }
@@ -222,7 +226,7 @@ fn queue_market_updates(ctx: &egui::Context, entries: Vec<MarketAddonEntry>) {
         if guard.downloading_id.is_none() { Some(guard.update_queue.remove(0)) } else { None }
     };
     if let Some(entry) = first {
-        trigger_market_install(ctx, entry);
+        trigger_market_install(ctx, entry, lang);
     }
 }
 
@@ -241,6 +245,7 @@ fn show_market_preview_popup(
     downloading_id: Option<&str>,
     cur_pgs: &str,
     t: &crate::theme::Tokens,
+    lang: &str,
 ) -> PreviewPopupActions {
     let mut actions = PreviewPopupActions::default();
     let slide_id = egui::Id::unique(("pubgen_market_preview_slide", &entry.id));
@@ -291,7 +296,7 @@ fn show_market_preview_popup(
                         ui.painter().text(
                             rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "Loading preview image…",
+                            crate::i18n::tr(lang, "Loading preview image…"),
                             egui::FontId::proportional(12.0),
                             t.text_dim,
                         );
@@ -300,7 +305,7 @@ fn show_market_preview_popup(
                         ui.painter().text(
                             rect.center(),
                             egui::Align2::CENTER_CENTER,
-                            "Preview image could not be loaded.",
+                            crate::i18n::tr(lang, "Preview image could not be loaded."),
                             egui::FontId::proportional(12.0),
                             t.text_dim,
                         );
@@ -309,11 +314,11 @@ fn show_market_preview_popup(
                 if gallery.len() > 1 {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        if ui.button("← Prev").clicked() {
+                        if ui.button(crate::i18n::tr(lang, "← Prev")).clicked() {
                             slide_idx = if slide_idx == 0 { gallery.len() - 1 } else { slide_idx - 1 };
                         }
                         ui.label(egui::RichText::new(format!("{} / {}", slide_idx + 1, gallery.len())).size(11.0).color(t.text_dim));
-                        if ui.button("Next →").clicked() {
+                        if ui.button(crate::i18n::tr(lang, "Next →")).clicked() {
                             slide_idx = (slide_idx + 1) % gallery.len();
                         }
                     });
@@ -326,7 +331,7 @@ fn show_market_preview_popup(
                 ui.painter().text(
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
-                    format!("{label} — No preview images provided for this add-on"),
+                    crate::i18n::tr(lang, "{label} — No preview images provided for this add-on").replace("{label}", label),
                     egui::FontId::proportional(11.5),
                     t.text_dim,
                 );
@@ -341,18 +346,18 @@ fn show_market_preview_popup(
                 meta.push_str(&format!(" · {}", entry.author));
             }
             if let Some(ref min_pgs) = entry.min_pgs_version {
-                meta.push_str(&format!(" · PGS ≥ {min_pgs}"));
+                meta.push_str(&crate::i18n::tr(lang, " · PGS ≥ {min_pgs}").replace("{min_pgs}", min_pgs));
             }
             if let Some(ref updated) = entry.updated_at
                 && !updated.trim().is_empty()
             {
-                meta.push_str(&format!(" · Updated {updated}"));
+                meta.push_str(&crate::i18n::tr(lang, " · Updated {updated}").replace("{updated}", updated));
             }
             ui.label(egui::RichText::new(meta).size(11.0).color(t.text_dim));
 
             if !entry.provides.is_empty() {
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(format!("Provides: {}", entry.provides.join(" · "))).size(11.0).color(t.accent));
+                ui.label(egui::RichText::new(crate::i18n::tr(lang, "Provides: {caps}").replace("{caps}", &entry.provides.join(" · "))).size(11.0).color(t.accent));
             }
             if !entry.description.is_empty() {
                 ui.add_space(6.0);
@@ -362,12 +367,12 @@ fn show_market_preview_popup(
                 && !changelog.trim().is_empty()
             {
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new("What's new").size(11.0).strong().color(t.text_strong));
+                ui.label(egui::RichText::new(crate::i18n::tr(lang, "What's new")).size(11.0).strong().color(t.text_strong));
                 ui.add(egui::Label::new(egui::RichText::new(changelog.trim()).size(11.0).color(t.text)).wrap());
             }
             if !entry.note.trim().is_empty() {
                 ui.add_space(6.0);
-                ui.add(egui::Label::new(egui::RichText::new(format!("Note: {}", entry.note.trim())).size(10.8).color(t.text_dim)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(crate::i18n::tr(lang, "Note: {note}").replace("{note}", entry.note.trim())).size(10.8).color(t.text_dim)).wrap());
             }
 
             ui.add_space(10.0);
@@ -375,7 +380,7 @@ fn show_market_preview_popup(
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 if entry.is_paid() {
-                    let lbl = entry.price_label.as_deref().unwrap_or("Buy");
+                    let lbl = entry.price_label.as_deref().unwrap_or(crate::i18n::tr(lang, "Buy"));
                     if let Some(ref url) = entry.buy_url
                         && ui.button(egui::RichText::new(lbl).size(12.0).strong()).clicked()
                     {
@@ -386,16 +391,20 @@ fn show_market_preview_popup(
                 } else {
                     match st_kind {
                         MarketStatus::Incompatible { ref min_pgs } => {
-                            ui.label(egui::RichText::new(format!("Requires PGS ≥ {min_pgs}")).size(11.5).color(t.text_dim));
+                            ui.label(egui::RichText::new(crate::i18n::tr(lang, "Requires PGS ≥ {min_pgs}").replace("{min_pgs}", min_pgs)).size(11.5).color(t.text_dim));
                         }
                         MarketStatus::UpToDate => {
-                            ui.label(egui::RichText::new("✓ Installed").size(12.0).strong().color(t.success));
-                            if ui.button("Remove").clicked() {
+                            ui.label(egui::RichText::new(crate::i18n::tr(lang, "✓ Installed")).size(12.0).strong().color(t.success));
+                            if ui.button(crate::i18n::tr(lang, "Remove")).clicked() {
                                 actions.remove_id = Some(entry.id.clone());
                             }
                         }
                         MarketStatus::UpdateAvailable { ref installed, ref latest } => {
-                            let lbl = if is_downloading { "Updating…".to_string() } else { format!("Update ({installed} → {latest})") };
+                            let lbl = if is_downloading {
+                                crate::i18n::tr(lang, "Updating…").to_string()
+                            } else {
+                                crate::i18n::tr(lang, "Update ({installed} → {latest})").replace("{installed}", installed).replace("{latest}", latest)
+                            };
                             if ui
                                 .add_enabled(
                                     downloading_id.is_none(),
@@ -405,12 +414,12 @@ fn show_market_preview_popup(
                             {
                                 actions.install = Some(entry.clone());
                             }
-                            if ui.button("Remove").clicked() {
+                            if ui.button(crate::i18n::tr(lang, "Remove")).clicked() {
                                 actions.remove_id = Some(entry.id.clone());
                             }
                         }
                         MarketStatus::NotInstalled => {
-                            let lbl = if is_downloading { "Downloading…" } else { "Install" };
+                            let lbl = if is_downloading { crate::i18n::tr(lang, "Downloading…") } else { crate::i18n::tr(lang, "Install") };
                             if ui
                                 .add_enabled(
                                     downloading_id.is_none(),
@@ -423,15 +432,15 @@ fn show_market_preview_popup(
                         }
                     }
                     if ui
-                        .add_enabled(downloading_id.is_none() && entry.download_url.is_some(), egui::Button::new("Download (.pgsaddon)"))
-                        .on_hover_text("Save the .pgsaddon package file to disk")
+                        .add_enabled(downloading_id.is_none() && entry.download_url.is_some(), egui::Button::new(crate::i18n::tr(lang, "Download (.pgsaddon)")))
+                        .on_hover_text(crate::i18n::tr(lang, "Save the .pgsaddon package file to disk"))
                         .clicked()
                     {
                         actions.download = Some(entry.clone());
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Close").clicked() {
+                    if ui.button(crate::i18n::tr(lang, "Close")).clicked() {
                         actions.close = true;
                     }
                 });
@@ -489,10 +498,10 @@ fn trigger_market_fetch(ctx: &egui::Context) {
     });
 }
 
-fn trigger_market_install(ctx: &egui::Context, entry: MarketAddonEntry) {
+fn trigger_market_install(ctx: &egui::Context, entry: MarketAddonEntry, lang: &str) {
     let Some(dir) = addons_dir() else {
         super::with_state(ctx, |st| {
-            st.addons_status = Some(("Could not determine Addons directory".to_string(), false));
+            st.addons_status = Some((crate::i18n::tr(lang, "Could not determine Addons directory").to_string(), false));
         });
         return;
     };
@@ -531,7 +540,7 @@ fn trigger_market_download(ctx: &egui::Context, entry: MarketAddonEntry, dest: P
     });
 }
 
-fn poll_market_tasks(ctx: &egui::Context, status: &mut Option<(String, bool)>) {
+fn poll_market_tasks(ctx: &egui::Context, status: &mut Option<(String, bool)>, lang: &str) {
     let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(rx) = guard.rx_fetch.as_ref()
         && let Ok(res) = rx.try_recv()
@@ -557,10 +566,15 @@ fn poll_market_tasks(ctx: &egui::Context, status: &mut Option<(String, bool)>) {
         match res {
             Ok(installed) => {
                 reload_addons();
-                *status = Some((format!("Installed '{}' v{} from Market", installed.manifest.name, installed.manifest.version), true));
+                *status = Some((
+                    crate::i18n::tr(lang, "Installed '{name}' v{version} from Market")
+                        .replace("{name}", &installed.manifest.name)
+                        .replace("{version}", &installed.manifest.version),
+                    true,
+                ));
             }
             Err(err) => {
-                *status = Some((format!("Market install failed: {err}"), false));
+                *status = Some((crate::i18n::tr(lang, "Market install failed: {err}").replace("{err}", &err), false));
             }
         }
         ctx.request_repaint();
@@ -572,10 +586,13 @@ fn poll_market_tasks(ctx: &egui::Context, status: &mut Option<(String, bool)>) {
         guard.rx_download = None;
         match res {
             Ok(path) => {
-                *status = Some((format!("Downloaded .pgsaddon to {}", path.display()), true));
+                *status = Some((
+                    crate::i18n::tr(lang, "Downloaded .pgsaddon to {path}").replace("{path}", &path.display().to_string()),
+                    true,
+                ));
             }
             Err(err) => {
-                *status = Some((format!("Download failed: {err}"), false));
+                *status = Some((crate::i18n::tr(lang, "Download failed: {err}").replace("{err}", &err), false));
             }
         }
         ctx.request_repaint();
@@ -587,7 +604,7 @@ fn poll_market_tasks(ctx: &egui::Context, status: &mut Option<(String, bool)>) {
     };
     drop(guard);
     if let Some(entry) = next_update {
-        trigger_market_install(ctx, entry);
+        trigger_market_install(ctx, entry, lang);
     }
 }
 
@@ -901,11 +918,17 @@ pub fn cmd_list_addons() -> Result<serde_json::Value, String> {
 
 /// Install a `.pgsaddon` archive (`pubgen.installAddon`). Without `path`, opens the native picker.
 pub fn cmd_install_addon(app: &mut DesignApp, p: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let lang = app.ui.language.clone();
     if let Some(path) = p.get("path").and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
         let installed = install_addon_zip(Path::new(path))?;
         if let Some(ctx) = app.egui_ctx.clone() {
             super::with_state(&ctx, |st| {
-                st.addons_status = Some((format!("Installed add-on '{}' v{}", installed.manifest.name, installed.manifest.version), true));
+                st.addons_status = Some((
+                    crate::i18n::tr(&lang, "Installed add-on '{name}' v{version}")
+                        .replace("{name}", &installed.manifest.name)
+                        .replace("{version}", &installed.manifest.version),
+                    true,
+                ));
             });
             ctx.request_repaint();
         }
@@ -923,10 +946,15 @@ pub fn cmd_install_addon(app: &mut DesignApp, p: &serde_json::Value) -> Result<s
         if let Some(ctx) = &ctx {
             super::with_state(ctx, |st| match &result {
                 Ok(installed) => {
-                    st.addons_status = Some((format!("Installed add-on '{}' v{}", installed.manifest.name, installed.manifest.version), true));
+                    st.addons_status = Some((
+                        crate::i18n::tr(&lang, "Installed add-on '{name}' v{version}")
+                            .replace("{name}", &installed.manifest.name)
+                            .replace("{version}", &installed.manifest.version),
+                        true,
+                    ));
                 }
                 Err(err) => {
-                    st.addons_status = Some((format!("Install failed: {err}"), false));
+                    st.addons_status = Some((crate::i18n::tr(&lang, "Install failed: {err}").replace("{err}", err), false));
                 }
             });
             ctx.request_repaint();
@@ -938,11 +966,12 @@ pub fn cmd_install_addon(app: &mut DesignApp, p: &serde_json::Value) -> Result<s
 
 /// Remove an installed add-on by `id` (`pubgen.removeAddon`).
 pub fn cmd_remove_addon(app: &mut DesignApp, p: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let lang = app.ui.language.clone();
     let id = p.get("id").and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()).ok_or("missing id")?;
     remove_addon(id)?;
     if let Some(ctx) = app.egui_ctx.clone() {
         super::with_state(&ctx, |st| {
-            st.addons_status = Some((format!("Removed add-on '{id}'"), true));
+            st.addons_status = Some((crate::i18n::tr(&lang, "Removed add-on '{id}'").replace("{id}", id), true));
         });
         ctx.request_repaint();
     }
@@ -955,13 +984,14 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
         return;
     }
     let t = crate::theme::Tokens::get(ctx);
+    let lang = app.ui.language.clone();
     let mut open = st.dialog_addons_open;
     let mut should_install = false;
     let mut remove_id: Option<String> = None;
     let mut should_reload = false;
     let mut close = false;
 
-    egui::Window::new("PubGen Add-ons (.pgsaddon)")
+    egui::Window::new(crate::i18n::tr(&lang, "PubGen Add-ons (.pgsaddon)"))
         .id(egui::Id::unique("pubgen_addons_dialog"))
         .open(&mut open)
         .collapsible(false)
@@ -969,20 +999,20 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
         .default_size([460.0, 320.0])
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if ui.button("Install Add-on (.pgsaddon)…").clicked() {
+                if ui.button(crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…")).clicked() {
                     should_install = true;
                 }
-                if ui.button("Refresh").clicked() {
+                if ui.button(crate::i18n::tr(&lang, "Refresh")).clicked() {
                     should_reload = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Close").clicked() {
+                    if ui.button(crate::i18n::tr(&lang, "Close")).clicked() {
                         close = true;
                     }
                 });
             });
             if let Some(dir) = addons_dir() {
-                ui.label(egui::RichText::new(format!("Folder: {}", dir.display())).size(10.0).color(t.text_dim));
+                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Folder: {folder}").replace("{folder}", &dir.display().to_string())).size(10.0).color(t.text_dim));
             }
             if let Some((msg, ok)) = &st.addons_status {
                 let col = if *ok { t.success } else { egui::Color32::from_rgb(220, 80, 80) };
@@ -992,11 +1022,12 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
 
             let list = installed_addons();
             if list.is_empty() {
-                ui.label(egui::RichText::new("No external add-ons installed yet.").size(11.0).color(t.text_dim));
+                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "No external add-ons installed yet.")).size(11.0).color(t.text_dim));
                 ui.label(
-                    egui::RichText::new(
+                    egui::RichText::new(crate::i18n::tr(
+                        &lang,
                         "Install a .pgsaddon package to add custom publication profiles, templates, glossaries, or AI proxy presets.",
-                    )
+                    ))
                     .size(10.0)
                     .color(t.text_dim),
                 );
@@ -1005,10 +1036,10 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
                     for addon in &list {
                         ui.group(|ui| {
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(format!("{} v{}", addon.manifest.name, addon.manifest.version)).strong());
-                                ui.label(egui::RichText::new(format!("({})", addon.manifest.id)).size(10.0).color(t.text_dim));
+                                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "{name} v{version}").replace("{name}", &addon.manifest.name).replace("{version}", &addon.manifest.version)).strong());
+                                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "({id})").replace("{id}", &addon.manifest.id)).size(10.0).color(t.text_dim));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button("Remove").clicked() {
+                                    if ui.small_button(crate::i18n::tr(&lang, "Remove")).clicked() {
                                         remove_id = Some(addon.manifest.id.clone());
                                     }
                                 });
@@ -1045,7 +1076,7 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
                                 caps.push("AI Presets");
                             }
                             if !caps.is_empty() {
-                                ui.label(egui::RichText::new(format!("Provides: {}", caps.join(" · "))).size(9.5).color(t.text_dim));
+                                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Provides: {caps}").replace("{caps}", &caps.join(" · "))).size(9.5).color(t.text_dim));
                             }
                         });
                     }
@@ -1055,15 +1086,15 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
 
     if should_reload {
         reload_addons();
-        st.addons_status = Some(("Refreshed add-on list".to_string(), true));
+        st.addons_status = Some((crate::i18n::tr(&lang, "Refreshed add-on list").to_string(), true));
     }
     if should_install {
         let _ = cmd_install_addon(app, &serde_json::Value::Null);
     }
     if let Some(id) = remove_id {
         match remove_addon(&id) {
-            Ok(()) => st.addons_status = Some((format!("Removed add-on '{id}'"), true)),
-            Err(err) => st.addons_status = Some((format!("Remove failed: {err}"), false)),
+            Ok(()) => st.addons_status = Some((crate::i18n::tr(&lang, "Removed add-on '{id}'").replace("{id}", &id), true)),
+            Err(err) => st.addons_status = Some((crate::i18n::tr(&lang, "Remove failed: {err}").replace("{err}", &err), false)),
         }
     }
     st.dialog_addons_open = open && !close;
@@ -1159,7 +1190,7 @@ fn show_market_skeleton_cards(ui: &mut egui::Ui, t: &crate::theme::Tokens) {
     });
 }
 
-fn show_market_updates_banner(ui: &mut egui::Ui, count: usize, can_update: bool, t: &crate::theme::Tokens) -> bool {
+fn show_market_updates_banner(ui: &mut egui::Ui, count: usize, can_update: bool, t: &crate::theme::Tokens, lang: &str) -> bool {
     let mut clicked = false;
     egui::Frame::NONE
         .fill(t.accent.linear_multiply(0.14))
@@ -1168,12 +1199,12 @@ fn show_market_updates_banner(ui: &mut egui::Ui, count: usize, can_update: bool,
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(format!("{count} update(s) available")).size(12.0).strong().color(t.text_strong));
+                ui.label(egui::RichText::new(crate::i18n::tr(lang, "{count} update(s) available").replace("{count}", &count.to_string())).size(12.0).strong().color(t.text_strong));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     clicked = ui
                         .add_enabled(
                             can_update,
-                            egui::Button::new(egui::RichText::new("Update All").size(11.5).strong().color(egui::Color32::WHITE)).fill(t.accent),
+                            egui::Button::new(egui::RichText::new(crate::i18n::tr(lang, "Update All")).size(11.5).strong().color(egui::Color32::WHITE)).fill(t.accent),
                         )
                         .clicked();
                 });
@@ -1185,6 +1216,7 @@ fn show_market_updates_banner(ui: &mut egui::Ui, count: usize, can_update: bool,
 
 /// Render the full-page **Add-ons & Market** view inside the Orchestrator workspace.
 pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::workspace::OrchestratorWorkspaceState) {
+    let lang = app.ui.language.clone();
     let ctx = ui.ctx().clone();
     let t = crate::theme::Tokens::get(&ctx);
     let tab_id = egui::Id::unique("pubgen_addons_page_tab");
@@ -1201,20 +1233,20 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
     egui::Frame::NONE.fill(t.pasteboard).inner_margin(egui::Margin::symmetric(28, 22)).show(ui, |ui| {
         // Header bar
         ui.horizontal(|ui| {
-            if ui.button("← Home").clicked() {
+            if ui.button(crate::i18n::tr(&lang, "← Home")).clicked() {
                 ws.view = super::workspace::OrchestratorView::Home;
             }
-            if !ws.cards.is_empty() && ui.button("Open Studio").clicked() {
+            if !ws.cards.is_empty() && ui.button(crate::i18n::tr(&lang, "Open Studio")).clicked() {
                 ws.view = super::workspace::OrchestratorView::Studio;
             }
             ui.add_space(10.0);
-            ui.label(egui::RichText::new("Add-ons & Market").size(20.0).strong().color(t.text_strong));
+            ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Add-ons & Market")).size(20.0).strong().color(t.text_strong));
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Refresh").clicked() {
+                if ui.button(crate::i18n::tr(&lang, "Refresh")).clicked() {
                     should_reload = true;
                 }
-                if ui.button("Install Add-on (.pgsaddon)…").clicked() {
+                if ui.button(crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…")).clicked() {
                     should_install = true;
                 }
             });
@@ -1222,7 +1254,7 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
 
         ui.add_space(6.0);
         if let Some(dir) = addons_dir() {
-            ui.label(egui::RichText::new(format!("Add-ons folder: {}", dir.display())).size(10.5).color(t.text_dim));
+            ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Add-ons folder: {folder}").replace("{folder}", &dir.display().to_string())).size(10.5).color(t.text_dim));
         }
         if let Some((msg, ok)) = &status {
             let col = if *ok { t.success } else { egui::Color32::from_rgb(220, 80, 80) };
@@ -1235,12 +1267,20 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
         ui.horizontal(|ui| {
             let installed_count = installed_addons().len();
             let builtin_count = builtin_addon_cards().len();
-            ui.selectable_value(&mut active_tab, AddonsPageTab::Installed, format!("Installed ({installed_count})"));
-            ui.selectable_value(&mut active_tab, AddonsPageTab::BuiltIn, format!("Built-in ({builtin_count})"));
-            ui.selectable_value(&mut active_tab, AddonsPageTab::Market, "Market");
+            ui.selectable_value(
+                &mut active_tab,
+                AddonsPageTab::Installed,
+                crate::i18n::tr(&lang, "Installed ({installed_count})").replace("{installed_count}", &installed_count.to_string()),
+            );
+            ui.selectable_value(
+                &mut active_tab,
+                AddonsPageTab::BuiltIn,
+                crate::i18n::tr(&lang, "Built-in ({builtin_count})").replace("{builtin_count}", &builtin_count.to_string()),
+            );
+            ui.selectable_value(&mut active_tab, AddonsPageTab::Market, crate::i18n::tr(&lang, "Market"));
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_sized([220.0, 24.0], egui::TextEdit::singleline(&mut query).hint_text("Search add-ons…"));
+                ui.add_sized([220.0, 24.0], egui::TextEdit::singleline(&mut query).hint_text(crate::i18n::tr(&lang, "Search add-ons…")));
             });
         });
 
@@ -1262,17 +1302,18 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                 if list.is_empty() {
                     ui.group(|ui| {
                         ui.set_min_width(ui.available_width());
-                        ui.label(egui::RichText::new("No external add-ons installed.").size(13.0).strong().color(t.text_strong));
+                        ui.label(egui::RichText::new(crate::i18n::tr(&lang, "No external add-ons installed.")).size(13.0).strong().color(t.text_strong));
                         ui.add_space(4.0);
                         ui.label(
-                            egui::RichText::new(
+                            egui::RichText::new(crate::i18n::tr(
+                                &lang,
                                 "Install a .pgsaddon package to add custom publication profiles, cover templates, themes, maps, glossaries, or AI proxy presets without rebuilding PubGen Studio.",
-                            )
+                            ))
                             .size(11.0)
                             .color(t.text_dim),
                         );
                         ui.add_space(8.0);
-                        if ui.button("Install Add-on (.pgsaddon)…").clicked() {
+                        if ui.button(crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…")).clicked() {
                             should_install = true;
                         }
                     });
@@ -1281,10 +1322,10 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                         ui.group(|ui| {
                             ui.set_min_width(ui.available_width());
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(format!("{} v{}", addon.manifest.name, addon.manifest.version)).size(13.0).strong());
-                                ui.label(egui::RichText::new(format!("({})", addon.manifest.id)).size(10.5).color(t.text_dim));
+                                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "{name} v{version}").replace("{name}", &addon.manifest.name).replace("{version}", &addon.manifest.version)).size(13.0).strong());
+                                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "({id})").replace("{id}", &addon.manifest.id)).size(10.5).color(t.text_dim));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button("Remove").clicked() {
+                                    if ui.button(crate::i18n::tr(&lang, "Remove")).clicked() {
                                         remove_id = Some(addon.manifest.id.clone());
                                     }
                                 });
@@ -1293,11 +1334,11 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                                 ui.label(egui::RichText::new(&addon.manifest.description).size(11.0));
                             }
                             if !addon.manifest.note.trim().is_empty() {
-                                ui.label(egui::RichText::new(format!("Note: {}", addon.manifest.note.trim())).size(9.5).color(t.text_dim));
+                                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Note: {note}").replace("{note}", addon.manifest.note.trim())).size(9.5).color(t.text_dim));
                             }
                             let caps = addons_capability_labels(addon);
                             if !caps.is_empty() {
-                                ui.label(egui::RichText::new(format!("Provides: {}", caps.join(" · "))).size(10.0).color(t.text_dim));
+                                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Provides: {caps}").replace("{caps}", &caps.join(" · "))).size(10.0).color(t.text_dim));
                             }
                         });
                         ui.add_space(6.0);
@@ -1317,13 +1358,13 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                         ui.set_min_width(ui.available_width());
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(*name).size(13.0).strong().color(t.text_strong));
-                            ui.label(egui::RichText::new(format!("({id})")).size(10.5).color(t.text_dim));
+                            ui.label(egui::RichText::new(crate::i18n::tr(&lang, "({id})").replace("{id}", id)).size(10.5).color(t.text_dim));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.label(egui::RichText::new("Built-in").size(10.0).color(t.success));
+                                ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Built-in")).size(10.0).color(t.success));
                             });
                         });
-                        ui.label(egui::RichText::new(*desc).size(11.0));
-                        ui.label(egui::RichText::new(format!("Provides: {}", caps.join(" · "))).size(10.0).color(t.text_dim));
+                        ui.label(egui::RichText::new(crate::i18n::tr(&lang, desc)).size(11.0));
+                        ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Provides: {caps}").replace("{caps}", &caps.join(" · "))).size(10.0).color(t.text_dim));
                     });
                     ui.add_space(6.0);
                 }
@@ -1335,14 +1376,14 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                     remove_id: &mut remove_id,
                     download_entry: &mut download_entry,
                 };
-                show_addons_market_tab(&ctx, ui, &q, &t, &mut tab_actions);
+                show_addons_market_tab(&ctx, ui, &q, &t, &mut tab_actions, &lang);
             }
         });
     });
 
     if should_reload {
         reload_addons();
-        status = Some(("Refreshed add-on list".to_string(), true));
+        status = Some((crate::i18n::tr(&lang, "Refreshed add-on list").to_string(), true));
     }
     if should_install {
         let _ = cmd_install_addon(app, &serde_json::Value::Null);
@@ -1357,8 +1398,8 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
     }
     if let Some(id) = remove_id {
         match remove_addon(&id) {
-            Ok(()) => status = Some((format!("Removed add-on '{id}'"), true)),
-            Err(err) => status = Some((format!("Remove failed: {err}"), false)),
+            Ok(()) => status = Some((crate::i18n::tr(&lang, "Removed add-on '{id}'").replace("{id}", &id), true)),
+            Err(err) => status = Some((crate::i18n::tr(&lang, "Remove failed: {err}").replace("{err}", &err), false)),
         }
     }
     super::with_state(&ctx, |st| {
@@ -1416,8 +1457,9 @@ fn show_addons_market_tab(
     q: &str,
     t: &crate::theme::Tokens,
     tab_actions: &mut MarketTabActions<'_>,
+    lang: &str,
 ) {
-                poll_market_tasks(ctx, tab_actions.status);
+                poll_market_tasks(ctx, tab_actions.status, lang);
                 poll_market_images(ctx);
                 let should_auto_fetch = {
                     let mut guard = market_state().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1460,7 +1502,7 @@ fn show_addons_market_tab(
                 let (cat_counts, dropdown_categories, pending_updates) = collect_market_categories(reg_opt.as_ref(), &installed, cur_pgs);
 
                 // Updates Available Banner
-                if !pending_updates.is_empty() && show_market_updates_banner(ui, pending_updates.len(), downloading_id.is_none(), t) {
+                if !pending_updates.is_empty() && show_market_updates_banner(ui, pending_updates.len(), downloading_id.is_none(), t, lang) {
                     queue_updates = pending_updates.clone();
                 }
 
@@ -1469,12 +1511,12 @@ fn show_addons_market_tab(
                     let total_addons = reg_opt.as_ref().map(|r| r.addons.len()).unwrap_or(0);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
-                        if ui.selectable_label(category_filter.is_empty(), format!("All ({total_addons})")).clicked() {
+                        if ui.selectable_label(category_filter.is_empty(), crate::i18n::tr(lang, "All ({total_addons})").replace("{total_addons}", &total_addons.to_string())).clicked() {
                             category_filter.clear();
                         }
                         for (cat, count) in &cat_counts {
                             let is_sel = category_filter.eq_ignore_ascii_case(cat);
-                            if ui.selectable_label(is_sel, format!("{cat} ({count})")).clicked() {
+                            if ui.selectable_label(is_sel, crate::i18n::tr(lang, "{cat} ({count})").replace("{cat}", cat).replace("{count}", &count.to_string())).clicked() {
                                 category_filter = cat.clone();
                             }
                         }
@@ -1485,24 +1527,28 @@ fn show_addons_market_tab(
                 // Filter bar (Access + Category + Status + Sort + Actions)
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
-                    ui.label(egui::RichText::new("Access:").size(11.5).color(t.text_dim));
-                    ui.selectable_value(&mut access_filter, 0, egui::RichText::new("All").size(11.5));
-                    ui.selectable_value(&mut access_filter, 1, egui::RichText::new("Free").size(11.5));
-                    ui.selectable_value(&mut access_filter, 2, egui::RichText::new("Paid").size(11.5));
+                    ui.label(egui::RichText::new(crate::i18n::tr(lang, "Access:")).size(11.5).color(t.text_dim));
+                    ui.selectable_value(&mut access_filter, 0, egui::RichText::new(crate::i18n::tr(lang, "All")).size(11.5));
+                    ui.selectable_value(&mut access_filter, 1, egui::RichText::new(crate::i18n::tr(lang, "Free")).size(11.5));
+                    ui.selectable_value(&mut access_filter, 2, egui::RichText::new(crate::i18n::tr(lang, "Paid")).size(11.5));
 
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new("Category:").size(11.5).color(t.text_dim));
-                    let cat_label = if category_filter.is_empty() { "All Categories".to_string() } else { category_filter.clone() };
+                    ui.label(egui::RichText::new(crate::i18n::tr(lang, "Category:")).size(11.5).color(t.text_dim));
+                    let cat_label = if category_filter.is_empty() { crate::i18n::tr(lang, "All Categories").to_string() } else { category_filter.clone() };
                     crate::widgets::ComboBox::from_id_salt("pubgen_market_category_combo")
                         .selected_text(cat_label)
                         .width(135.0)
                         .show_ui(ui, |ui| {
-                            if ui.selectable_label(category_filter.is_empty(), "All Categories").clicked() {
+                            if ui.selectable_label(category_filter.is_empty(), crate::i18n::tr(lang, "All Categories")).clicked() {
                                 category_filter.clear();
                             }
                             for (cat, count) in &dropdown_categories {
                                 let is_sel = category_filter.eq_ignore_ascii_case(cat);
-                                let lbl = if *count > 0 { format!("{cat} ({count})") } else { cat.clone() };
+                                let lbl = if *count > 0 {
+                                    crate::i18n::tr(lang, "{cat} ({count})").replace("{cat}", cat).replace("{count}", &count.to_string())
+                                } else {
+                                    cat.clone()
+                                };
                                 if ui.selectable_label(is_sel, lbl).clicked() {
                                     category_filter = cat.clone();
                                 }
@@ -1510,43 +1556,43 @@ fn show_addons_market_tab(
                         });
 
                     let status_label = match status_filter {
-                        1 => "Installed",
-                        2 => "Not Installed",
-                        3 => "Updates",
-                        _ => "All Status",
+                        1 => crate::i18n::tr(lang, "Installed"),
+                        2 => crate::i18n::tr(lang, "Not Installed"),
+                        3 => crate::i18n::tr(lang, "Updates"),
+                        _ => crate::i18n::tr(lang, "All Status"),
                     };
                     crate::widgets::ComboBox::from_id_salt("pubgen_market_status_combo")
                         .selected_text(status_label)
                         .width(105.0)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut status_filter, 0, "All Status");
-                            ui.selectable_value(&mut status_filter, 1, "Installed");
-                            ui.selectable_value(&mut status_filter, 2, "Not Installed");
-                            ui.selectable_value(&mut status_filter, 3, "Updates");
+                            ui.selectable_value(&mut status_filter, 0, crate::i18n::tr(lang, "All Status"));
+                            ui.selectable_value(&mut status_filter, 1, crate::i18n::tr(lang, "Installed"));
+                            ui.selectable_value(&mut status_filter, 2, crate::i18n::tr(lang, "Not Installed"));
+                            ui.selectable_value(&mut status_filter, 3, crate::i18n::tr(lang, "Updates"));
                         });
 
                     let sort_label = match sort_mode {
-                        1 => "Name",
-                        2 => "Updated",
-                        3 => "Size",
-                        _ => "Featured",
+                        1 => crate::i18n::tr(lang, "Name"),
+                        2 => crate::i18n::tr(lang, "Updated"),
+                        3 => crate::i18n::tr(lang, "Size"),
+                        _ => crate::i18n::tr(lang, "Featured"),
                     };
                     crate::widgets::ComboBox::from_id_salt("pubgen_market_sort_combo")
-                        .selected_text(format!("Sort: {sort_label}"))
+                        .selected_text(crate::i18n::tr(lang, "Sort: {sort_label}").replace("{sort_label}", sort_label))
                         .width(115.0)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut sort_mode, 0, "Featured");
-                            ui.selectable_value(&mut sort_mode, 1, "Name");
-                            ui.selectable_value(&mut sort_mode, 2, "Updated");
-                            ui.selectable_value(&mut sort_mode, 3, "Size");
+                            ui.selectable_value(&mut sort_mode, 0, crate::i18n::tr(lang, "Featured"));
+                            ui.selectable_value(&mut sort_mode, 1, crate::i18n::tr(lang, "Name"));
+                            ui.selectable_value(&mut sort_mode, 2, crate::i18n::tr(lang, "Updated"));
+                            ui.selectable_value(&mut sort_mode, 3, crate::i18n::tr(lang, "Size"));
                         });
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(egui::RichText::new("Local .pgsaddon…").size(11.5)).clicked() {
+                        if ui.button(egui::RichText::new(crate::i18n::tr(lang, "Local .pgsaddon…")).size(11.5)).clicked() {
                             *tab_actions.should_install = true;
                         }
                         if ui
-                            .add_enabled(!loading, egui::Button::new(egui::RichText::new(if loading { "Refreshing…" } else { "Refresh" }).size(11.5)))
+                            .add_enabled(!loading, egui::Button::new(egui::RichText::new(if loading { crate::i18n::tr(lang, "Refreshing…") } else { crate::i18n::tr(lang, "Refresh") }).size(11.5)))
                             .clicked()
                         {
                             refresh_market = true;
@@ -1558,11 +1604,11 @@ fn show_addons_market_tab(
                 if let Some(ref err) = err_opt {
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new(format!("Could not refresh registry (showing cached list): {err}"))
+                            egui::RichText::new(crate::i18n::tr(lang, "Could not refresh registry (showing cached list): {err}").replace("{err}", err))
                                 .size(11.5)
                                 .color(egui::Color32::from_rgb(220, 140, 60)),
                         );
-                        if !loading && ui.small_button("Retry").clicked() {
+                        if !loading && ui.small_button(crate::i18n::tr(lang, "Retry")).clicked() {
                             refresh_market = true;
                         }
                     });
@@ -1571,7 +1617,7 @@ fn show_addons_market_tab(
 
                 if let Some(ref reg) = reg_opt {
                     if !reg.updated_at.is_empty() {
-                        ui.label(egui::RichText::new(format!("{} add-on(s) · Updated {}", reg.addons.len(), reg.updated_at)).size(11.0).color(t.text_dim))
+                        ui.label(egui::RichText::new(crate::i18n::tr(lang, "{count} add-on(s) · Updated {date}").replace("{count}", &reg.addons.len().to_string()).replace("{date}", &reg.updated_at)).size(11.0).color(t.text_dim))
                             .on_hover_text(market_registry_url());
                     }
                     ui.add_space(8.0);
@@ -1607,7 +1653,7 @@ fn show_addons_market_tab(
                     }
 
                     if items.is_empty() {
-                        ui.label(egui::RichText::new("No matching add-ons found in the registry.").size(12.5).color(t.text_dim));
+                        ui.label(egui::RichText::new(crate::i18n::tr(lang, "No matching add-ons found in the registry.")).size(12.5).color(t.text_dim));
                     } else {
                         let avail_w = (ui.available_width() - 8.0).max(260.0);
                         let gap = 12.0;
@@ -1634,7 +1680,7 @@ fn show_addons_market_tab(
                                                 ui.set_width(inner_w);
                                                 ui.set_min_height((card_min_h - 24.0).max(140.0));
 
-                                                if draw_addon_card_banner(ctx, ui, entry, inner_w, t).clicked() {
+                                                if draw_addon_card_banner(ctx, ui, entry, inner_w, t, lang).clicked() {
                                                     preview_entry_id = Some(entry.id.clone());
                                                 }
                                                 ui.add_space(6.0);
@@ -1663,9 +1709,9 @@ fn show_addons_market_tab(
                                                 ui.horizontal_wrapped(|ui| {
                                                     ui.spacing_mut().item_spacing = egui::vec2(5.0, 3.0);
                                                     let (acc_text, acc_color) = if entry.is_paid() {
-                                                        (entry.price_label.as_deref().unwrap_or("Paid"), t.accent)
+                                                        (entry.price_label.as_deref().unwrap_or(crate::i18n::tr(lang, "Paid")), t.accent)
                                                     } else {
-                                                        ("Free", t.success)
+                                                        (crate::i18n::tr(lang, "Free"), t.success)
                                                     };
                                                     egui::Frame::NONE
                                                         .fill(acc_color.linear_multiply(0.16))
@@ -1697,7 +1743,7 @@ fn show_addons_market_tab(
                                                     let gap_w = if dl_w > 0.0 { 10.0 } else { 5.0 };
                                                     let main_w = (ui.available_width() - preview_w - dl_w - gap_w).max(60.0);
                                                     if entry.is_paid() {
-                                                        let lbl = entry.price_label.as_deref().unwrap_or("Buy");
+                                                        let lbl = entry.price_label.as_deref().unwrap_or(crate::i18n::tr(lang, "Buy"));
                                                         if let Some(ref url) = entry.buy_url
                                                             && ui
                                                                 .add_sized(
@@ -1715,18 +1761,22 @@ fn show_addons_market_tab(
                                                         match st_kind {
                                                             MarketStatus::Incompatible { ref min_pgs } => {
                                                                 ui.label(
-                                                                    egui::RichText::new(format!("PGS ≥ {min_pgs}"))
+                                                                    egui::RichText::new(crate::i18n::tr(lang, "PGS ≥ {min_pgs}").replace("{min_pgs}", min_pgs))
                                                                         .size(11.0)
                                                                         .color(t.text_dim),
                                                                 );
                                                             }
                                                             MarketStatus::UpToDate => {
                                                                 ui.allocate_ui(egui::vec2(main_w, 26.0), |ui| {
-                                                                    ui.label(egui::RichText::new("✓ Installed").size(11.5).strong().color(t.success));
+                                                                    ui.label(egui::RichText::new(crate::i18n::tr(lang, "✓ Installed")).size(11.5).strong().color(t.success));
                                                                 });
                                                             }
                                                             MarketStatus::UpdateAvailable { ref latest, .. } => {
-                                                                let lbl = if is_downloading { "Updating…".to_string() } else { format!("Update {latest}") };
+                                                                let lbl = if is_downloading {
+                                                                    crate::i18n::tr(lang, "Updating…").to_string()
+                                                                } else {
+                                                                    crate::i18n::tr(lang, "Update {latest}").replace("{latest}", latest)
+                                                                };
                                                                 if ui
                                                                     .add_enabled(
                                                                         downloading_id.is_none(),
@@ -1740,7 +1790,7 @@ fn show_addons_market_tab(
                                                                 }
                                                             }
                                                             MarketStatus::NotInstalled => {
-                                                                let lbl = if is_downloading { "Downloading…" } else { "Install" };
+                                                                let lbl = if is_downloading { crate::i18n::tr(lang, "Downloading…") } else { crate::i18n::tr(lang, "Install") };
                                                                 if ui
                                                                     .add_enabled(
                                                                         downloading_id.is_none(),
@@ -1759,14 +1809,14 @@ fn show_addons_market_tab(
                                                         && ui
                                                             .add_enabled(
                                                                 downloading_id.is_none(),
-                                                                egui::Button::new(egui::RichText::new("⬇").size(12.0)).min_size(egui::vec2(30.0, 26.0)),
+                                                                egui::Button::new(egui::RichText::new(crate::i18n::tr(lang, "⬇")).size(12.0)).min_size(egui::vec2(30.0, 26.0)),
                                                             )
-                                                            .on_hover_text("Download .pgsaddon file")
+                                                            .on_hover_text(crate::i18n::tr(lang, "Download .pgsaddon file"))
                                                             .clicked()
                                                     {
                                                         *tab_actions.download_entry = Some(entry.clone());
                                                     }
-                                                    if ui.add_sized([preview_w, 26.0], egui::Button::new(egui::RichText::new("Preview").size(11.0))).clicked() {
+                                                    if ui.add_sized([preview_w, 26.0], egui::Button::new(egui::RichText::new(crate::i18n::tr(lang, "Preview")).size(11.0))).clicked() {
                                                         preview_entry_id = Some(entry.id.clone());
                                                     }
                                                 });
@@ -1789,6 +1839,7 @@ fn show_addons_market_tab(
                             downloading_id.as_deref(),
                             cur_pgs,
                             t,
+                            lang,
                         );
                         if actions.close {
                             close_preview = true;
@@ -1807,7 +1858,7 @@ fn show_addons_market_tab(
                     show_market_skeleton_cards(ui, t);
                 } else {
                     ui.label(
-                        egui::RichText::new("No catalog loaded yet. Click Refresh or install a local .pgsaddon file.")
+                        egui::RichText::new(crate::i18n::tr(lang, "No catalog loaded yet. Click Refresh or install a local .pgsaddon file."))
                             .size(12.5)
                             .color(t.text_dim),
                     );
@@ -1828,8 +1879,8 @@ fn show_addons_market_tab(
                     trigger_market_fetch(ctx);
                 }
                 if !queue_updates.is_empty() {
-                    queue_market_updates(ctx, queue_updates);
+                    queue_market_updates(ctx, queue_updates, lang);
                 } else if let Some(entry) = install_entry {
-                    trigger_market_install(ctx, entry);
+                    trigger_market_install(ctx, entry, lang);
                 }
 }

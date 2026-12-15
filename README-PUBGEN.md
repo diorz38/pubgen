@@ -2,9 +2,12 @@
 
 **Pubgen** is the canonical automated publication pipeline built on top of the native **DesignCraft** page-layout engine. It transforms raw statistical datasets (BPS BRS, BPS DDA, corporate annual reports, academic monographs) into production-ready layouts and PDFs.
 
-The codebase provides two primary interaction models sharing the exact same layout compiler:
+The codebase provides two primary interaction models. They reach the same layout engine.
+`pubgen-cli build` compiles a `.pubgen` container in-process through `crates/pubgen-compile`, with no
+GUI binary at all; the older manifest path (`pubgen-cli compile`) still drives the desktop app over a
+control port, so there "headless" means *no window to watch* (see [Current limits](#current-limits)).
 1. **Interactive Dual-Mode GUI (`pgs` / `apps/pubgen-studio`)**: A unified application featuring the **Publication Orchestrator** workspace, the **Add-ons & Market** browser, and the full **DesignCraft Layout** canvas.
-2. **Headless Compilation Pipeline (`pubgen-cli` & `pubgen-export`)**: Scriptable, deterministic CLI tools for CI/CD, batch processing, and server-side compilation with 100% panel parity.
+2. **Scripted Compilation Pipeline (`pubgen-cli` & `pubgen-export`)**: Scriptable CLI tools for CI/CD, batch processing and server-side compilation. They drive the same generation code the panel uses, by spawning a `pubgen`-enabled `designcraft` binary and speaking its control protocol over TCP.
 
 ```
                       ┌────────────────────────────────────────────────────────┐
@@ -33,7 +36,7 @@ The codebase provides two primary interaction models sharing the exact same layo
   │ 🎨 DESIGNCRAFT LAYOUT MODE  │                                        │
   │ Full native InDesign parity:│                                        ▼
   │ canvas, dock, rulers, tools │                                 out.designcraft + PDF
-  └──────────────┬──────────────┘                               (exact byte-for-byte panel parity)
+  └──────────────┬──────────────┘                          (same generation code as the panel)
                  │ [File › Export]
                  ▼
           out.designcraft + PDF
@@ -153,10 +156,27 @@ For headless build environments and automated data pipelines:
 # 1. Export container to manifest (if starting from a .pubgen project)
 pubgen-export "C:/Projects/NTP/BRS_NTO.pubgen" --workbook "C:/Projects/NTP/ntp202610.xlsx"
 
-# 2. Compile publication manifest headlessly
+# 2. Compile a .pubgen container with no designcraft binary
+pubgen-cli build "C:/Projects/NTP/BRS_NTO.pubgen" --out dist --json
+# → dist/<stem>.designcraft, dist/<stem>.pdf and a JSON report on stdout
+
+# 3. The reader channels, in the same pass
+pubgen-cli build "C:/Projects/NTP/BRS_NTO.pubgen" --out dist --epub --html
+# → adds dist/<stem>.epub (split on Heading 1, one entry per chapter card)
+#   and dist/<stem>.html (the engine writes one self-contained page)
+
+# 4. Import the catalog mapping once (the catalog CSV lives beside the container, not in it)
+pubgen-cli catalog "C:/Projects/NTP/BRS_NTO.pubgen" --catalog "C:/Projects/NTP/ntp202610_catalog.csv" --write
+# → prints the mapping (role <- header), stores it in the manifest, warns about the roles the
+#   headers do not name, and refuses to rewrite a container it would strip (--force accepts the loss)
+
+# 5. Compile a publication manifest (deprecated; needs a running designcraft binary)
 pubgen-cli compile "C:/Projects/NTP/pubgen_project.json"
-# → Produces <stem>.designcraft and <stem>.pdf with exact panel parity
 ```
+
+`build` exits non-zero when the publication preflight reports an error (`--allow-preflight-errors`
+overrides), prints every card the engine cannot draw headlessly as a diagnostic, and marks the report
+`partial` rather than `success` when it could not draw one.
 
 ### Candidate Probing
 `pubgen-cli` locates `designcraft` automatically by testing candidate binaries in order:
@@ -167,6 +187,26 @@ pubgen-cli compile "C:/Projects/NTP/pubgen_project.json"
 5. System `PATH`
 
 The driver probes candidate binaries with `--control` and inspects `engine.commands` for `pubgen.compileProject`. If an engine build lacks the pubgen feature, `pubgen-cli` cleanly skips it and continues to the next candidate. Ports never clash because `pubgen-cli` binds an ephemeral free port per invocation.
+
+---
+
+## Current limits
+
+What the pipeline does **not** do yet, stated plainly so nothing downstream assumes it:
+
+| Limit | Detail | Tracked by |
+|---|---|---|
+| Two generation paths | `pubgen-cli build` compiles through `crates/pubgen-compile` with no GUI binary; the panel still runs the older pipeline in `crates/ui-egui/src/panels/pubgen/` (`generate_from_workspace` and the `&mut DesignApp` helpers). Until M1 W1.6 deletes those copies, the two paths can differ page for page. | Roadmap M1 W1.6 |
+| Headless output is not yet page-identical | The headless path lays out cover, divider, narrative, table, image and TOC cards through engine commands; it reaches 27 pages on the committed BRS sample where the GUI pipeline reaches 36, because cover art and the preset page recipes are still in the UI crate (charts are drawn; see the row below). | Roadmap M1 W1.2 |
+| Charts are drawn, and a print document gets them in CMYK | A `chart` card is drawn as native vector frames through `pubgen-core`'s UI-free emitter (`compute_layout` + `emit_chart`), taking the container's `charts/<card>.json` payload first and otherwise parsing the card's `csv` sheet. A card with neither (the committed DUAL_LANG map card `M03_02`) still reports one warning diagnostic with its id and why, and the report is `partial` — never silent. A hex chart colour becomes a CMYK swatch when the document's intent is print, so drawing a chart adds no `preflight: rgbColor` warning and no PDF/X-4 RGB page finding to a print export (BRS went from 17 warnings to 3); an RGB document keeps the hex swatch. The publication's own `HF Primary-0072bc` header swatch is still RGB and still reported. A `map_chart` card draws only from a GeoJSON the project itself carries (`assets/<name>.geojson` in the container, which the compiler stages for the emitter): no map data ships in this repository (`assets/pubgen/maps/` is gitignored, the add-ons market installs those packs), so a payload naming a stock map id is reported as `engine.chart` instead of being drawn in silence. | Roadmap M1 W1.2 |
+| The legacy plan has no executor | `CommandPlan` carries `CreateCover`, `CreateDivider`, `InsertStory`, `InsertTable`, `InsertChart`, `GenerateToc`, `ApplyHeaderFooter` and `ExportPdf`, but nothing executes one: `execute_project` drives the engine from the container instead. The stub `PublicationCompiler` that used to build a plan and execute only `file.new` — while reporting hardcoded cover strings and version `0.17.0` — was deleted. | Roadmap M1 W1.3 |
+| Catalog columns are still read by position | The explicit mapping exists in the schema (`catalog` in `pubgen.json`: role → header text, never an index, so it survives a reordered sheet) and `pubgen-cli catalog <project> --catalog <csv> --write` imports one from the catalog CSV that ships **beside** a container, refusing to rewrite a container it would strip (the writer models `text/`, not the legacy `md/` mirror, and always adds a translation memory; `--force` accepts that loss). The UI generation path still reads columns 0-6, so nothing consumes the mapping yet. | Roadmap M3 |
+| A finding has a code, and an incomplete build has no PDF | Every entry in the report's `diagnostics` carries a stable `code` (`input.missing`, `card.failed`, `engine.chart`, `cover.plain`, `preflight.error`, …) and the card id when it is about one card. A code starting `input.` means the project could not supply its own content (a missing asset, an absent narrative): the report and the `.designcraft` are still written so the fault can be inspected, the PDF is not, and the CLI exits 2. `cargo xtask pubgen-lints` counts `let _ =` and `.unwrap_or_default()` in the generation path and fails when a tree grows past its budget. | Roadmap M4 W4.2/W4.3 |
+| The print contract is CLI-only | `pubgen-cli build` passes the PDF/X standard, bleed, marks, image compression, tagging and a fixed `created` stamp into `file.exportPdf`, gates on `preflight.pubgen` at the profile's resolution floor, reports every finding with its rule, page and item, exits 2 on a preflight error and lists the export's own warnings in the report. The panel's export step still passes a path only. An image under the profile's floor (300 ppi print, 150 ppi digital) is a preflight *warning*, so it does not stop the build — `--strict` is what refuses a build with warnings. | Roadmap M2 |
+| The golden fixture covers two pages | `crates/pubgen-compile/tests/it/fixtures/brs-mini/` is a four-card reduced sample (cover, divider, table, chart) whose `expected.json` and `expected.pdf` are committed and compared byte for byte. The full BRS and DUAL_LANG samples are checked on report shape, not on bytes, and `designcraft-cli validate-pdf` is not yet part of CI. | Roadmap M2 W2.5, W2.6 |
+| The reader channels follow the headless executor | `--epub` and `--html` are written by the same pass as the PDF, so they carry the same content: a plain title page instead of cover art, charts only where the card has data, no preset page recipes. The EPUB splits on `Heading 1`, which the compiler now defines in every document because the TOC and the split both need the style to exist. `--html` is one self-contained page — the engine's `file.exportHtml` has no per-chapter option — so it is not a per-chapter site. Neither channel is written for a publication with an `input.` finding, and the report lists every channel it wrote. | Roadmap M5 W5.3/W5.4 |
+| Stock map assets are not in the repository | `assets/pubgen/maps` is empty, so choropleth and cover maps resolve only from disk next to the executable; every build prints `no GeoJSON stock maps found`. | Roadmap M0 note |
+
 
 ---
 

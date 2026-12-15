@@ -332,7 +332,7 @@ mod tests {
     fn rejects_duplicate_content_on_save() {
         let dir = tempfile::tempdir().expect("test tempdir");
         let path = dir.path().join("duplicate.pubgen");
-        let manifest = ProjectManifest { format_version: 1, name: "X".into(), template: false, slots: vec![] };
+        let manifest = ProjectManifest { format_version: 1, name: "X".into(), template: false, slots: vec![], catalog: None };
         let metadata = PublicationMetadata {
             profile_id: "bps_brs".into(),
             layout: PageLayout::Single,
@@ -350,7 +350,7 @@ mod tests {
     fn rejects_parent_paths() {
         let dir = tempfile::tempdir().expect("test tempdir");
         let path = dir.path().join("unsafe.pubgen");
-        let manifest = ProjectManifest { format_version: 1, name: "X".into(), template: false, slots: vec![] };
+        let manifest = ProjectManifest { format_version: 1, name: "X".into(), template: false, slots: vec![], catalog: None };
         let metadata = PublicationMetadata {
             profile_id: "bps_brs".into(),
             layout: PageLayout::Single,
@@ -368,7 +368,7 @@ mod tests {
     fn round_trip_container() {
         let dir = tempfile::tempdir().expect("test tempdir");
         let path = dir.path().join("x.pubgen");
-        let manifest = ProjectManifest { format_version: 1, name: "X".into(), template: false, slots: vec![] };
+        let manifest = ProjectManifest { format_version: 1, name: "X".into(), template: false, slots: vec![], catalog: None };
         let metadata = PublicationMetadata {
             profile_id: "bps_brs".into(),
             layout: PageLayout::Single,
@@ -397,7 +397,7 @@ mod tests {
     fn round_trip_narrative_text() {
         let dir = tempfile::tempdir().expect("test tempdir");
         let path = dir.path().join("x.pubgen");
-        let manifest = ProjectManifest { format_version: 1, name: "X".into(), template: false, slots: vec![] };
+        let manifest = ProjectManifest { format_version: 1, name: "X".into(), template: false, slots: vec![], catalog: None };
         let metadata = PublicationMetadata {
             profile_id: "bps_brs".into(),
             layout: PageLayout::Single,
@@ -463,7 +463,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pubgen-tm-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("tm.pubgen");
-        let manifest = ProjectManifest { format_version: 1, name: "TM test".into(), template: false, slots: Vec::new() };
+        let manifest = ProjectManifest { format_version: 1, name: "TM test".into(), template: false, slots: Vec::new(), catalog: None };
         let mut tm = TranslationMemory::default();
         tm.insert(TmEntry {
             source: "Kecamatan".into(),
@@ -485,7 +485,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pubgen-tm-cap-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("cap.pubgen");
-        let manifest = ProjectManifest { format_version: 1, name: "TM cap".into(), template: false, slots: Vec::new() };
+        let manifest = ProjectManifest { format_version: 1, name: "TM cap".into(), template: false, slots: Vec::new(), catalog: None };
         let over = TranslationMemory {
             entries: (0..=crate::translation::MAX_ENTRIES)
                 .map(|i| TmEntry {
@@ -510,7 +510,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pubgen-notm-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("old.pubgen");
-        let manifest = ProjectManifest { format_version: 1, name: "Old".into(), template: false, slots: Vec::new() };
+        let manifest = ProjectManifest { format_version: 1, name: "Old".into(), template: false, slots: Vec::new(), catalog: None };
         save_pubgen(&path, &manifest, &meta("Old"), &Glossary::default(), &TranslationMemory::default(), &ProjectContent::default()).expect("save");
         // Remove the entry to simulate an older package.
         rewrite_zip_without(&path, "translation_memory.json");
@@ -528,7 +528,8 @@ mod tests {
 
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("v3.pubgen");
-        let manifest = ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "Native V3".into(), template: false, slots: Vec::new() };
+        let manifest =
+            ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "Native V3".into(), template: false, slots: Vec::new(), catalog: None };
 
         let cards = vec![
             PublicationCard {

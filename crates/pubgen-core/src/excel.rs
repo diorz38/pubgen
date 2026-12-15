@@ -1570,16 +1570,11 @@ fn sheet_merges(workbook: &mut Sheets<std::io::BufReader<std::fs::File>>, name: 
 }
 
 /// True when the first cell of a row marks a footnote/source row under a table.
+///
+/// Delegates to `designcraft_engine::cmd::preflight_pubgen::matches_note_keyword` so preflight
+/// and Excel ingest share one rule (roadmap M3 W3.3).
 pub fn matches_table_note_keyword(col1: &str) -> bool {
-    let lower = col1.trim().to_lowercase();
-    lower.starts_with("keterangan")
-        || lower.starts_with("ket.")
-        || lower.starts_with("ket ")
-        || lower == "ket"
-        || lower.starts_with("catatan")
-        || lower.starts_with("note")
-        || lower.starts_with("sumber")
-        || lower.starts_with("source")
+    designcraft_engine::cmd::preflight_pubgen::matches_note_keyword(col1)
 }
 
 pub fn is_table_note_or_source_row(row: &[impl AsRef<str>]) -> bool {

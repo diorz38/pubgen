@@ -219,24 +219,7 @@ pub fn execute_excel_to_csvs(st: &mut PubgenState, path: &str) -> Result<String,
     Ok(format!("Converted {count} sheets → catalog CSV + {count} table CSVs + {zip_name} in {folder_name} (loaded in Page & Table from CSV)"))
 }
 
-/// Convert multi-sheet Excel workbook and, if `st.excel_auto_generate` is enabled,
-/// automatically run "Page from CSV" with default options and auto-insert each sheet's table.
-pub fn execute_excel_and_generate(app: &mut DesignApp, st: &mut PubgenState, path: &str) -> Result<String, String> {
-    let conv_msg = execute_excel_to_csvs(st, path)?;
-    if !st.excel_auto_generate || st.card1_records.is_empty() {
-        return Ok(conv_msg);
-    }
-    match generate_publication_pages(app, st) {
-        Ok(gen_msg) => Ok(format!("{conv_msg}, {gen_msg}")),
-        Err(e) => Err(format!("{conv_msg}, but page generation failed: {e}")),
-    }
-}
-
 /// Whether a document language asks for bilingual (Indonesian–English) output.
-///
-/// Mirrors the checks the Orchestrator uses when it seeds `bilingual_output` from the
-/// worksheet (`workspace.rs::generate_from_workspace`), so the page pipeline never
-/// overrides an explicit bilingual choice with the BRS single-language default.
 fn doc_language_is_bilingual(lang: &str) -> bool {
     let lower = lang.to_lowercase();
     lower.contains("bilingual")
@@ -244,177 +227,6 @@ fn doc_language_is_bilingual(lang: &str) -> bool {
         || lang.eq_ignore_ascii_case("indonesian-english")
         || lang.eq_ignore_ascii_case("indo-english")
         || (lower.contains("indonesia") && lower.contains("english"))
-}
-
-/// Run the automatic page-generation stages over the catalog already loaded in `st`:
-/// document setup, cover pages, "Page from CSV" body pages, back cover and the
-/// profile header/footer. Shared by the Excel import pipeline and the Orchestrator
-/// workspace generator so both produce identical DesignCraft pages.
-pub fn generate_publication_pages(app: &mut DesignApp, st: &mut PubgenState) -> Result<String, String> {
-    let is_general = st.active_profile().id == "bps_general_report";
-    // The general report prints a DDA-style cover, so a stray cover style 13 must not reroute it
-    // into the dedicated BRS cover pipeline.
-    let is_brs = st.active_profile().id == "bps_brs" || (!is_general && st.active_profile().id != "bps_dda" && st.cover_style == 13);
-    let is_dda = st.active_profile().id == "bps_dda" || st.hf_style.eq_ignore_ascii_case("hf-dda") || st.hf_style.eq_ignore_ascii_case("dda");
-
-    // Ensure an active document exists. BPS profiles print A4: creating the document on the
-    // Letter default would leave `settings` (and every spread created with it) on Letter while the
-    // template pages are A4, which puts the header/footer parent tens of points off.
-    const BPS_PAGE: (f64, f64) = (595.2755905511812, 841.8897637795277);
-    let m = &st.active_profile().geometry.margins_mm;
-    let top_pt = m.top * 72.0 / 25.4;
-    let bottom_pt = m.bottom * 72.0 / 25.4;
-    let inside_pt = m.inside * 72.0 / 25.4;
-    let outside_pt = m.outside * 72.0 / 25.4;
-
-    if app.session.active().is_none() {
-        if is_brs || is_dda || is_general {
-            let _ = app.run(
-                "file.new",
-                json!({
-                    "width": BPS_PAGE.0,
-                    "height": BPS_PAGE.1,
-                    "facingPages": true,
-                    "margins": {
-                        "top": top_pt,
-                        "bottom": bottom_pt,
-                        "inside": inside_pt,
-                        "outside": outside_pt
-                    }
-                }),
-            );
-        } else {
-            let _ = app.run("file.new", json!({}));
-        }
-    } else if is_dda || is_brs || is_general {
-        let _ = app.run(
-            "layout.documentSetup",
-            json!({
-                "width": BPS_PAGE.0,
-                "height": BPS_PAGE.1,
-                "facingPages": true,
-                "margins": {
-                    "top": top_pt,
-                    "bottom": bottom_pt,
-                    "inside": inside_pt,
-                    "outside": outside_pt
-                }
-            }),
-        );
-    }
-
-    // Apply default options for automatic page and table generation
-    st.card1_auto_insert_tables = true;
-    st.card1_range_all = true;
-    st.card2_first_row_header = true;
-    st.card2_col_numbers = if is_brs || is_general { true } else { st.active_profile().table_styling.include_column_number_row };
-    st.card2_table_footer = if is_general { false } else { !is_brs && st.active_profile().table_styling.include_table_footer };
-    // The document language is authoritative for bilingual output (plan acceptance): BRS
-    // defaults to single-language ("Indonesian") when no language selects English, but a
-    // bilingual document keeps the EN titles/captions the translation stage produced. A
-    // profile or margin override earlier in the compile may have reset the flag, so it is
-    // re-derived from the language here, not merely preserved. Bilingual output also needs
-    // real English content: with an empty translation map the pages stay single-language
-    // (fix round 3), so a fresh worksheet's default language cannot change the output.
-    if is_brs {
-        st.bilingual_output = doc_language_is_bilingual(&st.doc_language) && !st.translations.is_empty();
-    }
-    st.card2_row_conditions = true;
-
-    let mut cover_res_msg = None;
-    let mut cover_error: Option<String> = None;
-    if st.excel_had_cover {
-        if is_brs {
-            match execute_generate_brs_front_and_point(app, st) {
-                Ok(msg) => {
-                    st.cover_status = Some((msg.clone(), true));
-                    cover_res_msg = Some(msg);
-                }
-                Err(e) => {
-                    st.cover_status = Some((e.clone(), false));
-                    return Ok(format!("but BRS cover failed: {e}"));
-                }
-            }
-        } else {
-            // The cover pages (front cover and inside cover) go before Page 1. Generating them before the body pages ensures
-            // that all subsequent body pages land on their permanent spreads and page sides (Left vs Right),
-            // preventing spread repagination from flipping inside and outside margins.
-            match execute_generate_front_cover(app, st) {
-                Ok(sname) => {
-                    if st.cover_include_inside_back
-                        && let Err(e) = execute_generate_inside_cover(app)
-                    {
-                        st.cover_status = Some((format!("inside cover failed: {e}"), false));
-                        cover_error = Some(format!("inside cover failed: {e}"));
-                    } else {
-                        let cover_msg =
-                            if st.cover_include_inside_back { format!("Front Cover & Inside Cover ({sname})") } else { format!("Cover ({sname})") };
-                        st.cover_status = Some((cover_msg.clone(), true));
-                        cover_res_msg = Some(cover_msg);
-                    }
-                }
-                Err(e) => {
-                    // A failed cover must not drop the body pages; report it and keep going.
-                    st.cover_status = Some((e.clone(), false));
-                    cover_error = Some(e);
-                }
-            }
-        }
-    }
-
-    // Run Page from CSV (which auto-inserts the table for each sheet on its corresponding page)
-    let gen_res = execute_generate_pages(app, st);
-    match gen_res {
-        Ok(gen_msg) => {
-            st.card1_status = Some((gen_msg.clone(), true));
-            // The empty document starts with one seeded page. When the cover failed, that page
-            // stays blank in front of the body; drop it once body pages exist (deleting the last
-            // page is rejected by the engine).
-            if cover_error.is_some() {
-                let drop_seeded = app.session.active().is_some_and(|s| s.doc.page_count() > 1 && super::super::compile::page_is_empty(&s.doc, 0));
-                if drop_seeded {
-                    let _ = app.run("layout.pages.delete", json!({ "pages": [0] }));
-                }
-            }
-            if st.excel_had_cover && cover_error.is_none() {
-                if is_brs {
-                    execute_generate_brs_back_cover(app, st)?;
-                } else if st.cover_include_inside_back {
-                    execute_generate_back_cover(app, st)?;
-                }
-            }
-            ensure_back_cover_at_end(app);
-            if is_brs || is_general {
-                st.hf_style = if is_brs { "hf-brs" } else { "hf-bps-general" }.into();
-                st.hf_sided = 0;
-                st.hf_scope = 0;
-                st.hf_header_single.clear();
-                st.hf_header_left.clear();
-                st.hf_header_right.clear();
-                let footer = if is_brs { "{title}\n{nopub}" } else { "{title_publication}" };
-                st.hf_footer_single = footer.into();
-                st.hf_footer_left = footer.into();
-                st.hf_footer_right = footer.into();
-                if is_general {
-                    // Requirement: every header/footer glyph is black, not the BRS orange.
-                    st.hf_color_primary = "#000000".into();
-                    st.hf_color_text = "#000000".into();
-                }
-                super::super::header_footer::execute_apply_header_footer(app, st)?;
-            }
-            if let Some(err) = cover_error {
-                return Ok(format!("auto-generated pages ({gen_msg}) but cover failed: {err}"));
-            }
-            if let Some(cover_msg) = cover_res_msg {
-                return Ok(format!("auto-generated pages + cover ({gen_msg}; {cover_msg})!"));
-            }
-            Ok(format!("auto-generated pages ({gen_msg})!"))
-        }
-        Err(e) => {
-            st.card1_status = Some((e.clone(), false));
-            Err(format!("page generation failed: {e}"))
-        }
-    }
 }
 
 pub fn execute_download_csv_zip(app: &mut DesignApp, st: &mut PubgenState) -> Result<String, String> {
@@ -502,20 +314,21 @@ pub fn execute_download_csv_zip(app: &mut DesignApp, st: &mut PubgenState) -> Re
 }
 
 pub(crate) fn master_excel_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
-    section(ui, crate::i18n::tr(&app.ui.language, "1. Data Source & Generate (Master Excel)"), true);
+    let lang = app.ui.language.clone();
+    section(ui, crate::i18n::tr(&lang, "1. Data Source & Generate (Master Excel)"), true);
 
     let tip_excel = "Convert a multi-sheet Excel file (.xlsx) into 1 catalog CSV for Page from CSV + individual table CSVs (with auto-merged headers). \
         A sheet named COVER supplies the Publication Cover values (style, title1, title2, year, volume, no_catalogue, ISSN, office_name, image_1, image_lanscape, office_logo)";
-    ui.checkbox(&mut st.excel_auto_generate, "Auto-generate pages, tables & cover from sheets")
-        .on_hover_text("When checked, picking an Excel file automatically runs 'Page from CSV', inserts each sheet's table with default options, and generates the cover page before Page 1 from the COVER sheet");
+    ui.checkbox(&mut st.excel_auto_generate, crate::i18n::tr(&lang, "Auto-generate pages, tables & cover from sheets"))
+        .on_hover_text(crate::i18n::tr(&lang, "When checked, picking an Excel file automatically runs 'Page from CSV', inserts each sheet's table with default options, and generates the cover page before Page 1 from the COVER sheet"));
 
-    let resp_excel = primary_outline_button(ui, t, "Excel to CSV Data (.xlsx)…", full_width(ui)).on_hover_text(tip_excel);
+    let resp_excel = primary_outline_button(ui, t, crate::i18n::tr(&lang, "Excel to CSV Data (.xlsx)…"), full_width(ui)).on_hover_text(tip_excel);
     if resp_excel.clicked() {
         let ctx = ui.ctx().clone();
         let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::Document, move |app, path| {
             super::super::with_state(&ctx, |st| {
                 st.excel_source_path = path.clone();
-                let res = execute_excel_and_generate(app, st, &path);
+                let res = execute_excel_to_csvs(st, &path);
                 let collected = super::super::vocab::collect_document(app, st);
                 if st.auto_fill_ai_drafts {
                     super::super::ai::fill_blank_drafts(app, st, ctx.clone());
@@ -545,7 +358,7 @@ pub(crate) fn master_excel_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
         let name = std::path::Path::new(&st.card1_path).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| st.card1_path.clone());
         (format!("Active: {name} ({} records)", st.card1_records.len()), t.text)
     } else {
-        (crate::i18n::tr(&app.ui.language, "No Excel file loaded").to_string(), t.text_dim)
+        (crate::i18n::tr(&lang, "No Excel file loaded").to_string(), t.text_dim)
     };
     ui.add(egui::Label::new(RichText::new(active_label).size(11.0).color(active_color)).truncate());
 
@@ -553,7 +366,7 @@ pub(crate) fn master_excel_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
     let zip_label = if !st.generated_zip_name.is_empty() {
         format!("Download {}…", st.generated_zip_name)
     } else {
-        "Download Generated CSVs as ZIP…".to_string()
+        crate::i18n::tr(&lang, "Download Generated CSVs as ZIP…").to_string()
     };
     if outline_button(ui, &zip_label, full_width(ui)).on_hover_text(tip_zip).clicked() {
         let res = execute_download_csv_zip(app, st);

@@ -6,8 +6,8 @@
 
 pub mod addons;
 pub mod addons_market;
+pub mod catalog;
 pub mod charts;
-pub mod compiler;
 pub mod container;
 pub mod csv_matrix;
 pub mod excel;
@@ -28,7 +28,7 @@ pub mod workspace;
 pub mod workspace_compile;
 pub mod workspace_validation;
 
-pub use compiler::PublicationCompiler;
+pub use catalog::{CatalogColumns, CatalogError, CatalogMapping, CatalogRole};
 pub use container::{ContainerError, OpenedProject, ProjectContent, open_pubgen, save_pubgen};
 pub use excel_export::{ExportError, export_workbook};
 pub use manifest::{BuildSettings, ChapterEntry, DocumentSettings, PubgenManifest, ValidationReport};

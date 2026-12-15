@@ -53,8 +53,27 @@ pub fn ensure_swatch(session: &mut Session, hex_or_name: &str) -> Result<String,
     if !name.starts_with('#') && !name.starts_with("rgb") && !name.starts_with("cmyk") {
         return Ok("[Black]".to_string());
     }
-    let res = session.execute("swatch.create", &json!({"name": name, "color": name})).map_err(|e| format!("swatch.create `{name}` failed: {e}"))?;
+    let color = swatch_color(session, name);
+    let res = session.execute("swatch.create", &json!({"name": name, "color": color})).map_err(|e| format!("swatch.create `{name}` failed: {e}"))?;
     Ok(res.get("name").and_then(Value::as_str).unwrap_or(name).to_string())
+}
+
+/// The colour value `swatch.create` is given for `name`.
+///
+/// A hex colour becomes CMYK in a print document, so a chart drawn into a publication puts no
+/// RGB swatch under the CMYK output intent the print preflight checks. Non-hex names and
+/// unreadable hex values are passed through unchanged.
+fn swatch_color(session: &Session, name: &str) -> Value {
+    let Some((r, g, b)) = name.starts_with('#').then(|| parse_hex_rgb(name)).flatten() else {
+        return Value::String(name.to_string());
+    };
+    let print = session.active().is_some_and(|active| active.doc.settings.intent == designcraft_doc::Intent::Print);
+    if !print {
+        return Value::String(name.to_string());
+    }
+    let unit = |v: u8| f32::from(v) / 255.0;
+    let [c, m, y, k] = designcraft_color::Color::rgb(unit(r), unit(g), unit(b)).to_cmyk();
+    json!({"c": c * 100.0, "m": m * 100.0, "y": y * 100.0, "k": k * 100.0})
 }
 
 fn apply_frame_style(session: &mut Session, fid: u64, fill: &str, stroke: &str, stroke_weight: f64) -> Result<(), String> {
@@ -1196,6 +1215,20 @@ mod tests {
         let active = session.active().ok_or_else(|| "no active document".to_string())?;
         let items_count = active.doc.spreads[0].items.len();
         assert!(items_count > 0, "Spread should contain emitted frames or group");
+        Ok(())
+    }
+
+    #[test]
+    fn a_print_document_gets_cmyk_chart_swatches() -> Result<(), String> {
+        let mut session = test_session()?;
+        let name = ensure_swatch(&mut session, "#F04C82")?;
+        let active = session.active().ok_or_else(|| "no active document".to_string())?;
+        let swatch = active.doc.swatch(&name).ok_or_else(|| format!("swatch `{name}` missing"))?;
+        assert!(
+            matches!(swatch.value, designcraft_color::SwatchValue::Color { color: designcraft_color::Color::Cmyk { .. }, .. }),
+            "a print document must not gain an RGB swatch: {:?}",
+            swatch.value
+        );
         Ok(())
     }
 

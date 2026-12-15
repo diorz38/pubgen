@@ -2,9 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::super::{TocPlan, generate_toc};
 use super::dialog::new_project_dialog_for;
-use super::job::{CompileJob, JobState, StepOutcome};
 use super::project_io::save_project_to;
 #[allow(clippy::wildcard_imports)]
 use super::*;
@@ -191,174 +189,8 @@ fn lists_at_the_end_are_planned_after_the_chapters() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-fn catalog(dir: &Path, name: &str, rows: &str) -> PathBuf {
-    let path = dir.join(format!("{name}_catalog.csv"));
-    std::fs::write(&path, format!("type,number,title,file\n{rows}")).unwrap();
-    path
-}
-
-/// A two-chapter publication whose chapters read pre-converted catalogs, so the pipeline runs
-/// without binary XLSX fixtures.
-fn catalog_plan(dir: &Path, chapters: &[(&str, &str)], lists: &[&str]) -> CompilePlan {
-    let mut manifest: ProjectManifest = serde_json::from_value(serde_json::json!({
-        "publicationTitle": "Test Publication",
-        "cover": {"style": 0, "includeInside": false, "includeBack": false},
-        "toc": {"lists": lists, "titleBilingual": false},
-        "build": {"exportPdf": false},
-    }))
-    .unwrap();
-    manifest.chapters = chapters
-        .iter()
-        .enumerate()
-        .map(|(i, (name, _))| ChapterSpec { chapter: i as u32 + 1, path: workbook(dir, &format!("{name}.xlsx")), title: String::new() })
-        .collect();
-    let mut plan = CompilePlan::from_manifest(&dir.join("project.json"), manifest).unwrap();
-    for (i, (name, rows)) in chapters.iter().enumerate() {
-        let catalog = catalog(dir, name, rows);
-        plan.chapters.get_mut(i).unwrap().source = ChapterSource::Catalog { catalog, tables: Vec::new() };
-    }
-    plan
-}
-
 fn app() -> DesignApp {
     DesignApp::new(designcraft_engine::Session::new(), crate::Services::default())
-}
-
-#[test]
-fn compiles_two_catalogs_into_one_numbered_document() {
-    let dir = temp_dir("compile");
-    let plan = catalog_plan(
-        &dir,
-        &[
-            ("chapter1", "Div,01,Geografi,\nTabel,01.01,Luas Wilayah,\nGrafik,01.02,Kepadatan,\n"),
-            ("chapter2", "Div,02,Iklim,\nTabel,02.01,Curah Hujan,\n"),
-        ],
-        &["contents", "tables"],
-    );
-    let output = plan.output_document.clone();
-    let mut app = app();
-    let mut job = CompileJob::new(plan);
-    let report = job.run_all(&mut app).unwrap();
-
-    assert!(output.is_file(), "the compiled document is written only on success");
-    assert_eq!(report.chapters.len(), 2);
-    assert_eq!(report.chapters[0].tables, 1);
-    assert_eq!(report.chapters[0].charts, 1);
-    assert_eq!(report.warnings.iter().filter(|w| w.contains("narrative")).count(), 1, "chapter 1 has no front matter");
-
-    let active = app.session.active().unwrap();
-    let doc = &active.doc;
-    let body = job.body_start.unwrap();
-    assert!(body > 0);
-    assert_eq!(doc.page_name(body), "1", "the body restarts at arabic 1");
-    assert!(doc.page_name(body - 1).chars().all(|c| "ivxlcdm".contains(c)), "front matter is roman: {}", doc.page_name(body - 1));
-    assert_eq!(doc.tocs.len(), 2);
-
-    assert!(doc.styles.char_style("Running Header").is_some());
-    assert!(doc.variable("Running Header").is_some());
-    let hf = doc.header_footer.as_ref().unwrap();
-    assert!(matches!(hf.scope, designcraft_doc::HfScope::Range { .. }), "body-only running headers: {:?}", hf.scope);
-}
-
-#[test]
-fn the_second_list_pass_adds_no_pages() {
-    let dir = temp_dir("toc-fixed-point");
-    let plan =
-        catalog_plan(&dir, &[("chapter1", "Div,01,Geografi,\nTabel,01.01,Luas,\nGrafik,01.02,Kepadatan,\n")], &["contents", "tables", "charts"]);
-    let mut app = app();
-    let mut job = CompileJob::new(plan);
-    job.run_all(&mut app).unwrap();
-
-    let pages: Vec<(String, usize)> = job.toc_pages.clone();
-    let lists = job.plan.manifest.toc.lists.clone();
-    for ((list, page), kind) in pages.iter().zip(lists.iter()) {
-        let st = job.toc_state(kind);
-        let plan = TocPlan::from_state(&st);
-        let (_count, added) = generate_toc(&mut app, &st, *page, &plan, true).unwrap();
-        assert_eq!(added, 0, "{list} is stable on a fresh pass");
-    }
-}
-
-#[test]
-fn the_first_chapters_leading_narrative_rows_become_front_matter() {
-    let dir = temp_dir("fallback");
-    let plan = catalog_plan(&dir, &[("chapter1", "G,Preface,Sambutan,\nUlasan,01,Geografi,\nTabel,01.01,Luas,\n")], &["contents"]);
-    let mut app = app();
-    let mut job = CompileJob::new(plan);
-    job.run_all(&mut app).unwrap();
-
-    assert_eq!(job.front_matter_rows, 2, "the G and Ulasan rows both precede the first table");
-    let active = app.session.active().unwrap();
-    let text: String = active.doc.stories.values().map(|s| s.text.clone()).collect();
-    assert!(text.contains("SAMBUTAN"), "the narrative page is emitted before the body");
-    assert!(job.body_start.unwrap() > 2);
-}
-
-/// A BRS compile writes the footer preset onto the pages' parent; keeping the back cover on a
-/// left page is covered in `covers` and the BRS end-to-end test.
-#[test]
-fn a_brs_compile_writes_the_footer_onto_the_pages() {
-    let dir = temp_dir("brs-diag");
-    let mut manifest: ProjectManifest = serde_json::from_value(serde_json::json!({
-        "publicationTitle": "BRS Diag",
-        "document": {"preset": "A4", "facingPages": true},
-        "cover": {"style": 13, "includeInside": false, "includeBack": true},
-        "toc": {"lists": []},
-        "headerFooter": {"preset": "hf-brs"},
-        "build": {"exportPdf": false},
-    }))
-    .unwrap();
-    manifest.chapters = vec![ChapterSpec { chapter: 1, path: workbook(&dir, "chapter1.xlsx"), title: String::new() }];
-    let mut plan = CompilePlan::from_manifest(&dir.join("project.json"), manifest).unwrap();
-    plan.chapters[0].source = ChapterSource::Catalog {
-        catalog: catalog(
-            &dir,
-            "chapter1",
-            "Div,01,Geografi,
-Tabel,01.01,Luas,
-Grafik,01.02,Kepadatan,
-",
-        ),
-        tables: Vec::new(),
-    };
-    let mut app = app();
-    let mut job = CompileJob::new(plan);
-    job.run_all(&mut app).unwrap();
-    let active = app.session.active().unwrap();
-    let doc = &active.doc;
-
-    let hf = doc.header_footer.as_ref().ok_or("the compile applies the footer preset").unwrap();
-    assert_eq!(hf.preset, "hf-brs");
-    let text =
-        hf.footer_items.left.and_then(|id| doc.item(id)).and_then(|it| it.text_frame()).and_then(|tf| doc.story(tf.story)).map(|s| s.text.clone());
-    assert!(text.as_deref().is_some_and(|t| !t.trim().is_empty()), "the left footer carries text: {text:?}");
-    let parent = hf.parent.unwrap();
-    assert!((0..doc.page_count()).any(|i| doc.page(i).is_some_and(|p| p.parent == Some(parent))), "the footer parent reaches the pages");
-}
-
-#[test]
-fn a_failed_compile_writes_no_document() {
-    let dir = temp_dir("failed");
-    let plan = catalog_plan(&dir, &[("chapter1", "")], &[]);
-    let output = plan.output_document.clone();
-    let mut app = app();
-    let mut job = CompileJob::new(plan);
-    let error = job.run_all(&mut app).unwrap_err();
-    assert!(error.contains("no rows"), "{error}");
-    assert!(!output.exists());
-    assert!(matches!(job.state, JobState::Failed(_)));
-}
-
-#[test]
-fn cancelling_before_the_first_step_writes_nothing() {
-    let dir = temp_dir("cancel");
-    let plan = catalog_plan(&dir, &[("chapter1", "Div,01,Geografi,\n")], &[]);
-    let output = plan.output_document.clone();
-    let mut app = app();
-    let mut job = CompileJob::new(plan);
-    job.cancel();
-    assert_eq!(job.advance(&mut app), StepOutcome::Cancelled);
-    assert!(!output.exists());
 }
 
 #[test]
@@ -393,80 +225,12 @@ fn unknown_toc_lists_and_numbering_styles_are_refused() {
 }
 
 #[test]
-fn stepwise_and_run_all_produce_the_same_publication() {
-    let dir = temp_dir("stepwise");
-    let chapters = [("chapter1", "Div,01,Geografi,\nTabel,01.01,Luas,\n"), ("chapter2", "Div,02,Iklim,\nTabel,02.01,Hujan,\n")];
-    let mut sync_app = app();
-    let sync_report = CompileJob::new(catalog_plan(&dir, &chapters, &["contents", "tables"])).run_all(&mut sync_app).unwrap();
-
-    let mut step_app = app();
-    let mut job = CompileJob::new(catalog_plan(&dir, &chapters, &["contents", "tables"]));
-    let mut last_done = 0usize;
-    let mut total = None;
-    loop {
-        let (done, steps) = job.progress();
-        assert!(done >= last_done, "progress never goes back: {done} after {last_done}");
-        assert_eq!(*total.get_or_insert(steps), steps, "the step count never changes");
-        last_done = done;
-        match job.advance(&mut step_app) {
-            StepOutcome::Pending => {}
-            StepOutcome::Done => break,
-            StepOutcome::Cancelled => panic!("not cancelled"),
-            StepOutcome::Failed(e) => panic!("{e}"),
-        }
-    }
-
-    assert_eq!(job.report().pages, sync_report.pages);
-    assert_eq!(job.report().chapters.len(), sync_report.chapters.len());
-    assert_eq!(step_app.session.active().unwrap().doc.page_count(), sync_app.session.active().unwrap().doc.page_count());
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn cancelling_midway_stops_before_the_next_step() {
-    let dir = temp_dir("cancel-midway");
-    let plan = catalog_plan(&dir, &[("chapter1", "Div,01,Geografi,\nTabel,01.01,Luas,\n")], &["contents"]);
-    let output = plan.output_document.clone();
+fn compile_project_rejects_retired_manifest_path() {
+    let dir = temp_dir("command-retired");
     let mut app = app();
-    let mut job = CompileJob::new(plan);
-    for _ in 0..3 {
-        assert_eq!(job.advance(&mut app), StepOutcome::Pending);
-    }
-    let pages = app.session.active().unwrap().doc.page_count();
-    job.cancel();
-    assert_eq!(job.advance(&mut app), StepOutcome::Cancelled);
-    assert_eq!(app.session.active().unwrap().doc.page_count(), pages, "cancelling runs no further step");
-    assert_eq!(job.state, JobState::Cancelled);
-    assert!(!output.exists(), "a cancelled compile saves nothing");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn a_failed_compile_leaves_the_previous_build_byte_identical() {
-    let dir = temp_dir("previous-build");
-    let plan = catalog_plan(&dir, &[("chapter1", "")], &[]);
-    let output = plan.output_document.clone();
-    std::fs::write(&output, b"previous build").unwrap();
-    let mut app = app();
-    let error = CompileJob::new(plan).run_all(&mut app).unwrap_err();
-    assert!(error.contains("no rows"), "{error}");
-    assert_eq!(std::fs::read(&output).unwrap(), b"previous build");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn a_document_open_at_the_output_path_is_refused() {
-    let dir = temp_dir("output-open");
-    workbook(&dir, "a.xlsx");
-    let manifest_path = dir.join("p.json");
-    std::fs::write(&manifest_path, r#"{"chapters":[{"chapter":1,"path":"a.xlsx"}]}"#).unwrap();
-    let mut app = app();
-    app.run("file.new", serde_json::json!({"pages": 1})).unwrap();
-    let output = dir.join("p.designcraft");
-    app.run("file.saveAs", serde_json::json!({"path": output.to_string_lossy()})).unwrap();
-
-    let error = compile_project(&mut app, &serde_json::json!({"path": manifest_path.to_string_lossy()})).unwrap_err();
-    assert!(error.contains("open in a tab"), "{error}");
+    let path = dir.join("pubgen_project.json");
+    let error = compile_project(&mut app, &serde_json::json!({"path": path.to_string_lossy()})).unwrap_err();
+    assert!(error.contains("retired"), "{error}");
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -487,16 +251,6 @@ fn the_rebuild_toc_command_is_registered() {
     let (_, label, shortcut, _) = entry.expect("pubgen.rebuildToc must be a UI command");
     assert_eq!(*label, "Rebuild Table of Contents");
     assert_eq!(*shortcut, None);
-}
-
-#[test]
-fn the_command_names_a_missing_manifest() {
-    let dir = temp_dir("command-missing");
-    let mut app = app();
-    let path = dir.join("missing.json");
-    let error = compile_project(&mut app, &serde_json::json!({"path": path.to_string_lossy()})).unwrap_err();
-    assert!(error.contains("missing.json"), "{error}");
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 #[test]
@@ -598,23 +352,6 @@ fn new_project_dialog_inherits_the_profile_language_mode() {
 }
 
 #[test]
-fn compiling_a_single_language_manifest_unchecks_dual_language() {
-    let dir = temp_dir("compile-bilingual");
-    workbook(&dir, "a.xlsx");
-    let manifest_path = dir.join("pubgen_project.json");
-    std::fs::write(&manifest_path, r#"{"bilingual":false,"chapters":[{"chapter":1,"path":"a.xlsx"}]}"#).unwrap();
-
-    let ctx = egui::Context::default();
-    let mut app = app();
-    app.egui_ctx = Some(ctx.clone());
-    crate::dock::pubgen::with_state(&ctx, |st| st.bilingual_output = true);
-
-    compile_project(&mut app, &serde_json::json!({"path": manifest_path.to_string_lossy(), "sync": false})).unwrap();
-    assert!(!crate::dock::pubgen::with_state(&ctx, |st| st.bilingual_output), "the menu follows the manifest's single-language setting");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
 fn the_save_project_commands_are_registered() {
     for (id, label) in [
         ("pubgen.saveProject", "Save Publication (.pubgen)"),
@@ -696,6 +433,32 @@ fn saving_a_project_overlays_the_panel_state_on_the_opened_manifest() {
     assert_eq!(saved.profile.as_deref(), Some("bps_brs"), "the active profile is saved");
     assert_eq!(saved.chapters.len(), 2, "the manifest's chapters survive the save");
     assert_eq!(saved.publication_title, "Demo", "the manifest's title survives the save");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// An asset opened under both its folder path and its bare alias saves once, so a package that was
+/// opened can be saved again (the container reader refuses duplicate names).
+#[test]
+fn an_asset_cached_under_its_alias_does_not_duplicate_the_package_entry() {
+    let dir = temp_dir("pubgen-asset-alias");
+    let pkg_path = dir.join("asset_output.pubgen");
+    let ctx = egui::Context::default();
+    let mut app = app();
+    app.egui_ctx = Some(ctx.clone());
+
+    // What opening a package leaves in the workspace: the asset once under its folder path and
+    // once under the bare alias the lookups fall back to.
+    let mut orch = crate::dock::pubgen::workspace::OrchestratorWorkspaceState::default();
+    let cache = std::sync::Arc::make_mut(&mut orch.cached_content);
+    cache.insert("assets/B01_pict1.jpg".into(), b"jpeg bytes".to_vec());
+    cache.insert("B01_pict1.jpg".into(), b"jpeg bytes".to_vec());
+    crate::dock::pubgen::workspace::set_state(&ctx, orch);
+
+    save_project_to(&mut app, &pkg_path.to_string_lossy()).unwrap();
+    let opened = pubgen_core::container::open_pubgen(&pkg_path).unwrap();
+    let names: Vec<&str> = opened.content.assets.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["B01_pict1.jpg"], "the package carries the asset once, not its alias too");
+
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -849,125 +612,6 @@ fn new_project_dialog_normalizes_relative_paths() {
 
     let (_, manifest) = dialog.build_manifest().unwrap();
     assert_eq!(manifest.chapters[0].path, "workbooks/BAB_01.xlsx");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn a_version_two_recipe_manifest_drives_geometry_and_generation_flags() {
-    let dir = temp_dir("compile-v2-recipe");
-    workbook(&dir, "a.xlsx");
-    let brs = serde_json::to_value(super::super::profiles::ProfileManager::get_profile("bps_brs")).unwrap();
-    let manifest: ProjectManifest = serde_json::from_value(serde_json::json!({
-        "version": 2,
-        "publicationTitle": "BRS Kabupaten",
-        "bilingual": true,
-        "chapters": [{"chapter": 1, "path": "a.xlsx", "title": "A"}],
-        "profile": "bps_brs",
-        "profileData": brs,
-        "generateSettings": {"tableStyle": 2},
-        "toc": {"lists": []},
-    }))
-    .unwrap();
-
-    // The embedded profile supplies the geometry when the manifest left the margins at the default.
-    let plan = CompilePlan::from_manifest(&dir.join("project.json"), manifest).unwrap();
-    assert_eq!(plan.manifest.document.margins_mm.top, 18.0, "the BRS profile's margin is applied from profileData");
-    assert!(plan.manifest.document.facing_pages, "BRS prints recto-verso");
-
-    // The compile's panel state follows the profile, then the settings block, then the manifest.
-    let job = CompileJob::new(plan);
-    let defaults = PubgenState::default();
-    assert_eq!(job.base.active_profile_id, "bps_brs", "the embedded profile is the compile's profile");
-    assert_eq!(job.base.cover_style, 0, "the manifest's cover style beat the BRS profile's 13");
-    assert_eq!(job.base.card2_style, 2, "generateSettings has the final word on the panel fields it names");
-    assert_eq!(job.base.hf_style, defaults.hf_style, "settings the block does not name fall back to the panel default");
-    assert!(job.base.bilingual_output, "the manifest's bilingual switch stays authoritative");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn a_version_one_manifest_compiles_exactly_as_before() {
-    let dir = temp_dir("compile-v1-compat");
-    workbook(&dir, "a.xlsx");
-    let manifest: ProjectManifest = serde_json::from_value(serde_json::json!({
-        "publicationTitle": "Old File",
-        "chapters": [{"chapter": 1, "path": "a.xlsx", "title": "A"}],
-        "profile": "bps_brs",
-        "toc": {"lists": []},
-    }))
-    .unwrap();
-    assert_eq!(manifest.version, 1);
-    let plan = CompilePlan::from_manifest(&dir.join("project.json"), manifest).unwrap();
-    let job = CompileJob::new(plan);
-    let default = PubgenState::default();
-    assert_eq!(job.base.active_profile_id, default.active_profile_id, "a v1 file never applies the profile to the panel state");
-    assert_eq!(job.base.card2_style, default.card2_style);
-    assert_eq!(job.base.card2_table_footer, default.card2_table_footer);
-    assert_eq!(job.base.hf_style, default.hf_style);
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn a_finished_compile_writes_the_page_plan_back_into_the_manifest() {
-    let dir = temp_dir("compile-page-plan");
-    workbook(&dir, "c1.xlsx");
-    let manifest_path = dir.join("project.json");
-    std::fs::write(
-        &manifest_path,
-        r#"{"publicationTitle":"Plan","chapters":[{"chapter":1,"path":"c1.xlsx","title":"Satu"}],
-                "cover":{"style":0,"includeInside":false,"includeBack":true},"toc":{"lists":[]}}"#,
-    )
-    .unwrap();
-    let mut plan = CompilePlan::load(&manifest_path).unwrap();
-    let catalog = catalog(&dir, "c1", "Tabel,01.01,Suku Bangsa,\nTabel,01.02,Penduduk,\n");
-    plan.chapters.get_mut(0).unwrap().source = ChapterSource::Catalog { catalog, tables: Vec::new() };
-
-    let mut app = app();
-    let report = CompileJob::new(plan).run_all(&mut app).unwrap();
-
-    let saved: ProjectManifest = serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
-    assert_eq!(saved.version, 2, "the auto-update stamps the recipe version");
-    assert_eq!(saved.page_plan.len(), report.pages, "one entry per page of the document");
-    assert_eq!(saved.page_plan[0].kind, "frontCover");
-    assert_eq!(saved.page_plan[0].page, 1);
-    let table = saved.page_plan.iter().find(|e| e.kind == "table").expect("the catalog's table rows are planned");
-    assert_eq!(table.number, "01.01");
-    assert_eq!(table.title, "Suku Bangsa");
-    assert_eq!(table.chapter, 1);
-    assert_eq!(table.source, "c1_catalog.csv", "the plan names the file the rows were read from");
-    assert!(saved.page_plan.iter().any(|e| e.kind == "backCover"), "the back cover is planned");
-    assert!(saved.page_plan.windows(2).all(|w| w[0].page < w[1].page), "the plan runs page 1 to the last");
-    assert_eq!(saved.page_plan.last().map(|e| e.page), Some(report.pages));
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn saving_a_project_stamps_the_version_two_recipe() {
-    let dir = temp_dir("save-recipe");
-    workbook(&dir, "a.xlsx");
-    let manifest_path = dir.join("pubgen_project.json");
-    std::fs::write(&manifest_path, r#"{"publicationTitle":"Demo","chapters":[{"chapter":1,"path":"a.xlsx"}]}"#).unwrap();
-
-    let ctx = egui::Context::default();
-    let mut app = app();
-    app.egui_ctx = Some(ctx.clone());
-    open_project(&mut app, &serde_json::json!({"path": manifest_path.to_string_lossy()})).unwrap();
-    crate::dock::pubgen::with_state(&ctx, |st| {
-        st.apply_profile(super::super::profiles::ProfileManager::get_profile("corporate_annual"), true);
-        st.card2_placement = 1;
-    });
-
-    save_project_to(&mut app, &manifest_path.to_string_lossy()).unwrap();
-    let saved: ProjectManifest = serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
-    assert_eq!(saved.version, 2);
-    assert_eq!(saved.profile_data.as_ref().map(|p| p.id.as_str()), Some("corporate_annual"), "the full profile rides along");
-    let settings = saved.generate_settings.as_ref().expect("the panel's generation settings are saved");
-    assert_eq!(settings.table_style, 3, "the corporate profile's horizontal-rules style");
-    assert_eq!(settings.placement, 1);
-
-    // Reopening restores the recipe, including a custom profile's definition.
-    let job = CompileJob::new(CompilePlan::load(&manifest_path).unwrap());
-    assert_eq!(job.base.card2_style, 3, "the saved recipe drives the next compile");
     std::fs::remove_dir_all(&dir).ok();
 }
 

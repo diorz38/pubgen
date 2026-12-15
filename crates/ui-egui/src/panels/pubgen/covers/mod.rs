@@ -7,16 +7,14 @@ pub(crate) mod tests;
 
 pub(crate) use brs_and_ai::{CoverTextStyle, add_cover_text_frame, ai_cover_aspect, ai_cover_output_dir, ai_cover_output_path, apply_ai_cover_front};
 pub use brs_and_ai::{
-    apply_ai_cover_batch_item, apply_ai_cover_result, execute_generate_brs_back_cover, execute_generate_brs_front_and_point, format_indonesian_date,
-    format_indonesian_month_year, trigger_generate_cover, trigger_generate_cover_batch_confirmed,
+    apply_ai_cover_batch_item, apply_ai_cover_result, format_indonesian_date, format_indonesian_month_year, trigger_generate_cover,
+    trigger_generate_cover_batch_confirmed,
 };
 #[cfg(test)]
-pub(crate) use brs_and_ai::{apply_cover_map_overlay, execute_generate_brs_cover, execute_generate_cover, get_cover_page_dimensions};
+pub(crate) use brs_and_ai::{apply_cover_map_overlay, execute_generate_brs_back_cover, execute_generate_cover, get_cover_page_dimensions};
+pub use render::{ensure_back_cover_at_end, find_back_cover_page};
 #[cfg(test)]
-pub(crate) use render::is_cover_page;
-pub use render::{
-    ensure_back_cover_at_end, execute_generate_back_cover, execute_generate_front_cover, execute_generate_inside_cover, find_back_cover_page,
-};
+pub(crate) use render::{execute_generate_back_cover, is_cover_page};
 pub(crate) use render::{find_existing_covers, replace_existing_covers};
 
 use super::{DesignApp, PubgenState, Value, json};

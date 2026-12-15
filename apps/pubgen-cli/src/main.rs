@@ -1,10 +1,12 @@
 //! Headless DesignCraft publication compiler.
 //!
 //! ```text
+//! pubgen-cli build <PROJECT.pubgen> [OPTIONS]
 //! pubgen-cli compile <MANIFEST> [OPTIONS]
 //! pubgen-cli info <MANIFEST>
 //! pubgen-cli validate <MANIFEST>
 //! pubgen-cli translate <PROJECT.pubgen> [OPTIONS]
+//! pubgen-cli catalog <PROJECT.pubgen> --catalog <FILE.csv> [--write] [--json]
 //! pubgen-cli profiles
 //! pubgen-cli --version
 //! ```
@@ -18,6 +20,9 @@ use std::time::{Duration, Instant};
 
 use designcraft_translate::mask::{mask as mask_text, unmask_tolerant};
 use designcraft_translate::{Lang, OnlineTranslator};
+use pubgen_compile::{BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, report_to_json};
+use pubgen_core::catalog::{CatalogMapping, CatalogRole};
+use pubgen_core::csv_matrix::{detect_delimiter, parse_csv_content_with_delim};
 use pubgen_core::glossary_fix;
 use pubgen_core::translation::{TmEntry, TmOrigin, TranslationMemory, now_stamp};
 use pubgen_core::translation_units::{TransUnit, collect_units};
@@ -29,12 +34,31 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 const USAGE: &str = "\
-usage: pubgen-cli compile <MANIFEST> [OPTIONS]
+usage: pubgen-cli build <PROJECT.pubgen> [OPTIONS]
+       pubgen-cli compile <MANIFEST> [OPTIONS]
        pubgen-cli info <MANIFEST>
        pubgen-cli validate <MANIFEST>
        pubgen-cli translate <PROJECT.pubgen> [OPTIONS]
+       pubgen-cli catalog <PROJECT.pubgen> --catalog <FILE.csv> [--write] [--json]
        pubgen-cli profiles
        pubgen-cli --version
+
+Build options (headless, no designcraft binary):
+  --out <DIR>                Directory for the artifacts (default: dist)
+  --no-pdf                   Do not export a PDF
+  --no-document              Do not save the .designcraft document
+  --epub                     Also write a reflowable EPUB beside the PDF
+  --html                     Also write the self-contained HTML page beside the PDF
+  --standard <NAME>          PDF standard: x4 (default), x1a, a2b or none
+  --bleed-mm <MM>            Document bleed in millimetres (default: 3; 0 disables bleed and marks)
+  --no-marks                 Do not write printer's marks
+  --compress-images          Let the engine downsample images
+  --tagged                   Write a tagged (structured) PDF
+  --digital                  Digital profile: 150 ppi floor instead of 300
+  --strict                   Stop before writing anything when the preflight reports an error
+  --allow-preflight-errors   Exit 0 even when the preflight reports an error
+  --json                     Print the compile report as JSON on stdout
+  --report <PATH>            Also write the compile report JSON to this path
 
 Compile options:
   --pdf <PATH>               Export PDF to specified path
@@ -44,6 +68,12 @@ Compile options:
   --designcraft-exe <PATH>   Explicit path to pubgen-enabled designcraft binary
   --timeout <SECONDS>        Connection/compile timeout in seconds (default: 30)
   --profile <PROFILE_ID>     Override publication profile (bps_brs, bps_dda, generic_book, generic_report)
+
+Catalog options:
+  --catalog <PATH>           The catalog CSV/TSV whose header row names the columns
+  --write                    Store the derived mapping in the container's manifest
+  --force                    With --write, accept losing entries the writer does not model
+  --json                     Print the derived mapping as JSON on stdout
 
 Translate options:
   --provider <NAME>          groq, custom or local (offline is not built into this CLI)
@@ -62,12 +92,14 @@ fn main() {
             println!("pubgen-cli {}", env!("CARGO_PKG_VERSION"));
             0
         }
+        Some("build") => report(run_build(&args[1..])),
         Some("compile") => report(run_compile(&args[1..])),
         Some("info") => report(run_info(&args[1..])),
         Some("validate") => report(run_validate(&args[1..])),
         Some("translate") => {
             report(parse_translate_args(&args[1..]).and_then(|translate| run_translate(&translate)).and_then(print_translate_report))
         }
+        Some("catalog") => report(run_catalog(&args[1..])),
         Some("profiles") => report(run_profiles()),
         _ => {
             eprintln!("{USAGE}");
@@ -77,12 +109,50 @@ fn main() {
     std::process::exit(code);
 }
 
-fn report(r: Result<(), String>) -> i32 {
+/// Why a command stopped, and the exit code that says so.
+enum CliError {
+    /// Anything that is not a preflight verdict.
+    Fail(String),
+    /// The preflight gate: errors, or the warnings `--strict` turns into errors (exit 2).
+    Preflight(String),
+}
+
+impl CliError {
+    fn code(&self) -> i32 {
+        match self {
+            Self::Fail(_) => 1,
+            Self::Preflight(_) => 2,
+        }
+    }
+}
+
+impl std::fmt::Display for CliError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Fail(message) | Self::Preflight(message) => write!(f, "{message}"),
+        }
+    }
+}
+
+impl From<String> for CliError {
+    fn from(message: String) -> Self {
+        Self::Fail(message)
+    }
+}
+
+impl From<&str> for CliError {
+    fn from(message: &str) -> Self {
+        Self::Fail(message.to_string())
+    }
+}
+
+fn report<E: Into<CliError>>(r: Result<(), E>) -> i32 {
     match r {
         Ok(()) => 0,
         Err(e) => {
+            let e = e.into();
             eprintln!("pubgen-cli: {e}");
-            1
+            e.code()
         }
     }
 }
@@ -144,8 +214,156 @@ fn parse_compile_options(args: &[String]) -> Result<CompileOptions, String> {
     Ok(opts)
 }
 
-/// `compile <MANIFEST> [OPTIONS]`.
+/// CLI options for the `build` command.
+struct BuildCliOptions {
+    project: Option<PathBuf>,
+    out_dir: PathBuf,
+    pdf: bool,
+    epub: bool,
+    html: bool,
+    document: bool,
+    strict: bool,
+    allow_preflight_errors: bool,
+    json_output: bool,
+    report_path: Option<PathBuf>,
+    /// The print contract handed to the compiler. `PdfStandard` has no `Default`, so this struct
+    /// does not derive one either.
+    print: PrintOptions,
+}
+
+impl Default for BuildCliOptions {
+    fn default() -> Self {
+        Self {
+            project: None,
+            out_dir: PathBuf::from("dist"),
+            pdf: true,
+            epub: false,
+            html: false,
+            document: true,
+            strict: false,
+            allow_preflight_errors: false,
+            json_output: false,
+            report_path: None,
+            print: PrintOptions::default(),
+        }
+    }
+}
+
+/// `build <PROJECT.pubgen> [OPTIONS]`: compile a publication with no GUI binary.
+fn run_build(args: &[String]) -> Result<(), CliError> {
+    let mut opts = BuildCliOptions::default();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" | "--output-dir" => {
+                i = i.saturating_add(1);
+                let dir = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--out needs a directory")?;
+                opts.out_dir = PathBuf::from(dir);
+            }
+            "--no-pdf" => opts.pdf = false,
+            "--epub" => opts.epub = true,
+            "--html" => opts.html = true,
+            "--no-document" => opts.document = false,
+            "--standard" => {
+                i = i.saturating_add(1);
+                let name = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--standard needs x4, x1a, a2b or none")?;
+                opts.print.standard =
+                    PdfStandard::parse(name).ok_or_else(|| CliError::Fail(format!("--standard {name}: expected x4, x1a, a2b or none")))?;
+            }
+            "--bleed-mm" => {
+                i = i.saturating_add(1);
+                let mm = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--bleed-mm needs a number of millimetres")?;
+                opts.print.bleed_mm = mm.parse::<f64>().map_err(|_| CliError::Fail(format!("--bleed-mm {mm}: expected a number")))?;
+            }
+            "--no-marks" => opts.print.marks = false,
+            "--compress-images" => opts.print.compress_images = true,
+            "--tagged" => opts.print.tagged = true,
+            "--digital" => opts.print.digital = true,
+            "--strict" => opts.strict = true,
+            "--allow-preflight-errors" => opts.allow_preflight_errors = true,
+            "--json" => opts.json_output = true,
+            "--report" => {
+                i = i.saturating_add(1);
+                let path = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--report needs a path")?;
+                opts.report_path = Some(PathBuf::from(path));
+            }
+            a if a.starts_with('-') => return Err(CliError::Fail(format!("unknown option {a}"))),
+            a if opts.project.is_none() => opts.project = Some(PathBuf::from(a)),
+            a => return Err(CliError::Fail(format!("unexpected argument {a}"))),
+        }
+        i = i.saturating_add(1);
+    }
+
+    let project = opts.project.ok_or("missing PROJECT.pubgen")?;
+    if !project.is_file() {
+        return Err(CliError::Fail(format!("{}: no such file", project.display())));
+    }
+
+    let started = Instant::now();
+    let build = BuildOptions {
+        out_dir: opts.out_dir.clone(),
+        export_pdf: opts.pdf,
+        export_epub: opts.epub,
+        export_html: opts.html,
+        save_document: opts.document,
+        strict: opts.strict,
+        fixed_now: None,
+        print: opts.print.clone(),
+    };
+    let report = match build_project(&project, &build) {
+        Ok(report) => report,
+        // `strict` is the only preflight verdict that stops the compiler before it writes anything.
+        Err(BuildError::Preflight(message)) => {
+            if opts.allow_preflight_errors {
+                eprintln!("pubgen-cli: preflight: {message} (allowed)");
+                return Ok(());
+            }
+            return Err(CliError::Preflight(message));
+        }
+        Err(e) => return Err(CliError::Fail(e.to_string())),
+    };
+
+    let json = report_to_json(&report).map_err(|e| e.to_string())?;
+    if let Some(path) = &opts.report_path {
+        std::fs::write(path, &json).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    if opts.json_output {
+        println!("{json}");
+    } else {
+        let elapsed = if report.elapsed_ms == 0 { started.elapsed().as_millis() as u64 } else { report.elapsed_ms };
+        println!("built {} in {} ms: {} pages, {} chapters [{}]", project.display(), elapsed, report.pages, report.chapters.len(), report.status);
+        if let Some(doc) = &report.outputs.document {
+            println!("  document: {doc}");
+        }
+        if let Some(pdf) = &report.outputs.pdf {
+            println!("  pdf: {pdf}");
+        }
+        for w in &report.warnings {
+            eprintln!("  warning: {w}");
+        }
+        for d in &report.diagnostics {
+            eprintln!("  {:?}: [{}] {}", d.severity, d.stage, d.message);
+        }
+        for e in &report.errors {
+            eprintln!("  error: {e}");
+        }
+    }
+
+    if !report.errors.is_empty() && !opts.allow_preflight_errors {
+        return Err(CliError::Preflight(format!("preflight reported {} error(s); see above or --allow-preflight-errors", report.errors.len())));
+    }
+    // A strict build also fails on warnings the executor and the export produce after the
+    // compiler's own preflight gate.
+    if opts.strict && !opts.allow_preflight_errors && (!report.warnings.is_empty() || report.status == "partial") {
+        return Err(CliError::Preflight(format!("--strict: {} warning(s), status {}", report.warnings.len(), report.status)));
+    }
+    Ok(())
+}
+
+/// `compile <MANIFEST> [OPTIONS]`: the legacy manifest path. It needs a running designcraft
+/// binary, so it is deprecated in favour of `build <PROJECT.pubgen>`, which compiles in-process.
 fn run_compile(args: &[String]) -> Result<(), String> {
+    eprintln!("pubgen-cli: compile is deprecated; use: pubgen-cli build <PROJECT.pubgen> [--out DIR]");
     let opts = parse_compile_options(args)?;
     let manifest = opts.manifest.ok_or("missing MANIFEST (pubgen_project.json)")?;
     if !manifest.is_file() {
@@ -312,6 +530,162 @@ fn run_profiles() -> Result<(), String> {
             prof.geometry.margin_right_mm,
             if prof.geometry.facing_pages { "Yes" } else { "No" },
         );
+    }
+    Ok(())
+}
+
+/// Header names that name the three roles the legacy GUI read by position (its catalog columns 0/1/2).
+const POSITIONAL_ROLE_ALIASES: &[(CatalogRole, &[&str])] =
+    &[(CatalogRole::Kind, &["type", "kind", "jenis"]), (CatalogRole::Number, &["number", "no", "nomor"]), (CatalogRole::Title, &["title", "judul"])];
+
+/// The member names a container holds, so a rewrite can be measured against the original.
+fn container_entries(path: &Path) -> Result<Vec<String>, CliError> {
+    let file = std::fs::File::open(path).map_err(|e| CliError::Fail(format!("{}: {e}", path.display())))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| CliError::Fail(format!("{}: {e}", path.display())))?;
+    let mut names = Vec::new();
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index).map_err(|e| CliError::Fail(format!("{}: {e}", path.display())))?;
+        let name = entry.name().map_err(|e| CliError::Fail(format!("{}: {e}", path.display())))?;
+        names.push(name.to_string());
+    }
+    Ok(names)
+}
+/// CLI options for the `catalog` command.
+struct CatalogArgs {
+    project: PathBuf,
+    catalog: PathBuf,
+    write: bool,
+    force: bool,
+    json: bool,
+}
+
+fn parse_catalog_args(args: &[String]) -> Result<CatalogArgs, String> {
+    let mut project: Option<PathBuf> = None;
+    let mut catalog: Option<PathBuf> = None;
+    let mut write = false;
+    let mut force = false;
+    let mut json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--catalog" => {
+                i = i.saturating_add(1);
+                catalog = Some(PathBuf::from(option_value(args, i, "--catalog")?));
+            }
+            "--write" => write = true,
+            "--force" => force = true,
+            "--json" => json = true,
+            a if a.starts_with('-') => return Err(format!("unknown option {a}")),
+            a if project.is_none() => project = Some(PathBuf::from(a)),
+            a => return Err(format!("unexpected argument {a}")),
+        }
+        i = i.saturating_add(1);
+    }
+    Ok(CatalogArgs {
+        project: project.ok_or("missing PROJECT (.pubgen)")?,
+        catalog: catalog.ok_or("missing --catalog <FILE.csv or FILE.tsv>")?,
+        write,
+        force,
+        json,
+    })
+}
+
+/// `catalog`: derive an explicit catalog mapping from a catalog CSV's header row and, with `--write`,
+/// store it in the container's manifest (roadmap M3 W3.4).
+///
+/// The mapping is printed either way, and the roles the headers did not name are printed as warnings:
+/// a derived mapping nobody sees is the silent guessing the explicit schema exists to remove.
+fn run_catalog(args: &[String]) -> Result<(), CliError> {
+    let opts = parse_catalog_args(args)?;
+    let bytes = std::fs::read(&opts.catalog).map_err(|e| CliError::Fail(format!("{}: {e}", opts.catalog.display())))?;
+    let text = String::from_utf8(bytes).map_err(|_| CliError::Fail(format!("{}: not UTF-8 text", opts.catalog.display())))?;
+    let rows = parse_csv_content_with_delim(&text, detect_delimiter(&text));
+    let headers = rows.first().cloned().unwrap_or_default();
+    if headers.is_empty() {
+        return Err(CliError::Fail(format!("{}: no header row", opts.catalog.display())));
+    }
+    let (mut mapping, warnings) = CatalogMapping::from_headers(&headers);
+    for (role, aliases) in POSITIONAL_ROLE_ALIASES {
+        if mapping.get(*role).is_some() {
+            continue;
+        }
+        let found = headers.iter().find(|header| {
+            let header = header.trim();
+            aliases.iter().any(|alias| header.eq_ignore_ascii_case(alias))
+        });
+        if let Some(header) = found {
+            mapping.set(*role, header.clone());
+        }
+    }
+    let unresolved: Vec<&str> = CatalogRole::REQUIRED.iter().filter(|role| mapping.get(**role).is_none()).map(|role| role.as_str()).collect();
+    let missing_optional: Vec<&str> = CatalogRole::ALL
+        .iter()
+        .filter(|role| !CatalogRole::REQUIRED.contains(role) && mapping.get(**role).is_none())
+        .map(|role| role.as_str())
+        .collect();
+    if !unresolved.is_empty() {
+        eprintln!("pubgen-cli: {} required column(s) are not in {}: {}", unresolved.len(), opts.catalog.display(), unresolved.join(", "));
+    }
+    if !missing_optional.is_empty() && !opts.json {
+        eprintln!("pubgen-cli: optional column(s) this catalog does not have: {}", missing_optional.join(", "));
+    }
+    let mut dropped: Vec<String> = Vec::new();
+    if opts.write {
+        let before = container_entries(&opts.project)?;
+        let mut opened = pubgen_core::open_pubgen(&opts.project).map_err(|e| CliError::Fail(format!("{}: {e}", opts.project.display())))?;
+        opened.manifest.catalog = Some(mapping.clone());
+        // Write beside the container first: `save_pubgen` models only the parts it knows, so the
+        // rewrite has to be measured against the original before it replaces it.
+        let staged = opts.project.with_extension("pubgen.new");
+        pubgen_core::save_pubgen(&staged, &opened.manifest, &opened.metadata, &opened.glossary, &opened.tm, &opened.content)
+            .map_err(|e| CliError::Fail(format!("{}: {e}", staged.display())))?;
+        let after = container_entries(&staged)?;
+        dropped = before.into_iter().filter(|name| !after.contains(name)).collect();
+        if !dropped.is_empty() && !opts.force {
+            let _ = std::fs::remove_file(&staged);
+            return Err(CliError::Fail(format!(
+                "{}: this rewrite would drop {} entr{} the container holds but `save_pubgen` does not model ({}); copy the project first and pass --force to accept that, or import the catalog by hand",
+                opts.project.display(),
+                dropped.len(),
+                if dropped.len() == 1 { "y" } else { "ies" },
+                dropped.join(", ")
+            )));
+        }
+        if !dropped.is_empty() {
+            eprintln!(
+                "pubgen-cli: warning: dropped {} legacy entr{} the writer does not model: {}",
+                dropped.len(),
+                if dropped.len() == 1 { "y" } else { "ies" },
+                dropped.join(", ")
+            );
+        }
+        std::fs::rename(&staged, &opts.project).map_err(|e| CliError::Fail(format!("{}: {e}", opts.project.display())))?;
+    }
+    if opts.json {
+        println!(
+            "{}",
+            json!({
+                "project": opts.project.display().to_string(),
+                "catalog": opts.catalog.display().to_string(),
+                "written": opts.write,
+                "mapping": mapping,
+                "warnings": warnings,
+                "unresolved": unresolved,
+                "dropped": dropped,
+            })
+        );
+    } else {
+        println!(
+            "{}: {} column(s) mapped{}",
+            opts.catalog.display(),
+            mapping.len(),
+            if opts.write { format!(", written into {}", opts.project.display()) } else { String::new() }
+        );
+        for role in CatalogRole::ALL {
+            if let Some(header) = mapping.get(role) {
+                println!("  {:<12} <- {header}", role.as_str());
+            }
+        }
     }
     Ok(())
 }
@@ -629,7 +1003,7 @@ mod tests {
     /// units (title, headers, row labels), the shape the GUI's translation stage consumes.
     fn write_fixture_package(path: &Path) {
         use pubgen_core::workspace::{CardKind, CardScope, Language, PageLayout, ProjectManifest, PublicationCard, PublicationMetadata};
-        let manifest = ProjectManifest { format_version: 1, name: "CLI translate".into(), template: false, slots: Vec::new() };
+        let manifest = ProjectManifest { format_version: 1, name: "CLI translate".into(), template: false, slots: Vec::new(), catalog: None };
         let metadata = PublicationMetadata {
             profile_id: "bps_dda".into(),
             layout: PageLayout::Single,

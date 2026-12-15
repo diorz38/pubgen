@@ -1,0 +1,41 @@
+# Publication Generator checks: the two crates that carry the publication pipeline, on both
+# platforms a release ships to. The suite gate (ci.yml) covers the whole workspace on Linux only,
+# so this is where the Windows leg of the pubgen crates lives (roadmap M0, W0.1).
+name: PubGen
+
+on:
+  push:
+    branches: [main, pgs-dev]
+  pull_request:
+    paths:
+      - crates/pubgen-compile/**
+      - crates/pubgen-core/**
+      - apps/pubgen-cli/**
+      - .github/workflows/pubgen.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels its older run.
+concurrency:
+  group: pubgen-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pubgen:
+    # Same shared gate as ci.yml, narrowed to the pubgen crates and widened to Windows.
+    # Tracks @main so suite-wide CI fixes reach every app without a PR in each repository.
+    uses: storytold/craft-common-actions/.github/workflows/gate.yml@main
+    with:
+      os: '["ubuntu-24.04", "windows-latest"]'
+      # Same craft-fonts commit as ci.yml and release.yml.
+      craft-fonts-ref: b076417b5880bd4154bd22f00695b1d28c6bea83
+      command: >-
+        cargo test -p pubgen-compile -p pubgen-core -p pubgen-cli &&
+        cargo run -p pubgen-cli --bin pgs-cli -- build crates/pubgen-compile/tests/it/fixtures/brs-mini/brs-mini.pubgen --out target/ci-validate-pdf --no-document &&
+        cargo run -p designcraft-cli -- validate-pdf target/ci-validate-pdf/brs-mini.pdf
+      lint-command: cargo clippy -p pubgen-compile -p pubgen-core -p pubgen-cli --all-targets -- -D warnings
+      packages: >-
+        pkg-config libfontconfig1-dev libfreetype-dev
+      timeout-minutes: 45

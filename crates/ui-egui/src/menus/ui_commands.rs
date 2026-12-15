@@ -204,6 +204,12 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     #[cfg(feature = "pubgen")]
     ("pubgen.dualLanguage", "Dual Language Mode", Some("Ctrl+Shift+L"), "{} — toggle bilingual (ID/EN) output"),
     #[cfg(feature = "pubgen")]
+    ("pg_view_dc", "DesignCraft Layout Studio", Some("Ctrl+1"), "{} — switch to the DesignCraft layout studio"),
+    #[cfg(feature = "pubgen")]
+    ("pg_view_orch", "Publication Orchestrator", Some("Ctrl+2"), "{} — switch to the Publication Orchestrator card grid"),
+    #[cfg(feature = "pubgen")]
+    ("pg_view_wb", "Content Workbook", Some("Ctrl+3"), "{} — switch to the Content Workbook"),
+    #[cfg(feature = "pubgen")]
     ("window.pubgenPanel", "PubGen Panel", None, "{} — show or hide the PubGen panel (Window panel toggle, like every other panel)"),
     ("app.palette", "Quick Apply…", Some("Cmd+Return"), "{} — search styles and commands"),
     ("app.preferences", "Preferences…", Some("Cmd+K"), "{}"),

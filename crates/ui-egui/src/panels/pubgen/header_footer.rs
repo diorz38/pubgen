@@ -526,6 +526,15 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
 
         // Eye preview button
         let (thumb_icon_rect, thumb_resp) = ui.allocate_exact_size(vec2(22.0, 20.0), Sense::click());
+        // W5.2: the eye is a button; a screen reader hears the style it previews. Named before the
+        // hover moves the Response.
+        thumb_resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                crate::i18n::tr(&app.ui.language, "Header/footer preview: {style}").replace("{style}", &cur_style),
+            )
+        });
         let icon_hovered = thumb_resp.hovered();
         ui.painter().rect_filled(thumb_icon_rect, 3.0, if icon_hovered { t.accent } else { t.panel });
         ui.painter().rect_stroke(thumb_icon_rect, 3.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Outside);

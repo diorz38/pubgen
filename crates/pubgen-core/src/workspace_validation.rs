@@ -40,6 +40,7 @@ impl WorkspaceDraft {
                 name: project_name,
                 template: false,
                 slots: Vec::new(),
+                catalog: None,
             },
             metadata: report.metadata,
             glossary: crate::workspace::Glossary::default(),

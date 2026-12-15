@@ -241,6 +241,7 @@ pub fn opened_project_from_ingest_v3(project_name: String, report: crate::excel:
             name: project_name,
             template: false,
             slots: Vec::new(),
+            catalog: None,
         },
         metadata: report.metadata,
         glossary: crate::workspace::Glossary::default(),
@@ -329,7 +330,7 @@ mod tests {
         content.text.push(("rtf/R01.rtf".into(), br"{\rtf1{\pard\qj Ulasan bab satu.\par}}".to_vec()));
 
         let mut opened = OpenedProject {
-            manifest: ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "Mig".into(), template: false, slots: vec![] },
+            manifest: ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "Mig".into(), template: false, slots: vec![], catalog: None },
             metadata: PublicationMetadata {
                 profile_id: "bps_dda".into(),
                 layout: PageLayout::Double,

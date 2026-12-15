@@ -350,8 +350,8 @@ fn test_card_kind_map_chart_and_rule_based_defaults() {
     assert_eq!(card.map_chart_type, "Choropleth");
     assert!(card.map_show_labels);
     assert!(card.map_show_legend);
-    assert_eq!(card.tag1, "Peta Tematik");
-    assert_eq!(card.tag2, "Halaman Baru");
+    assert_eq!(card.tag1, "Map Chart");
+    assert_eq!(card.tag2, "New Page");
 }
 
 #[test]
@@ -938,22 +938,22 @@ fn test_dynamic_dda_page_structure_cards() {
         // DIV must be Divider (Pembatas)
         let div_card = state.cards.iter().find(|c| c.chapter_id == "DIV").expect("DIV card exists");
         assert_eq!(div_card.kind, CardKind::Divider);
-        assert_eq!(div_card.tag1, "Pembatas");
+        assert_eq!(div_card.tag1, "Divider");
 
         // R02 must be Paragraph (Narrative)
         let r02_card = state.cards.iter().find(|c| c.chapter_id == "R02").expect("R02 card exists");
         assert_eq!(r02_card.kind, CardKind::Narrative);
-        assert_eq!(r02_card.tag1, "Paragraf");
+        assert_eq!(r02_card.tag1, "Paragraph");
 
         // 02_01 must be Table
         let t02_card = state.cards.iter().find(|c| c.chapter_id == "02_01").expect("02_01 card exists");
         assert_eq!(t02_card.kind, CardKind::Table);
-        assert_eq!(t02_card.tag1, "Tabel");
+        assert_eq!(t02_card.tag1, "Table");
 
         // C02_01 must be Image (Gambar) because file has C02_01.png and table/chart_type are empty
         let c02_card = state.cards.iter().find(|c| c.chapter_id == "C02_01").expect("C02_01 card exists");
         assert_eq!(c02_card.kind, CardKind::Image);
-        assert_eq!(c02_card.tag1, "Gambar");
+        assert_eq!(c02_card.tag1, "Image");
         assert!(c02_card.title.contains("Panjang Jalan"));
 
         // Verify end-to-end page generation produces DDA layout, not BRS
@@ -1288,7 +1288,7 @@ fn test_toc_card_layout_style_roundtrip_and_settings() {
     let mut toc_card = PublicationCard::new_with(CardKind::Toc, "Daftar Tabel", "List of Tables", "Manual", 3, true);
     toc_card.toc_style = "TOC Table".into();
     toc_card.toc_layout_style = 1; // TablePage (BPS Catalog)
-    toc_card.toc_columns = "2 Kolom".into();
+    toc_card.toc_columns = "2 column".into();
     toc_card.toc_hanging_indent = true;
     toc_card.toc_include_self = true;
     toc_card.toc_pair_bilingual = true;
@@ -1299,7 +1299,7 @@ fn test_toc_card_layout_style_roundtrip_and_settings() {
 
     assert_eq!(meta_card.settings.get("toc_style").and_then(|v| v.as_str()), Some("TOC Table"));
     assert_eq!(meta_card.settings.get("toc_layout_style").and_then(|v| v.as_u64()), Some(1));
-    assert_eq!(meta_card.settings.get("toc_columns").and_then(|v| v.as_str()), Some("2 Kolom"));
+    assert_eq!(meta_card.settings.get("toc_columns").and_then(|v| v.as_str()), Some("2 column"));
     assert_eq!(meta_card.settings.get("toc_hanging_indent").and_then(|v| v.as_bool()), Some(true));
     assert_eq!(meta_card.settings.get("toc_include_self").and_then(|v| v.as_bool()), Some(true));
     assert_eq!(meta_card.settings.get("toc_pair_bilingual").and_then(|v| v.as_bool()), Some(true));
@@ -1320,7 +1320,7 @@ fn test_toc_card_layout_style_roundtrip_and_settings() {
     let res_card = &restored_state.cards[0];
     assert_eq!(res_card.toc_style, "TOC Table");
     assert_eq!(res_card.toc_layout_style, 1, "toc_layout_style must be preserved as 1 (TablePage)");
-    assert_eq!(res_card.toc_columns, "2 Kolom");
+    assert_eq!(res_card.toc_columns, "2 column");
     assert!(res_card.toc_hanging_indent);
     assert!(res_card.toc_include_self);
     assert!(res_card.toc_pair_bilingual);
@@ -2166,4 +2166,188 @@ fn card_kind_default_tag_is_non_empty_for_every_kind() {
         let card = PublicationCard::new_with(kind, "Title", "", "Manual", 1, true);
         assert_eq!(card.tag1, kind.default_tag());
     }
+}
+
+/// A1.5 / S5: the GUI compile (`generate_from_workspace`) and the headless compiler
+/// (`pubgen_compile::execute_project`) run the same implementation and produce matching pages
+/// and stories for the same workspace.
+#[test]
+fn gui_workspace_and_headless_compiler_produce_matching_pages_and_stories() {
+    let csv = b"Wilayah,Nilai\nJawa Barat,72.4\nIndonesia,70.1\n".to_vec();
+    let mut state = OrchestratorWorkspaceState {
+        selected_profile: "bps_brs".into(),
+        doc_language: "Indonesian".into(),
+        meta_title: "Uji Paritas".into(),
+        ..Default::default()
+    };
+    state.cards.clear();
+    let mut div = PublicationCard::new_with(CardKind::Divider, "Bab 01 Geografi", "", "", 1, true);
+    div.chapter_id = "DIV1".into();
+    let mut tbl = PublicationCard::new_with(CardKind::Table, "Tabel 1.1", "", "csv/T1.csv", 2, false);
+    tbl.chapter_id = "T1".into();
+    let mut chart = PublicationCard::new_with(CardKind::Chart, "Grafik 1.1", "", "csv/T1.csv", 3, true);
+    chart.chapter_id = "C1".into();
+    chart.chart_type = "Vertical Clustered Bar".into();
+    chart.chart_raw_data = String::from_utf8_lossy(&csv).into_owned();
+    state.cards.extend([div, tbl, chart]);
+    std::sync::Arc::make_mut(&mut state.cached_content).insert("csv/T1.csv".into(), csv);
+
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    let gui_res = generate_from_workspace(&mut app, &state);
+    assert!(gui_res.is_ok(), "GUI generate_from_workspace failed: {gui_res:?}");
+
+    let opened = crate::dock::pubgen::compile::workspace_to_opened_project(&state);
+    let stage = pubgen_compile::StagedProject::stage(&opened).expect("stage project");
+    let mut headless = pubgen_compile::HeadlessHost::new().with_fixed_now(0);
+    let headless_out = pubgen_compile::execute_project(&mut headless, &opened, &stage).expect("headless execute");
+
+    let gui_doc = &app.session.active().expect("GUI doc").doc;
+    let headless_doc = &headless.session().active().expect("headless doc").doc;
+    assert_eq!(gui_doc.page_count(), headless_out.pages, "GUI and headless page counts must match");
+    assert_eq!(gui_doc.page_count(), headless_doc.page_count(), "document page counts must match");
+
+    let mut gui_texts: Vec<String> = gui_doc.stories.values().map(|s| s.text.clone()).collect();
+    let mut headless_texts: Vec<String> = headless_doc.stories.values().map(|s| s.text.clone()).collect();
+    gui_texts.sort();
+    headless_texts.sort();
+    assert_eq!(gui_texts, headless_texts, "GUI and headless stories must match");
+}
+
+/// W4.4: the UI compile surfaces the same coded diagnostics and card IDs as `pubgen-cli build`.
+#[test]
+fn compile_workspace_with_diagnostics_surfaces_coded_fault_for_missing_asset() {
+    let mut state = OrchestratorWorkspaceState {
+        selected_profile: "bps_brs".into(),
+        doc_language: "Indonesian".into(),
+        meta_title: "Uji Diagnostik".into(),
+        ..Default::default()
+    };
+    state.cards.clear();
+    let mut img = PublicationCard::new_with(CardKind::Image, "Gambar Hilang", "", "assets/does_not_exist.png", 1, true);
+    img.chapter_id = "G_MISS".into();
+    state.cards.push(img);
+
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    let (_msg, diagnostics) = super::compile_modals::compile_workspace_with_diagnostics(&mut app, &state).expect("compile returns diagnostics");
+    assert!(
+        diagnostics.iter().any(|d| d.code == "input.missing" && d.card.as_deref() == Some("G_MISS")),
+        "expected input.missing diagnostic for card G_MISS, got: {diagnostics:?}"
+    );
+}
+
+/// What one frame announced through the live region.
+fn frame_announcements(ctx: &egui::Context) -> Vec<String> {
+    craft_ui_widgets::runtime::frame::take_output(ctx).announcements
+}
+
+/// Drives the compile-progress modal for `frames` frames and returns what its live region said.
+fn compile_modal_announcements(state: &mut OrchestratorWorkspaceState, frames: usize) -> Vec<String> {
+    let ctx = crate::test_window::context();
+    let t = Tokens::for_brightness(crate::theme::Brightness::MediumDark);
+    crate::theme::install_fonts(&ctx, "en");
+    crate::theme::apply(&ctx, &t);
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+
+    let mut said = Vec::new();
+    for _ in 0..frames {
+        let mut out = ctx.run_ui(Default::default(), |ctx| {
+            render_compile_progress_modal(&mut app, ctx, state, &t, "en");
+        });
+        out.textures_delta.clear();
+        said.extend(frame_announcements(&ctx));
+    }
+    said
+}
+
+/// W5.2: the compile finishes away from the keyboard's focus, so it is announced through the live region.
+#[test]
+fn a_finished_compile_is_announced_through_the_live_region() {
+    let mut state = OrchestratorWorkspaceState::default();
+    state.compile_progress = Some(CompileProgressState { status_text: "Building page preview cache…".into(), total_pages: 3, ..Default::default() });
+    let expected = crate::i18n::tr("en", "Publication ready: {pages} pages").replace("{pages}", "3");
+
+    let said = compile_modal_announcements(&mut state, 8);
+    assert!(said.iter().any(|text| text.contains(&expected)), "the finished compile is announced, got: {said:?}");
+}
+
+/// W5.2: a modal that stays open on a finished compile does not announce it again every frame.
+#[test]
+fn a_finished_compile_is_announced_only_once() {
+    let mut state = OrchestratorWorkspaceState::default();
+    state.compile_progress = Some(CompileProgressState { status_text: "Layout ready".into(), total_pages: 0, completed: true, ..Default::default() });
+    let expected = crate::i18n::tr("en", "Publication ready: {pages} pages").replace("{pages}", "0");
+
+    let said = compile_modal_announcements(&mut state, 6);
+    assert!(!said.iter().any(|text| text.contains(&expected)), "a compile that was already finished is not announced again, got: {said:?}");
+}
+
+/// Drives the safety guard for `frames` frames and returns what its live region said in each frame
+/// and whether egui held keyboard focus at the end of that frame.
+fn guard_frames(state: &mut OrchestratorWorkspaceState, frames: usize) -> (Vec<Vec<String>>, Vec<bool>) {
+    let ctx = crate::test_window::context();
+    let t = Tokens::for_brightness(crate::theme::Brightness::MediumDark);
+    crate::theme::install_fonts(&ctx, "en");
+    crate::theme::apply(&ctx, &t);
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+
+    let mut said = Vec::new();
+    let mut focused = Vec::new();
+    for _ in 0..frames {
+        let mut out = ctx.run_ui(Default::default(), |ctx| {
+            render_guard_dialog(&mut app, ctx, state, &t, "en");
+        });
+        out.textures_delta.clear();
+        // The status node keeps an announcement for a while, so the frame's own output is what says
+        // whether the guard announced in that frame.
+        said.push(frame_announcements(&ctx));
+        focused.push(ctx.memory(|mem| mem.focused()).is_some());
+    }
+    (said, focused)
+}
+
+/// W5.2: the guard opens away from the keyboard's focus, so it takes focus and announces itself
+/// once instead of on every frame.
+#[test]
+fn the_guard_takes_focus_and_announces_itself_once() {
+    let mut state = OrchestratorWorkspaceState::default();
+    state.show_guard_dialog = true;
+    let expected = crate::i18n::tr("en", "Compilation Safety Guard: the active layout already has pages and manual edits.");
+
+    let (said, focused) = guard_frames(&mut state, 4);
+    assert!(said[0].iter().any(|text| *text == expected), "the opening frame announces the guard, got: {said:?}");
+    assert!(said[1..].iter().flatten().all(|text| *text != expected), "a guard that stays open does not announce itself again, got: {said:?}");
+    assert!(focused.last().copied().unwrap_or(false), "the guard leaves keyboard focus on one of its actions, frames: {focused:?}");
+}
+
+/// W5.2: a guard that closed and opened again announces the new opening, so the first frame's
+/// bookkeeping is reset while the guard is hidden.
+#[test]
+fn a_reopened_guard_announces_itself_again() {
+    let mut state = OrchestratorWorkspaceState::default();
+    let expected = crate::i18n::tr("en", "Compilation Safety Guard: the active layout already has pages and manual edits.");
+
+    state.show_guard_dialog = true;
+    guard_frames(&mut state, 2);
+    state.show_guard_dialog = false;
+    guard_frames(&mut state, 1);
+    state.show_guard_dialog = true;
+    let (said, _) = guard_frames(&mut state, 2);
+    assert!(said[0].iter().any(|text| *text == expected), "the reopened guard announces the new opening, got: {said:?}");
+}
+
+/// W5.2: the guard asks for a decision and is drawn after the panel, so its own Tab handling keeps
+/// the keyboard on its three actions and wraps at both ends.
+#[test]
+fn the_guard_keyboard_moves_wrap_around_its_actions() {
+    let actions = [egui::Id::unique("guard action"), egui::Id::unique("guard action"), egui::Id::unique("guard action")];
+
+    assert_eq!(next_guard_action(&actions, None, 1), Some(actions[0]), "an unowned focus starts at the first action");
+    assert_eq!(
+        next_guard_action(&actions, Some(egui::Id::unique("guard action")), 1),
+        Some(actions[0]),
+        "a focus outside the guard comes back to it"
+    );
+    assert_eq!(next_guard_action(&actions, Some(actions[2]), 1), Some(actions[0]), "forward from the last action wraps to the first");
+    assert_eq!(next_guard_action(&actions, Some(actions[0]), -1), Some(actions[2]), "backward from the first action wraps to the last");
+    assert_eq!(next_guard_action(&[], None, 1), None, "a guard with no actions has nothing to focus");
 }

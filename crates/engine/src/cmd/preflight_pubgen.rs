@@ -17,9 +17,11 @@ pub fn specs() -> Vec<CommandSpec> {
          dual-lang figure parity; print adds spine/bleed guards and a 300 ppi floor)", has_doc, run)]
 }
 
-/// The keywords a table note line starts with
-/// (twin: `panels/pubgen/excel.rs` `matches_table_note_keyword` — keep the lists in sync).
-fn matches_note_keyword(field: &str) -> bool {
+/// The keywords a table note line starts with.
+///
+/// Single source of truth shared by engine preflight, `pubgen-core` Excel ingest, and translation
+/// unit extraction (roadmap M3 W3.3).
+pub fn matches_note_keyword(field: &str) -> bool {
     let lower = field.trim().to_lowercase();
     lower.starts_with("keterangan")
         || lower.starts_with("ket.")

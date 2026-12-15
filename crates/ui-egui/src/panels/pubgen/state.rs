@@ -376,7 +376,7 @@ pub struct PubgenState {
     /// The frame-stepped compile the panel advances one step per frame (desktop only).
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
-    pub(crate) compile_job: Option<Box<super::compile::CompileJob>>,
+    pub(crate) is_compiling: bool,
     /// Dialog for creating a new `pubgen_project.json` manifest.
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
@@ -713,7 +713,7 @@ impl Default for PubgenState {
             compile_checked: String::new(),
             compile_summary: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
-            compile_job: None,
+            is_compiling: false,
             #[cfg(not(target_arch = "wasm32"))]
             compile_new_dialog: None,
             chart_dialog: None,

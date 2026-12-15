@@ -359,7 +359,7 @@ mod tests {
     }
 
     fn write_package(path: &Path, title: &str) {
-        let manifest = pubgen_core::ProjectManifest { format_version: 1, name: title.into(), template: false, slots: Vec::new() };
+        let manifest = pubgen_core::ProjectManifest { format_version: 1, name: title.into(), template: false, slots: Vec::new(), catalog: None };
         let metadata = pubgen_core::PublicationMetadata {
             profile_id: "bps_dda".into(),
             layout: pubgen_core::PageLayout::Single,

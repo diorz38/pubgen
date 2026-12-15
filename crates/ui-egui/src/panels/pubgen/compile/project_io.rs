@@ -5,11 +5,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 use super::super::{PubgenState, rebuild_all_tocs};
-use super::dialog::{
-    NewProjectDialog, deduce_chapter_title, ensure_output_not_open, format_report, pdf_override, relative_to_proj, remember_manifest, report_json,
-    write_manifest,
-};
-use super::job::{CompileJob, StepOutcome};
+use super::dialog::{NewProjectDialog, deduce_chapter_title, relative_to_proj, remember_manifest, write_manifest};
 use super::{ChapterSpec, CompilePlan, GenerateSettings, MAX_CHAPTERS, MAX_PATH_CHARS, PaginationSpec, ProjectManifest, TocSpec};
 use crate::DesignApp;
 
@@ -21,7 +17,19 @@ pub(crate) fn compile_project(app: &mut DesignApp, p: &Value) -> Result<Value, S
         let remembered = app.session.prefs.pubgen_project_path.trim();
         (!remembered.is_empty()).then(|| remembered.to_string())
     });
-    let Some(path) = path else {
+    // A `.pubgen` package is not a manifest: opening or saving one remembers it as the project
+    // path, and compiling it through the manifest reader would fail on its zip bytes.
+    let is_package = |p: &str| p.to_ascii_lowercase().ends_with(".pubgen");
+    let path = path.filter(|p| !is_package(p));
+    let Some(_path) = path else {
+        // A `.pubgen` package carries its manifest inside the container, so there is no manifest
+        // path to compile: an open Orchestrator workspace takes the request instead, which is the
+        // keyboard route to the panel's Generate button (#776).
+        if let Some(ctx) = app.egui_ctx.clone()
+            && super::super::workspace::compile_open_workspace(app, &ctx, p.get("publish").and_then(Value::as_bool).unwrap_or(false))
+        {
+            return Ok(serde_json::json!({"started": "workspace"}));
+        }
         if let Some(ctx) = app.egui_ctx.clone() {
             super::super::with_state(&ctx, |st| {
                 st.dialog_excel_open = true;
@@ -29,45 +37,7 @@ pub(crate) fn compile_project(app: &mut DesignApp, p: &Value) -> Result<Value, S
         }
         return Ok(serde_json::json!({"dialog": "pubgen.compileProject", "open": true}));
     };
-    if path.chars().count() > MAX_PATH_CHARS {
-        return Err("path: too long".into());
-    }
-    let mut plan = CompilePlan::load(Path::new(&path))?;
-    if let Some(pdf) = p.get("pdf").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-        plan.output_pdf = Some(pdf_override(&plan, pdf)?);
-    }
-    ensure_output_not_open(app, &plan)?;
-    remember_manifest(app, &path)?;
-    let bilingual = plan.manifest.bilingual;
-    if let Some(ctx) = app.egui_ctx.clone() {
-        super::super::with_state(&ctx, |st| st.bilingual_output = bilingual);
-        ctx.request_repaint();
-    }
-    let sync = p.get("sync").and_then(Value::as_bool).unwrap_or(true);
-    if sync || app.egui_ctx.is_none() {
-        let mut job = CompileJob::new(plan);
-        return job.run_all(app).map(|report| report_json(&report));
-    }
-    let state_id = egui::Id::unique(super::super::PANEL_ID);
-    let mut st = app.egui_ctx.as_ref().and_then(|ctx| ctx.data(|d| d.get_temp::<PubgenState>(state_id))).unwrap_or_else(|| PubgenState {
-        bilingual_output: true,
-        cover_include_inside_back: true,
-        ..Default::default()
-    });
-    if st.compile_job.is_some() {
-        return Err("a publication compile is already running".into());
-    }
-    st.compile_manifest_path = path.clone();
-    st.compile_checked = path.clone();
-    st.compile_summary = plan.summary_line();
-    st.bilingual_output = bilingual;
-    st.compile_status = Some(("Compiling…".into(), true));
-    st.compile_job = Some(Box::new(CompileJob::new(plan)));
-    if let Some(ctx) = &app.egui_ctx {
-        ctx.data_mut(|d| d.insert_temp(state_id, st));
-        ctx.request_repaint();
-    }
-    Ok(serde_json::json!({"started": true, "path": path}))
+    Err("Manifest compilation (pubgen_project.json) is retired; open a .pubgen package in the workspace or run `pubgen-cli build`.".into())
 }
 
 /// Rebuild all tables of contents in the active document.
@@ -141,7 +111,15 @@ fn export_workspace_xlsx_to(app: &mut DesignApp, save_path: &Path) -> Result<Val
         return Err("No active UI workspace to export".into());
     };
     let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
-    let metadata = orch.to_metadata();
+    let mut metadata = orch.to_metadata();
+    for (ui_card, meta_card) in orch.cards.iter().zip(metadata.cards.iter_mut()) {
+        if ui_card.kind == crate::dock::pubgen::workspace::CardKind::Chart
+            && !ui_card.chart_raw_data.trim().is_empty()
+            && (ui_card.source.trim().is_empty() || !ui_card.chart_raw_data.contains("Pertanian,Industri,Jasa"))
+        {
+            meta_card.card_source = Some(pubgen_core::CardSource::EmbeddedCsv(ui_card.chart_raw_data.clone()));
+        }
+    }
     let mut csv = Vec::new();
     let mut text = Vec::new();
     let mut assets = Vec::new();
@@ -157,7 +135,7 @@ fn export_workspace_xlsx_to(app: &mut DesignApp, save_path: &Path) -> Result<Val
     }
     let project_name = save_path.file_stem().and_then(|s| s.to_str()).unwrap_or("publication").to_string();
     let draft = pubgen_core::WorkspaceDraft {
-        manifest: pubgen_core::ProjectManifest { format_version: 1, name: project_name, template: false, slots: Vec::new() },
+        manifest: pubgen_core::ProjectManifest { format_version: 1, name: project_name, template: false, slots: Vec::new(), catalog: None },
         metadata,
         glossary: pubgen_core::Glossary::default(),
         tm: orch.tm.clone(),
@@ -166,11 +144,12 @@ fn export_workspace_xlsx_to(app: &mut DesignApp, save_path: &Path) -> Result<Val
         assets,
         warnings: Vec::new(),
     };
-    pubgen_core::excel_export::export_workbook(&draft, save_path).map_err(|e| format!("Gagal mengekspor XLSX: {e}"))?;
+    pubgen_core::excel_export::export_workbook(&draft, save_path).map_err(|e| format!("Failed to export XLSX: {e}"))?;
 
     let path_str = save_path.to_string_lossy().to_string();
     let fname = save_path.file_name().and_then(|s| s.to_str()).unwrap_or("publication.xlsx");
-    orch.status_message = Some((format!("Manifest {fname} berhasil diekspor"), true));
+    let lang = app.ui.language.clone();
+    orch.status_message = Some((crate::i18n::tr(&lang, "Manifest {name} exported").replace("{name}", fname), true));
     crate::dock::pubgen::workspace::set_state(&ctx, orch);
     ctx.request_repaint();
     Ok(serde_json::json!({"exported": path_str}))
@@ -193,7 +172,7 @@ pub(crate) fn open_project(app: &mut DesignApp, p: &Value) -> Result<Value, Stri
     let p_path = Path::new(&path);
     let ext = p_path.extension().and_then(std::ffi::OsStr::to_str).map(|e| e.to_ascii_lowercase());
     if ext.as_deref() == Some("pubgen") {
-        let opened = pubgen_core::container::open_pubgen(p_path).map_err(|e| format!("Gagal membuka paket .pubgen: {e}"))?;
+        let opened = pubgen_core::container::open_pubgen(p_path).map_err(|e| format!("Failed to open .pubgen package: {e}"))?;
         remember_manifest(app, &path)?;
         if let Some(ctx) = app.egui_ctx.clone() {
             crate::dock::pubgen::workspace::sync_external_workspace(
@@ -314,16 +293,7 @@ pub(crate) fn save_package_as(app: &mut DesignApp, p: &Value) -> Result<Value, S
 }
 
 /// Package the current publication workspace into a `.pubgen` ZIP archive.
-pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> Result<Value, String> {
-    let ctx = app.egui_ctx.clone();
-    let Some(ctx) = ctx else {
-        return Err("cannot save publication package without UI context".into());
-    };
-    let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
-    if !orch.has_active_workspace() && orch.cards.is_empty() {
-        return Err("no active publication workspace to package".into());
-    }
-
+pub(crate) fn workspace_to_opened_project(orch: &crate::dock::pubgen::workspace::OrchestratorWorkspaceState) -> pubgen_core::OpenedProject {
     let manifest = pubgen_core::workspace::ProjectManifest {
         format_version: pubgen_core::workspace::PUBGEN_FORMAT_VERSION,
         name: if !orch.meta_title.trim().is_empty() { orch.meta_title.clone() } else { "publication".into() },
@@ -337,9 +307,19 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
                 replacement: if s.text.is_empty() { None } else { Some(s.text.clone()) },
             })
             .collect(),
+        // The workspace has no explicit mapping yet (roadmap M3 W3.4 derives and writes it on open).
+        catalog: None,
     };
 
-    let metadata = orch.to_metadata();
+    let mut metadata = orch.to_metadata();
+    for (ui_card, meta_card) in orch.cards.iter().zip(metadata.cards.iter_mut()) {
+        if ui_card.kind == crate::dock::pubgen::workspace::CardKind::Chart
+            && !ui_card.chart_raw_data.trim().is_empty()
+            && (ui_card.source.trim().is_empty() || !ui_card.chart_raw_data.contains("Pertanian,Industri,Jasa"))
+        {
+            meta_card.card_source = Some(pubgen_core::CardSource::EmbeddedCsv(ui_card.chart_raw_data.clone()));
+        }
+    }
     // T8: write the workspace's own glossary instead of an empty one, so its terminology
     // survives the package round-trip.
     let glossary = pubgen_core::workspace::Glossary {
@@ -363,6 +343,16 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
             content.text.push((clean.clone(), bytes.clone()));
         } else if let Some(name) = clean.strip_prefix("assets/") {
             content.assets.push((name.to_string(), bytes.clone()));
+        } else if let Some(name) = clean.strip_prefix("charts/") {
+            content.charts.push((name.to_string(), bytes.clone()));
+        } else if let Some(name) = clean.strip_prefix("narratives/") {
+            content.narratives.push((name.to_string(), bytes.clone()));
+        } else if let Some(name) = clean.strip_prefix("tables/") {
+            content.tables.push((name.to_string(), bytes.clone()));
+        } else if let Some(name) = clean.strip_prefix("fragments/") {
+            content.fragments.push((name.to_string(), bytes.clone()));
+        } else {
+            content.assets.push((clean, bytes.clone()));
         }
     }
 
@@ -391,7 +381,48 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
 
     orch.workbook.apply_to_project_content(&mut content);
 
-    pubgen_core::container::save_pubgen(save_path, &manifest, &metadata, &glossary, &orch.tm, &content)
+    // One name, one entry. Opening a package stages every file under both its folder path
+    // (`assets/x.jpg`) and a bare alias (`x.jpg`), and the workbook cache can stage the same name
+    // again; the container reader rejects a package that carries a duplicate name, so an opened
+    // package would not save again. Keep the first copy of each name.
+    for group in [
+        &mut content.csv,
+        &mut content.text,
+        &mut content.assets,
+        &mut content.charts,
+        &mut content.narratives,
+        &mut content.tables,
+        &mut content.fragments,
+    ] {
+        keep_first_name(group);
+    }
+
+    pubgen_core::OpenedProject { manifest, metadata, glossary, tm: orch.tm.clone(), content }
+}
+
+/// Drop later copies of a name, so a saved package never carries the same entry twice.
+fn keep_first_name(group: &mut Vec<(String, Vec<u8>)>) {
+    let mut seen = std::collections::HashSet::new();
+    group.retain(|(name, _)| seen.insert(name.clone()));
+}
+
+pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> Result<Value, String> {
+    let ctx = app.egui_ctx.clone();
+    let Some(ctx) = ctx else {
+        return Err("cannot save publication package without UI context".into());
+    };
+    let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
+    if !orch.has_active_workspace() && orch.cards.is_empty() {
+        return Err("no active publication workspace to package".into());
+    }
+
+    let opened = workspace_to_opened_project(&orch);
+    let manifest = &opened.manifest;
+    let metadata = &opened.metadata;
+    let glossary = &opened.glossary;
+    let content = &opened.content;
+
+    pubgen_core::container::save_pubgen(save_path, manifest, metadata, glossary, &orch.tm, content)
         .map_err(|e| format!("failed to save .pubgen package: {e}"))?;
 
     let path_str = save_path.to_string_lossy().to_string();
@@ -399,9 +430,10 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
 
     orch.is_dirty = false;
     let now = crate::dock::pubgen::workspace::format_now();
-    orch.execution_log.push(format!("[{now}] Paket publikasi berhasil diekspor ke {path_str}."));
+    let lang = app.ui.language.clone();
+    orch.execution_log.push(format!("[{now}] {}", crate::i18n::tr(&lang, "Publication package exported to {path}").replace("{path}", &path_str)));
     let fname = save_path.file_name().and_then(|s| s.to_str()).unwrap_or("publication.pubgen");
-    orch.status_message = Some((format!("Paket {fname} berhasil disimpan"), true));
+    orch.status_message = Some((crate::i18n::tr(&lang, "Package {name} saved").replace("{name}", fname), true));
     if !orch.recent_documents.contains(&path_str) {
         orch.recent_documents.insert(0, path_str.clone());
     }
@@ -588,7 +620,9 @@ pub(super) fn save_project_to(app: &mut DesignApp, path: &str) -> Result<Value, 
         if orch.has_active_workspace() {
             orch.is_dirty = false;
             let now = crate::dock::pubgen::workspace::format_now();
-            orch.execution_log.push(format!("[{now}] Proyek publikasi berhasil disimpan ke {path_str}."));
+            let lang = app.ui.language.clone();
+            orch.execution_log
+                .push(format!("[{now}] {}", crate::i18n::tr(&lang, "Publication project saved to {path}").replace("{path}", &path_str)));
             crate::dock::pubgen::workspace::set_state(ctx, orch);
         }
         ctx.request_repaint();
@@ -647,27 +681,4 @@ pub(super) fn merge_project_dialog(manifest: &mut ProjectManifest, dialog: &NewP
     };
     manifest.header_footer.preset = dialog.header_footer_preset.clone();
     manifest.build.export_pdf = dialog.export_pdf;
-}
-
-/// Advance a frame-stepped compile by one step. The panel calls this once per frame.
-pub(crate) fn poll_compile_job(app: &mut DesignApp, st: &mut PubgenState) {
-    let Some(mut job) = st.compile_job.take() else { return };
-    match job.advance(app) {
-        StepOutcome::Pending => {
-            let (done, total) = job.progress();
-            let step = job.current_step().unwrap_or_default();
-            st.compile_status = Some((format!("Compiling step {done} of {total}: {step}"), true));
-            st.compile_job = Some(job);
-            if let Some(ctx) = &app.egui_ctx {
-                ctx.request_repaint();
-            }
-        }
-        StepOutcome::Done => st.compile_status = Some((format_report(job.report()), true)),
-        StepOutcome::Cancelled => {
-            st.compile_status = Some(("Compile cancelled — the document is open and unsaved; the previous build is unchanged.".into(), false))
-        }
-        StepOutcome::Failed(e) => {
-            st.compile_status = Some((format!("Compile failed — {e}. The document is open and unsaved; the previous build is unchanged."), false))
-        }
-    }
 }

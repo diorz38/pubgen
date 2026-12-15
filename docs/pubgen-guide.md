@@ -124,7 +124,7 @@ Everything above is also a panel, opened from **Window ▸ PubGen Panel**. The p
 | Area | What it does |
 |---|---|
 | **Header band** | Profile selector with a one-line summary of the active profile, **AI Translator**, **Translate this Page** (or *Translate Review / Translate Table on this Page*), **Fix Terms**, **Retranslate (Glossary)**, **Translate Tables…**, **Audit Publication**, **Set Page Margin** and the Single/Dual Lang badge. |
-| **Publication Compiler** | One manifest → the whole publication (§10), desktop only. |
+| **Publication Compiler** | One manifest → the whole publication (§10), in the window; `pubgen-cli build` compiles a `.pubgen` container without one. |
 | **1. Data Source & Generate (Master Excel)** | The one-button workbook workflow (§7). |
 | **2. Table of Contents** | TOC style, title, layout and **Add TOC / Rebuild TOC** (§6). |
 | **3. Manual Import & Fine-Tuning** | A collapsible group holding **Page from CSV** (§4) and **Table from CSV** (§5) for hand-driven work. |
@@ -916,12 +916,75 @@ The Publication Compiler can apply a preset for you: `"headerFooter": { "preset"
 
 The **Publication Compiler** card (top of the panel) builds an entire publication from one manifest. Instead of opening ten chapter workbooks one after another, you describe them once in `pubgen_project.json` and press **Compile**.
 
+> [!NOTE]
+> **Two paths, one of them headless.** The compiler card runs inside `pgs`/`designcraft` and drives
+> the older generation code through the window; `pubgen-cli compile` reaches it by spawning a
+> `pubgen`-enabled `designcraft` binary over TCP. Separately, `pubgen-cli build <PROJECT.pubgen>
+> --out dist` compiles the container in-process through `crates/pubgen-compile` with no GUI binary:
+> it prints a machine-readable report and exits non-zero on any preflight error. That headless path
+> reaches 27 pages on the committed BRS sample where the panel reaches 36, because cover art
+> and the preset page recipes are still in the UI crate; chart cards it can draw are drawn as native
+> vector frames, from the container payload or from the card's `csv` sheet, and every card it cannot
+> draw is reported
+> as a warning diagnostic and the report says `partial` instead of `success`. That path also owns the
+> print contract: `--standard x4|x1a|a2b|none`, `--bleed-mm` (converted to points for the engine),
+> `--no-marks`, `--compress-images`, `--tagged` and `--digital` reach `file.exportPdf`, the report
+> carries the export's warnings, and a preflight error exits **2**. Chart colour follows the document's
+> intent: in a print document a hex chart colour becomes a CMYK swatch (through the active CMS), so a
+> drawn chart adds no `preflight: rgbColor` warning and no PDF/X-4 RGB page finding; an RGB document
+> keeps the hex swatch. Every diagnostic also carries a
+> stable `code` (`input.missing`, `card.failed`, `engine.chart`, `preflight.error`, …) and the card
+> id when it is about one card: a project that cannot supply its own content — a missing asset, an
+> absent narrative — is reported with `input.missing`, the report and the `.designcraft` are written
+> so the fault can be inspected, and **no PDF** is produced, so an incomplete publication is never
+> handed out looking finished. The same pass can write the reader channels: `--epub` adds an EPUB
+> split on `Heading 1` with one entry per chapter card (the compiler defines `Heading 1` and
+> `Heading 2` in every document, because both `toc.generate` and the split need the styles to
+> exist), and `--html` adds the engine's self-contained HTML page — one page, not one file per
+> chapter, because `file.exportHtml` has no per-chapter option. Neither channel is written for a
+> publication with an `input.` finding, and the report lists every file it wrote. Milestones **M1**,
+> **M4** and the rest of **M5** of the
+> [publication generator roadmap](plans/2026-12-13-publication-generator-roadmap.md) track the rest.
+
 - **Manifest** — type the path, or use **Open…**. The last manifest you opened is remembered and used when the field is empty. Opening a version 2 manifest restores its embedded profile and generation settings back into the panel.
 - **New…** — the project builder form: publication title, bilingual flag, save path, cover style and theme, chapter list, margins, pagination and PDF export. It writes a ready-to-run `pubgen_project.json`.
 - **Save / Save As** — **Publication ▸ Save Publication Project** (`Ctrl+Shift+S`) writes the panel back to the manifest you opened, or, when the publication was generated straight from Excel, builds a new manifest from the current workbook list. **Save Publication Project As…** (**Publication ▸ Save Publication Project As…**) always asks for a path. Saving stamps the full version 2 recipe (§below), so the file alone is enough to reproduce the publication.
 - **Compile** — runs the pipeline with a progress bar and a working **Cancel**. A dot marks the Publication menu row while it runs.
 - A build that fails or is cancelled leaves the previous document untouched: the compiled file is saved second-to-last. A document already open in a tab is never overwritten — the build is skipped instead.
 
+### Headless build with `pubgen-cli build`
+
+```sh
+pubgen-cli build "C:/Projects/NTP/BRS_NTO.pubgen" --out dist --epub --html --json
+```
+
+| Argument | Effect |
+|---|---|
+| `<PROJECT.pubgen>` | the container to compile |
+| `--out DIR` | where the artifacts land (default `dist`) |
+| `--no-document`, `--no-pdf` | skip the `.designcraft` or the PDF; `--epub` and `--html` add the reader channels |
+| `--standard x4\|x1a\|a2b\|none` | PDF/X declaration for `file.exportPdf` (default `x4`) |
+| `--bleed-mm MM`, `--no-marks` | bleed in millimetres (default 3, converted to points for the engine) and printer marks |
+| `--compress-images`, `--tagged` | passed through to the export |
+| `--digital` | digital profile: the preflight floor becomes 150 ppi instead of 300 |
+| `--strict` | refuse a build that has warnings: exit 2, nothing written |
+| `--allow-preflight-errors` | carry on and still exit 0 |
+| `--json`, `--report FILE` | print the report, or write it to a file |
+
+Exit code `0` means success, or a `partial` build with no preflight error; `2` means a preflight error, or warnings under `--strict`; `1` is any other failure (missing container, staging, engine, I/O). A `2` still writes the document and the PDF, unless an `input.` finding stopped the export — the report then says so and writes no PDF.
+
+The report is the machine-readable part: `status` (`success`/`partial`/`failed`), `pages`, `chapters[]`, `outputs`, `elapsedMs`, `warnings`, `errors`, and `diagnostics[]` where each finding carries a stable `code`, its `stage`, the `message` and, when it is about one card, the card `id`. Every file the build wrote is named in `outputs`; a channel it skipped names its reason in `errors`.
+
+The PDF carries `created` = the build time, so two runs are not byte-identical; the test suite pins the stamp and compares fixture bytes. Page count, chapter counts and text are stable across runs.
+### Importing the catalog mapping
+
+Older projects guess which catalog column means what: columns 0-6 were read by position, with aliases and a `999` sentinel for the optional ones. The schema now carries the mapping explicitly, and one command imports it from the catalog CSV that ships **beside** the container (the catalog was consumed at package time, so a `.pubgen` cannot derive it by itself):
+
+```sh
+pubgen-cli catalog "C:/Projects/NTP/BRS_NTO.pubgen" --catalog "C:/Projects/NTP/ntp202610_catalog.csv" --write --json
+```
+
+It prints the derived roles (`file <- Berkas`), warns about the roles the header row does not name — a monoglot catalog has no `title_en`, `file_en`, `template` or `note` column, and the run says so rather than inventing them — and, without `--write`, changes nothing. With `--write` it stores the mapping in `pubgen.json`. A rewrite that would drop entries the writer does not model (the legacy `md/` mirror of `text/`) is **refused** unless `--force` is passed, so importing a catalog cannot quietly strip a project; the report lists what was dropped either way.
 ### The manifest
 
 ```json

@@ -3022,6 +3022,7 @@ dependencies = [
  "image",
  "log",
  "pollster 1.0.1",
+ "pubgen-compile",
  "pubgen-core",
  "quick-xml 0.41.0",
  "raw-window-handle",
@@ -6871,10 +6872,26 @@ name = "pubgen-cli"
 version = "0.22.0-pgs.0.10.7"
 dependencies = [
  "designcraft-translate",
+ "pubgen-compile",
  "pubgen-core",
  "serde",
  "serde_json",
  "zip 9.8.2",
+]
+
+[[package]]
+name = "pubgen-compile"
+version = "0.22.0-pgs.0.10.7"
+dependencies = [
+ "designcraft-color",
+ "designcraft-doc",
+ "designcraft-engine",
+ "designcraft-geom",
+ "designcraft-pdf",
+ "pubgen-core",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

@@ -565,8 +565,8 @@ pub fn extract_chart_data(sheet: &ExcelSheetData, spec: &ChartSpec) -> Result<(V
     let mut categories: Vec<String> = Vec::new();
     let mut series_values: Vec<Vec<f64>> = vec![Vec::new(); spec.series.len()];
 
-    for row_idx in start_idx..=end_idx.min(sheet.grid.len().saturating_sub(1)) {
-        let row = &sheet.grid[row_idx];
+    let last_idx = end_idx.min(sheet.grid.len().saturating_sub(1));
+    for row in sheet.grid.get(start_idx..=last_idx).into_iter().flatten() {
 
         // Get category label; skip rows whose category cell is empty or a column header.
         let cat = row.get(cat_col_idx).map(|s| s.trim().trim_matches('"').trim().to_string()).unwrap_or_default();
@@ -783,10 +783,7 @@ pub fn is_column_header(s: &str) -> bool {
         }
     }
     // Plain single digit: 1, 2, 3 (but not "2.34" or "1.000")
-    if s.len() <= 2 && s.chars().all(|c| c.is_ascii_digit()) {
-        return true;
-    }
-    false
+    s.len() <= 2 && s.chars().all(|c| c.is_ascii_digit())
 }
 
 // ---------------------------------------------------------------------------

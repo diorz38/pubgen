@@ -1,6 +1,7 @@
 //! Canonical Orchestrator publication workspace schema.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+use crate::catalog::CatalogMapping;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -14,6 +15,10 @@ pub struct ProjectManifest {
     pub template: bool,
     #[serde(default)]
     pub slots: Vec<Slot>,
+    /// Explicit catalog column mapping (roadmap M3); absent in v1/v2 containers and in a v3
+    /// project written before the mapping existed, which the migration derives once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog: Option<CatalogMapping>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -159,7 +164,8 @@ mod tests {
 
     #[test]
     fn rejects_future_version() {
-        let manifest = ProjectManifest { format_version: PUBGEN_FORMAT_VERSION + 1, name: "x".into(), template: false, slots: Vec::new() };
+        let manifest =
+            ProjectManifest { format_version: PUBGEN_FORMAT_VERSION + 1, name: "x".into(), template: false, slots: Vec::new(), catalog: None };
         assert!(manifest.validate().is_err());
     }
 

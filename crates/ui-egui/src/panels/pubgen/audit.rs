@@ -102,7 +102,8 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
         run_audit(app, st);
     }
     let mut open = st.audit_open;
-    egui::Window::new("Audit Publication").open(&mut open).collapsible(false).resizable(true).default_width(440.0).show(ctx, |ui| {
+    let lang = app.ui.language.clone();
+    egui::Window::new(crate::i18n::tr(&lang, "Audit Publication")).open(&mut open).collapsible(false).resizable(true).default_width(440.0).show(ctx, |ui| {
         let t = Tokens::get(ui.ctx());
         let issues = st.audit_issues.clone().unwrap_or_default();
         let tag_of = |tags: &std::collections::HashMap<String, String>, issue: &AuditIssue| tags.get(&tag_key(issue)).cloned().unwrap_or_default();
@@ -128,18 +129,21 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                     .size(11.0)
                 },
             );
-            if ui.button("Re-run").clicked() {
+            if ui.button(crate::i18n::tr(&lang, "Re-run")).clicked() {
                 run_audit(app, st);
             }
         });
         ui.horizontal(|ui| {
-            crate::rtl::label(ui, RichText::new("Distribution").size(10.0).color(t.text_dim));
-            for (profile, label) in [(AuditProfile::Digital, "Digital (online PDF)"), (AuditProfile::Print, "Print (press)")] {
+            crate::rtl::label(ui, RichText::new(crate::i18n::tr(&lang, "Distribution")).size(10.0).color(t.text_dim));
+            for (profile, label) in [
+                (AuditProfile::Digital, crate::i18n::tr(&lang, "Digital (online PDF)")),
+                (AuditProfile::Print, crate::i18n::tr(&lang, "Print (press)")),
+            ] {
                 if ui
                     .radio(st.audit_profile == profile, label)
                     .on_hover_text(match profile {
-                        AuditProfile::Digital => "150 ppi floor; no spine or bleed guards.",
-                        AuditProfile::Print => "300 ppi floor plus spine and bleed guards.",
+                        AuditProfile::Digital => crate::i18n::tr(&lang, "150 ppi floor; no spine or bleed guards."),
+                        AuditProfile::Print => crate::i18n::tr(&lang, "300 ppi floor plus spine and bleed guards."),
                     })
                     .clicked()
                 {
@@ -149,10 +153,10 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.checkbox(&mut st.audit_hide_tagged, "hide tagged").changed() {
+                if ui.checkbox(&mut st.audit_hide_tagged, crate::i18n::tr(&lang, "hide tagged")).changed() {
                     ui.ctx().request_repaint();
                 }
-                crate::rtl::label(ui, RichText::new("min ppi").size(10.0).color(t.text_dim));
+                crate::rtl::label(ui, RichText::new(crate::i18n::tr(&lang, "min ppi")).size(10.0).color(t.text_dim));
                 ui.add(egui::DragValue::new(&mut st.audit_min_ppi).range(50.0..=600.0).speed(10.0));
             });
         });
@@ -181,7 +185,7 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // Cycle: untagged → false positive → ignored → untagged.
-                        if ui.button(tag_label(&tag)).on_hover_text("Tag this finding: false positive, or temporarily ignored").clicked() {
+                        if ui.button(tag_label(&tag)).on_hover_text(crate::i18n::tr(&lang, "Tag this finding: false positive, or temporarily ignored")).clicked() {
                             let next = TAGS[(TAGS.iter().position(|t| *t == tag).unwrap_or(0) + 1) % TAGS.len()];
                             st.audit_tags.insert(key.clone(), next.to_string());
                         }
@@ -189,7 +193,7 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                 });
             }
             if !issues.is_empty() && issues.iter().all(|i| !tag_of(&st.audit_tags, i).is_empty()) {
-                crate::rtl::label(ui, RichText::new("Every finding is tagged.").size(10.0).color(t.text_dim));
+                crate::rtl::label(ui, RichText::new(crate::i18n::tr(&lang, "Every finding is tagged.")).size(10.0).color(t.text_dim));
             }
         });
     });

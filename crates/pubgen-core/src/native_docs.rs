@@ -442,7 +442,7 @@ mod tests {
 
         let csv_bytes = table.to_csv_bytes().expect("to_csv_bytes");
         let draft = WorkspaceDraft {
-            manifest: ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "T".into(), template: false, slots: vec![] },
+            manifest: ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "T".into(), template: false, slots: vec![], catalog: None },
             metadata: PublicationMetadata {
                 profile_id: "bps_dda".into(),
                 layout: PageLayout::Double,

@@ -27,7 +27,8 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
     }
     if replace_existing {
         let now = format_now();
-        state.execution_log.push(format!("[{now}] Menimpa data terjemahan yang ada untuk menerjemahkan ulang dengan AI."));
+        let lang = app.ui.language.clone();
+        state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(&lang, "Overwriting existing translation data to re-translate with AI.")));
         state.tm.entries.clear();
         for card in &mut state.cards {
             card.title_en.clear();
@@ -73,12 +74,16 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
     crate::dock::pubgen::translate_stage::store_glossary_hits(&draft, &mut tm, &glossary, &misses);
     state.tm = tm;
     state.translate_reused = plan.reused;
+    let lang = app.ui.language.clone();
     if misses.is_empty() {
         // Everything resolved locally: no request leaves the machine.
         let now = format_now();
         state.execution_log.push(format!("[{now}] Translated 0 unit(s), reused {}, skipped 0, failed 0.", plan.reused));
-        state.status_message =
-            Some((format!("Semua data terjemahan sudah lengkap ({} item dari memori) — tidak ada kuota AI yang digunakan.", plan.reused), true));
+        state.status_message = Some((
+            crate::i18n::tr(&lang, "All translations are already complete ({n} items from memory) — no AI quota was used.")
+                .replace("{n}", &plan.reused.to_string()),
+            true,
+        ));
         state.is_dirty = true;
         crate::dock::pubgen::with_state(ctx, |pubgen_st| {
             crate::dock::pubgen::translate_stage::seed_pubgen_state(pubgen_st, &state.tm);
@@ -86,7 +91,7 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
         return;
     }
     let Some(cfg) = crate::dock::pubgen::ai::backend_config_from_prefs(app) else {
-        state.status_message = Some(("Tidak ada penyedia AI yang dikonfigurasi (Pengaturan AI).".into(), false));
+        state.status_message = Some((crate::i18n::tr(&lang, "No AI provider configured (AI Settings).").to_string(), false));
         return;
     };
     let pairs = glossary.prompt_pairs();
@@ -94,7 +99,8 @@ pub(super) fn start_translate_stage(app: &mut DesignApp, ctx: &egui::Context, st
     state.translate_units = misses;
     state.translate_glossary_pairs = pairs.clone();
     state.translate_job = Some(crate::dock::pubgen::ai::TranslateJob::spawn(&cfg, requests, pairs, ctx.clone()));
-    state.status_message = Some((format!("Menerjemahkan {} unit dengan AI…", state.translate_units.len()), true));
+    state.status_message =
+        Some((crate::i18n::tr(&lang, "Translating {n} units with AI…").replace("{n}", &state.translate_units.len().to_string()), true));
 }
 
 /// Poll the worksheet translation job (T7): restore the masked outputs, reject any
@@ -105,7 +111,8 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
     let mut scratch = crate::dock::pubgen::PubgenState::default();
     let _ok = job.poll(&mut scratch);
     if !job.finished {
-        state.status_message = Some((format!("Menerjemahkan dengan AI… {}/{}", job.done, job.total), true));
+        let lang = app.ui.language.clone();
+        state.status_message = Some((format!("{} {}/{}", crate::i18n::tr(&lang, "Translating with AI…"), job.done, job.total), true));
         state.translate_job = Some(job);
         return;
     }
@@ -167,8 +174,9 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
     if res.glossary_fixes > 0 {
         state.execution_log.push(format!("[{now}] Glossary enforced {} replacement(s) on AI output.", res.glossary_fixes));
     }
+    let lang = app.ui.language.clone();
     state.status_message = Some((
-        format!("Terjemahan selesai: {} unit, {} daur ulang, {} gagal{quota_suffix}", res.translated, state.translate_reused, res.failed.len()),
+        format!("{} {}{quota_suffix}", crate::i18n::tr(&lang, "Translation finished:"), crate::i18n::tr(&lang, "{n} unit(s) translated, {reused} reused, {failed} failed.").replace("{n}", &res.translated.to_string()).replace("{reused}", &state.translate_reused.to_string()).replace("{failed}", &res.failed.len().to_string())),
         res.failed.is_empty(),
     ));
     state.is_dirty = true;
@@ -192,28 +200,9 @@ pub(super) fn poll_translate_job(state: &mut OrchestratorWorkspaceState, app: &D
 /// pipeline (`excel::generate_publication_pages`) on it. This is the same generation
 /// process as XLSX import, with the worksheet as the data source instead of a
 /// workbook file on disk.
-fn stage_path(stage: &std::path::Path, key: &str) -> Option<String> {
-    let rel = key.trim();
-    (rel != "Tanpa sumber" && !rel.is_empty()).then(|| stage.join(rel.replace('\\', "/")).to_string_lossy().into_owned())
-}
-
-fn has_cover_ui_prefix(title: &str) -> bool {
-    let trimmed = title.trim();
-    ["Sampul Rilis:", "Sampul Publikasi:", "Sampul:", "Cover Release:", "Publication Cover:", "Cover:"]
-        .iter()
-        .any(|p| trimmed.get(..p.len()).is_some_and(|head| head.eq_ignore_ascii_case(p)))
-}
-
 fn strip_cover_prefix(title: &str) -> String {
     let trimmed = title.trim();
-    for prefix in [
-        "Sampul Rilis:",
-        "Sampul Publikasi:",
-        "Sampul:",
-        "Cover Release:",
-        "Publication Cover:",
-        "Cover:",
-    ] {
+    for prefix in ["Sampul Rilis:", "Sampul Publikasi:", "Sampul:", "Cover Release:", "Publication Cover:", "Cover:"] {
         if let Some(rest) = trimmed.get(..prefix.len()).filter(|head| head.eq_ignore_ascii_case(prefix)).and_then(|_| trimmed.get(prefix.len()..)) {
             return rest.trim().to_string();
         }
@@ -221,414 +210,64 @@ fn strip_cover_prefix(title: &str) -> String {
     trimmed.to_string()
 }
 
-fn build_cover_from_card(
-    card: &PublicationCard,
+impl pubgen_compile::CompileHost for DesignApp {
+    fn run(&mut self, id: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+        DesignApp::run(self, id, params)
+    }
+
+    fn doc(&self) -> Option<&designcraft_engine::DocState> {
+        self.session.active()
+    }
+
+    fn now_unix(&self) -> i64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    }
+
+    fn session_mut(&mut self) -> Option<&mut designcraft_engine::Session> {
+        Some(&mut self.session)
+    }
+}
+
+pub(super) fn compile_workspace_with_diagnostics(
+    app: &mut DesignApp,
     state: &OrchestratorWorkspaceState,
-    stage: &std::path::Path,
-) -> crate::dock::pubgen::excel::ExcelCoverData {
-    let field_or = |primary: &str, key: &str| super::cover_sync::field_or_setting(primary, &card.settings, key);
-    let clean_t2 = strip_cover_prefix(&field_or(&card.cover_title2, "title2"));
-    let clean_card_en = strip_cover_prefix(&card.title_en);
-    let clean_setting_en = card.settings.get("title_en").map(|s| strip_cover_prefix(s)).unwrap_or_default();
-    let card_en_polluted = has_cover_ui_prefix(&card.title_en);
-    let setting_en_polluted = card.settings.get("title_en").is_some_and(|s| has_cover_ui_prefix(s));
-    let title_en = if !clean_card_en.is_empty() && !card_en_polluted {
-        clean_card_en
-    } else if !clean_setting_en.is_empty() && !setting_en_polluted {
-        clean_setting_en
-    } else if !clean_t2.is_empty() {
-        clean_t2.clone()
-    } else if !clean_card_en.is_empty() {
-        clean_card_en
-    } else {
-        clean_setting_en
-    };
-    let mut cover = crate::dock::pubgen::excel::ExcelCoverData {
-        style: field_or(&card.cover_template, "style"),
-        title1: if !card.title.trim().is_empty() { strip_cover_prefix(&card.title) } else { state.meta_title.clone() },
-        title2: clean_t2,
-        title_en,
-        title_publication: {
-            let raw = card.settings.get("title_publication").or_else(|| card.settings.get("title publication")).cloned().unwrap_or_default();
-            if !raw.trim().is_empty() {
-                raw
-            } else if !card.title.trim().is_empty() {
-                strip_cover_prefix(&card.title)
-            } else {
-                state.meta_title.clone()
-            }
-        },
-        year: field_or(&card.cover_year, "year"),
-        volume: field_or(&card.cover_volume, "volume"),
-        catalogue: field_or(&card.cover_catalogue, "catalogue"),
-        code: field_or(&card.cover_code_num, "code"),
-        pub_office: if !card.cover_pub_office.trim().is_empty() { card.cover_pub_office.clone() } else { state.meta_agency.clone() },
-        agency: if !card.cover_pub_office.trim().is_empty() { card.cover_pub_office.clone() } else { state.meta_agency.clone() },
-        office_address: field_or(&card.cover_office_address, "office_address"),
-        table_theme: card.settings.get("table_theme").or_else(|| card.settings.get("theme")).cloned().unwrap_or_default(),
-        event_theme: card.settings.get("event_theme").cloned().unwrap_or_default(),
-        palette: card.cover_ai_palette.clone(),
-        release_no: if state.selected_profile == "bps_brs" {
-            if !card.cover_release_no.trim().is_empty() { card.cover_release_no.clone() } else { state.meta_release_no.clone() }
-        } else {
-            String::new()
-        },
-        release_date: if !card.cover_release_date.trim().is_empty() { card.cover_release_date.clone() } else { state.meta_release_date.clone() },
-        release_month: if !card.cover_release_month.trim().is_empty() { card.cover_release_month.clone() } else { state.meta_release_month.clone() },
-        ..Default::default()
-    };
-    if let Some(h) = card.settings.get("image_hero").or_else(|| card.settings.get("image_1")) {
-        cover.image_hero = h.clone();
-    }
-    if let Some(l) = card.settings.get("image_landscape").or_else(|| card.settings.get("image_lanscape")) {
-        cover.image_landscape = l.clone();
-    }
-    if let Some(lg) = card.settings.get("logo").or_else(|| card.settings.get("office_logo")) {
-        cover.logo = lg.clone();
-    }
-    if !card.cover_pic_name.is_empty() || !card.cover_pic_photo.is_empty() {
-        cover.pic_name = card.cover_pic_name.clone();
-        cover.pic_photo = stage_path(stage, &card.cover_pic_photo).unwrap_or_else(|| card.cover_pic_photo.clone());
-        cover.pic_phone = card.cover_pic_phone.clone();
-        cover.pic_email = card.cover_pic_email.clone();
-    }
-    cover
-}
-
-fn build_catalog_row_from_card(card: &PublicationCard, state: &OrchestratorWorkspaceState, stage: &std::path::Path) -> Vec<String> {
-    if card.kind == CardKind::Toc {
-        return vec![
-            "TOC".to_string(),
-            String::new(),
-            card.title.clone(),
-            card.toc_style.clone(),
-            card.toc_layout_style.to_string(),
-            card.title_en.clone(),
-            card.chapter_id.clone(),
-            String::new(),
-        ];
-    }
-    let mut file = stage_path(stage, &card.source).unwrap_or_default();
-    let typ = match card.kind {
-        CardKind::Narrative => {
-            let id_upper = card.chapter_id.to_ascii_uppercase();
-            let is_rxx = id_upper.starts_with('R') && id_upper.len() > 1 && id_upper[1..].chars().all(|c| c.is_ascii_digit() || c == '_');
-            let is_bxx = id_upper.starts_with('B') && id_upper.len() > 1 && id_upper[1..].chars().all(|c| c.is_ascii_digit() || c == '_');
-            let is_preface = card.title.to_lowercase().contains("pengantar") || card.title_en.to_lowercase().contains("preface");
-            let title_upper = card.title.trim().to_ascii_uppercase();
-            let title_starts_bab = title_upper.starts_with("BAB ") || title_upper.starts_with("CHAPTER ");
-            if is_rxx || is_bxx || is_preface || title_starts_bab { if file.is_empty() { "Note" } else { "Ulasan" } } else { "Note" }
-        }
-        CardKind::Table => "Tabel",
-        CardKind::Divider => "Divider",
-        CardKind::Chart => {
-            if let Some(img) = stage_path(stage, &card.chart_image) {
-                file = img;
-                "Image"
-            } else {
-                let chart_id = if card.chapter_id.is_empty() { format!("C{:02}_01", card.page) } else { card.chapter_id.clone() };
-                file = resolve_chart_catalog_file(card, &chart_id, stage, &state.cached_content);
-                "Gambar"
-            }
-        }
-        CardKind::MapChart => {
-            file = stage_path(stage, &format!("csv/{}.csv", card.chapter_id))
-                .or_else(|| stage_path(stage, &card.map_data_csv))
-                .unwrap_or_else(|| card.chapter_id.clone());
-            "Peta"
-        }
-        _ => "Image",
-    };
-    let number = if card.kind == CardKind::Divider {
-        crate::dock::pubgen::excel::extract_first_two_digit_number(&card.title)
-            .or_else(|| crate::dock::pubgen::excel::extract_dotted_number(&card.title))
-            .or_else(|| {
-                let d: String = card.title.chars().filter(|c| c.is_ascii_digit()).collect();
-                (!d.is_empty()).then(|| if d.len() == 1 { format!("0{d}") } else { d })
-            })
-            .unwrap_or_else(|| "01".to_string())
-    } else {
-        crate::dock::pubgen::excel::extract_dotted_number(&card.title)
-            .or_else(|| crate::dock::pubgen::excel::extract_dotted_number(&card.title.replace(',', ".")))
-            .or_else(|| {
-                let stripped = card.chapter_id.trim_start_matches(|c: char| c.is_alphabetic() || c == '_');
-                if !stripped.is_empty() && stripped.contains('_') { Some(stripped.replace('_', ".")) } else { None }
-            })
-            .or_else(|| card.title.split_whitespace().find(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit())).map(str::to_string))
-            .unwrap_or_default()
-    };
-    let template = if card.kind == CardKind::Divider {
-        card.settings
-            .get("template")
-            .or_else(|| card.settings.get("style"))
-            .map(|s| crate::dock::pubgen::excel::resolve_divider_template(s))
-            .unwrap_or_else(|| "assets/templates/dividers/002_batik_infographic.designcraft".to_string())
-    } else {
-        card.settings.get("template").cloned().unwrap_or_default()
-    };
-    let title_en = if !card.title_en.trim().is_empty() { card.title_en.clone() } else { card.settings.get("title_en").cloned().unwrap_or_default() };
-    let raw_file_en = card.settings.get("file_en").and_then(|fen| stage_path(stage, fen)).unwrap_or_default();
-    let file_en = if crate::dock::pubgen::file_en_same_as_file(&file, &raw_file_en) { String::new() } else { raw_file_en };
-    let image1 = ["image1", "image_1", "pict1", "pict_1", "picture1", "photo", "foto"]
-        .iter()
-        .find_map(|k| card.settings.get(*k))
-        .and_then(|im| stage_path(stage, im))
-        .unwrap_or_default();
-    let image2 = ["image2", "image_2", "pict2", "pict_2", "picture2", "signature", "ttd", "paraf"]
-        .iter()
-        .find_map(|k| card.settings.get(*k))
-        .and_then(|im| stage_path(stage, im))
-        .unwrap_or_default();
-    let theme = if card.kind == CardKind::Table {
-        if !card.table_theme.trim().is_empty() {
-            card.table_theme.clone()
-        } else {
-            card.settings.get("theme").or_else(|| card.settings.get("table_theme")).cloned().unwrap_or_default()
-        }
-    } else {
-        let t = card.settings.get("theme").cloned().unwrap_or_default();
-        if t.starts_with('#') || t.starts_with("rgb") || t.starts_with("cmyk") { t } else { String::new() }
-    };
-    let find_div_field = |en: bool| -> String {
-        let ch_num = card.title.split_whitespace().find(|w| w.chars().any(|c| c.is_ascii_digit())).unwrap_or("");
-        let d_num: String = ch_num.chars().take_while(|c| c.is_ascii_digit() || *c == '.').take(2).collect();
-        if d_num.is_empty() {
-            return String::new();
-        }
-        state
-            .cards
-            .iter()
-            .find(|c| c.kind == CardKind::Divider && c.title.contains(&d_num))
-            .map(|c| if en { c.title_en.clone() } else { c.title.clone() })
-            .unwrap_or_default()
-    };
-    let chapter = card.settings.get("chapter").or_else(|| card.settings.get("chapter_title")).cloned().unwrap_or_else(|| find_div_field(false));
-    let chapter_en =
-        card.settings.get("chapter_en").or_else(|| card.settings.get("chapter_title_en")).cloned().unwrap_or_else(|| find_div_field(true));
-    let section = card
-        .settings
-        .get("section")
-        .or_else(|| card.settings.get("section_title"))
-        .or_else(|| card.settings.get("subtitle"))
-        .cloned()
-        .unwrap_or_default();
-    let section_en = card
-        .settings
-        .get("section_en")
-        .or_else(|| card.settings.get("section_title_en"))
-        .or_else(|| card.settings.get("subtitle_en"))
-        .cloned()
-        .unwrap_or_default();
-
-    vec![
-        typ.to_string(),
-        number,
-        card.title.clone(),
-        file,
-        template,
-        title_en,
-        file_en,
-        theme,
-        chapter,
-        chapter_en,
-        section,
-        section_en,
-        image1,
-        image2,
-        if card.table_footer { "true".to_string() } else { "false".to_string() },
-    ]
-}
-
-pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceState) -> Result<String, String> {
-    let mut st = crate::dock::pubgen::PubgenState::default();
-    st.apply_profile(crate::dock::pubgen::profiles::ProfileManager::get_profile(&state.selected_profile), false);
-    st.doc_language = state.doc_language.clone();
-    st.glossary = crate::dock::pubgen::ai::BpsGlossary::load(&app.session.prefs.pubgen_glossary_path);
-
-    if state.margin_top_mm > 0 {
-        let mut prof = st.active_profile();
-        prof.geometry.margins_mm = crate::dock::pubgen::profiles::MarginsMm {
-            top: state.margin_top_mm as f64,
-            bottom: state.margin_bottom_mm as f64,
-            inside: state.margin_left_mm as f64,
-            outside: state.margin_right_mm as f64,
-        };
-        st.profile_custom = Some(prof.clone());
-        st.apply_profile(prof, false);
-    }
-
-    static STAGE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let seq = STAGE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let stage = std::env::temp_dir().join(format!("dc-pubgen-worksheet-{}-{seq}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&stage);
-    std::fs::create_dir_all(&stage).map_err(|e| format!("worksheet staging dir: {e}"))?;
-    for (rel, bytes) in state.cached_content.iter() {
-        let p = stage.join(rel.replace('\\', "/"));
-        if let Some(dir) = p.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        std::fs::write(&p, bytes).map_err(|e| format!("staging {rel}: {e}"))?;
-    }
-
-    if let Some(card) = state.cards.iter().find(|c| c.kind == CardKind::Cover) {
-        st.excel_had_cover = true;
-        st.cover_include_inside_back = card.cover_inside_back;
-        st.cover_style = card.cover_style_idx;
-        if !card.cover_template.trim().is_empty()
-            && let Some(idx) = crate::dock::pubgen::excel::cover_style_index(&card.cover_template)
-        {
-            st.cover_style = idx;
-        }
-        let cover = build_cover_from_card(card, state, &stage);
-        st.excel_cover = Some(cover.clone());
-        crate::dock::pubgen::excel::apply_excel_cover(&mut st, &cover, Some(&stage));
-        sync_card_to_pubgen_state(card, state, &mut st);
-        if state.selected_profile == "bps_general_report" && st.cover_style == 13 {
-            st.cover_style = 3;
-        }
-    }
-
-    let rows: Vec<Vec<String>> =
-        state.cards.iter().filter(|c| c.kind != CardKind::Cover).map(|card| build_catalog_row_from_card(card, state, &stage)).collect();
-    if rows.is_empty() && !st.excel_had_cover {
+) -> Result<(String, Vec<pubgen_core::DiagnosticItem>), String> {
+    if state.cards.is_empty() {
         return Err("the worksheet has no publication cards to generate from".into());
     }
-    st.card1_headers = vec![
-        "type".into(),
-        "number".into(),
-        "title".into(),
-        "file".into(),
-        "template".into(),
-        "title_en".into(),
-        "file_en".into(),
-        "theme".into(),
-        "chapter".into(),
-        "chapter_en".into(),
-        "section".into(),
-        "section_en".into(),
-        "image1".into(),
-        "image2".into(),
-        "table_footer".into(),
-    ];
-    st.card1_records = rows;
-    st.card1_type_col = 0;
-    st.card1_num_col = 1;
-    st.card1_title_col = 2;
-    st.card1_file_col = 3;
-    st.card1_template_col = 4;
-    st.card1_title_en_col = 5;
-    st.card1_file_en_col = 6;
-    st.card1_range_to = st.card1_records.len();
 
-    let catalog_csv_path = stage.join("catalog.csv");
-    let mut catalog_content = st.card1_headers.join(",") + "\n";
-    for r in &st.card1_records {
-        let line: Vec<String> = r.iter().map(|f| crate::dock::pubgen::excel::escape_csv_field(f)).collect();
-        catalog_content.push_str(&line.join(","));
-        catalog_content.push('\n');
+    let opened = crate::dock::pubgen::compile::workspace_to_opened_project(state);
+    let stage = pubgen_compile::StagedProject::stage(&opened).map_err(|e| format!("worksheet staging dir: {e}"))?;
+    let outcome = pubgen_compile::execute_project(app, &opened, &stage)?;
+
+    let mut base_st = crate::dock::pubgen::PubgenState::default();
+    base_st.apply_profile(crate::dock::pubgen::profiles::ProfileManager::get_profile(&state.selected_profile), false);
+    base_st.doc_language = state.doc_language.clone();
+    apply_per_card_header_footer_overrides(app, state, &base_st);
+
+    let mut summary = format!("Generated {} page(s) across {} chapter(s)", outcome.pages, outcome.chapters.len());
+    if !outcome.diagnostics.is_empty() {
+        summary.push_str(&format!(" ({} diagnostic(s))", outcome.diagnostics.len()));
+    } else if !outcome.warnings.is_empty() {
+        summary.push_str(&format!(" ({} warning(s))", outcome.warnings.len()));
     }
-    let _ = std::fs::write(&catalog_csv_path, &catalog_content);
-    st.card1_path = catalog_csv_path.to_string_lossy().to_string();
-
-    st.card2_sheet_tables = state.cards.iter().filter(|c| c.kind == CardKind::Table).filter_map(|c| stage_path(&stage, &c.source)).collect();
-    st.card2_sheet_idx = 0;
-    if let Some(first_table) = st.card2_sheet_tables.first().cloned() {
-        st.card2_path = first_table.clone();
-        crate::dock::pubgen::csv::load_card2_csv(&mut st, &first_table);
-    }
-
-    // Bilingual output is re-derived *here*, at the last point before page generation: every
-    // `apply_profile` call and `excel::apply_excel_cover` above resets `bilingual_output` from
-    // the profile, and the seed below derives `translate_with_ai` from it. Deriving it earlier
-    // left the two flags disagreeing and the paired English never rendered.
-    let is_bilingual = state.doc_language.to_lowercase().contains("bilingual")
-        || state.doc_language.to_lowercase().contains("dwibahasa")
-        || state.doc_language.eq_ignore_ascii_case("indonesian-english")
-        || state.doc_language.eq_ignore_ascii_case("indo-english")
-        || (state.doc_language.to_lowercase().contains("indonesia") && state.doc_language.to_lowercase().contains("english"));
-    if is_bilingual || state.selected_profile == "bps_dda" {
-        st.bilingual_output = true;
-    } else if state.selected_profile == "bps_brs" || state.selected_profile == "bps_general_report" {
-        st.bilingual_output = false;
-    }
-    // T7: seed the generation cache from the translation memory so a compile reuses
-    // every translation; the worksheet's glossary reaches `pair_cells` the same way.
-    crate::dock::pubgen::translate_stage::seed_pubgen_state(&mut st, &state.tm);
-
-    let gen_res = crate::dock::pubgen::excel::generate_publication_pages(app, &mut st)?;
-
-    // Generate TOC contents on their pre-allocated placeholder pages in card order
-    for card in state.cards.iter().filter(|c| c.kind == CardKind::Toc) {
-        let placeholder_loc = app.session.doc().ok().and_then(|d| {
-            for sp in &d.doc.spreads {
-                for it in &sp.items {
-                    if it.label == "pubgen_toc_card"
-                        && let Some(pg) = d.doc.page_of_item(it.id)
-                    {
-                        return Some((it.id, pg));
-                    }
-                }
-            }
-            None
-        });
-
-        let cur_pages = app.session.doc().map(|d| d.doc.pages().count()).unwrap_or(0);
-        let (ph_to_clear, target_page) = if let Some((ph_id, pg)) = placeholder_loc {
-            (Some(ph_id), pg)
-        } else {
-            let p = if card.page > 0 && card.page <= cur_pages { card.page.saturating_sub(1) } else { cur_pages };
-            if card.scope_new_page || p >= cur_pages {
-                let after_idx = p.saturating_sub(1);
-                let _ = app.run("layout.pages.insert", serde_json::json!({ "after": after_idx, "count": 1 }));
-            }
-            (None, p)
-        };
-
-        if let Some(ph_id) = ph_to_clear {
-            let _ = app.run("edit.clear", serde_json::json!({ "ids": [ph_id.0] }));
-        }
-
-        let toc_kind_idx = match card.toc_style.as_str() {
-            "TOC Table" => 1,
-            "TOC Chart" => 2,
-            "TOC Paragraph" => 3,
-            _ => {
-                let t = card.title.to_lowercase();
-                if t.contains("tabel") || t.contains("table") {
-                    1
-                } else if t.contains("grafik") || t.contains("chart") || t.contains("gambar") || t.contains("figure") {
-                    2
-                } else {
-                    3
-                }
-            }
-        };
-
-        let mut toc_st = st.clone();
-        toc_st.toc_kind = toc_kind_idx;
-        toc_st.toc_title = card.title.clone();
-        toc_st.toc_layout_style = card.toc_layout_style;
-        toc_st.toc_hanging_indent = card.toc_hanging_indent;
-        toc_st.toc_include_self = card.toc_include_self;
-        toc_st.toc_pair_bilingual = card.toc_pair_bilingual;
-        toc_st.bilingual_output = card.toc_pair_bilingual && state.doc_language != "Indonesian";
-
-        let plan = crate::dock::pubgen::toc::TocPlan::from_state(&toc_st);
-        let _ = crate::dock::pubgen::toc::generate_toc(app, &toc_st, target_page, &plan, false);
-    }
-
-    apply_per_card_header_footer_overrides(app, state, &st);
 
     // A translation job still in flight has not written any memory entry yet, so the pages above
     // rendered the previous memory and the English column keeps the Indonesian body — which looks
     // exactly like the bug being fixed. Say so instead of letting the user re-report it.
-    Ok(if state.translate_job.is_some() {
+    let msg = if state.translate_job.is_some() {
         format!(
-            "{gen_res} AI translation is still running — the English columns use the memory as it was before this run; generate again when it finishes."
+            "{summary} AI translation is still running — the English columns use the memory as it was before this run; generate again when it finishes."
         )
     } else {
-        gen_res
-    })
+        summary
+    };
+    Ok((msg, outcome.diagnostics))
+}
+
+#[cfg(test)]
+pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceState) -> Result<String, String> {
+    compile_workspace_with_diagnostics(app, state).map(|(msg, _)| msg)
 }
 
 /// Resolves the actual 1-based page number of `card` inside a generated `Document`.
@@ -742,28 +381,44 @@ fn start_compile_job(app: &mut DesignApp, ctx: &egui::Context, state: &mut Orche
         "[{now}] {}",
         crate::i18n::tr(lang, "Generating {n} publication page structures from the active worksheet…").replace("{n}", &pages_count.to_string())
     ));
+    // W5.2: the compile runs away from the keyboard's focus, so its start is announced too.
+    craft_ui_widgets::runtime::access::announce(ctx, crate::i18n::tr(lang, "Generating publication pages"), craft_ui_widgets::runtime::access::Politeness::Polite);
 
-    match generate_from_workspace(app, state) {
-        Ok(msg) => {
+    match compile_workspace_with_diagnostics(app, state) {
+        Ok((msg, diagnostics)) => {
             state.execution_log.push(format!("[{now}] {msg}"));
+            // W4.4: surface the same coded diagnostics and card IDs that `pubgen-cli build` prints.
+            for diag in &diagnostics {
+                let card_tag = diag.card.as_deref().map(|c| format!(" [{c}]")).unwrap_or_default();
+                state.execution_log.push(format!("[{now}] [{}]{card_tag} ({}) {}", diag.code, diag.stage, diag.message));
+            }
             let total_doc_pages = app.session.doc().map(|d| d.doc.pages().count()).unwrap_or(0);
-            let cover_failed = msg.contains("cover failed");
+            let first_alert = diagnostics
+                .iter()
+                .find(|d| {
+                    matches!(d.severity, pubgen_core::DiagnosticSeverity::Error)
+                        || matches!(d.code.as_str(), "input.missing" | "cover.plain" | "card.failed")
+                })
+                .map(|d| {
+                    let card_tag = d.card.as_deref().map(|c| format!(" [{c}]")).unwrap_or_default();
+                    format!("[{}]{card_tag} {}", d.code, d.message)
+                });
             state.compile_progress = Some(CompileProgressState {
                 is_publish: publish,
                 total_pages: total_doc_pages,
                 current_page: 0,
-                status_text: crate::i18n::tr(lang, "Menyiapkan pratinjau halaman tata letak…").to_string(),
-                error_msg: if cover_failed { Some(msg.clone()) } else { None },
+                status_text: crate::i18n::tr(lang, "Preparing layout page previews…").to_string(),
+                error_msg: first_alert.clone(),
                 completed: total_doc_pages == 0,
             });
-            if cover_failed {
-                state.status_message = Some((msg.clone(), false));
+            if let Some(alert) = first_alert {
+                state.status_message = Some((alert, false));
             }
             ctx.request_repaint();
         }
         Err(e) => {
             state.execution_log.push(format!("[{now}] Error: {e}"));
-            state.status_message = Some((format!("Generate gagal: {e}"), false));
+            state.status_message = Some((crate::i18n::tr(lang, "Generate failed: {error}").replace("{error}", &e), false));
         }
     }
 }
@@ -779,11 +434,15 @@ pub(super) fn render_compile_progress_modal(
     let Some(mut prog) = state.compile_progress.clone() else {
         return;
     };
+    // W5.2: the compile finishes away from the keyboard's focus, so the change is announced once
+    // (the clone tracks the previous frame, so a modal that stays open does not repeat itself).
+    let was_completed = prog.completed;
+    let had_error = prog.error_msg.is_some();
 
     let title = if prog.is_publish {
-        crate::i18n::tr(lang, "Mengompilasi & Menerbitkan Publikasi")
+        crate::i18n::tr(lang, "Compiling & Publishing Publication")
     } else {
-        crate::i18n::tr(lang, "Menyusun Halaman Publikasi")
+        crate::i18n::tr(lang, "Building Publication Pages")
     };
 
     let mut finish_and_switch = false;
@@ -797,21 +456,21 @@ pub(super) fn render_compile_progress_modal(
             if let Some(ref err) = prog.error_msg {
                 ui.label(RichText::new(err).font(semibold(12.0)).color(Color32::from_rgb(220, 50, 50)));
                 ui.add_space(8.0);
-                if ui.button(crate::i18n::tr(lang, "Tutup")).clicked() {
+                if ui.button(crate::i18n::tr(lang, "Close")).clicked() {
                     close = true;
                 }
             } else if prog.completed {
                 ui.label(
-                    RichText::new(format!("✓ {}", crate::i18n::tr(lang, "Tata letak siap! Semua halaman dan visual cache selesai diproses.")))
+                    RichText::new(format!("✓ {}", crate::i18n::tr(lang, "Layout ready! All pages and preview cache processed.")))
                         .font(semibold(12.0))
                         .color(t.text_strong),
                 );
-                let count_text = format!("{}/{} {}", prog.total_pages, prog.total_pages, crate::i18n::tr(lang, "halaman"));
+                let count_text = format!("{}/{} {}", prog.total_pages, prog.total_pages, crate::i18n::tr(lang, "pages"));
                 ui.add(egui::ProgressBar::new(1.0).show_percentage().desired_width(ui.available_width()).text(count_text));
                 ui.label(
                     RichText::new(crate::i18n::tr(
                         lang,
-                        "Seluruh halaman dokumen dan visual cache telah selesai dimuat. Navigasi panel dan kanvas di DesignCraft kini dapat berjalan lancar tanpa freeze.",
+                        "All document pages and visual previews are loaded. Panel and canvas navigation in DesignCraft is ready.",
                     ))
                     .font(FontId::proportional(11.0))
                     .color(t.text_dim),
@@ -821,7 +480,7 @@ pub(super) fn render_compile_progress_modal(
                     if ui
                         .add(
                             egui::Button::new(
-                                RichText::new(format!("🎨 {}", crate::i18n::tr(lang, "Buka Lembar Kerja DesignCraft")))
+                                RichText::new(format!("🎨 {}", crate::i18n::tr(lang, "Open DesignCraft Workspace")))
                                     .font(semibold(12.0))
                                     .color(Color32::WHITE),
                             )
@@ -833,7 +492,7 @@ pub(super) fn render_compile_progress_modal(
                         finish_and_switch = true;
                     }
 
-                    if ui.button(crate::i18n::tr(lang, "Tetap di Orchestrator")).clicked() {
+                    if ui.button(crate::i18n::tr(lang, "Stay in Orchestrator")).clicked() {
                         close = true;
                     }
                 });
@@ -845,11 +504,11 @@ pub(super) fn render_compile_progress_modal(
                 let progress_bar = egui::ProgressBar::new(fraction)
                     .show_percentage()
                     .desired_width(ui.available_width())
-                    .text(format!("{}/{} halaman", prog.current_page, prog.total_pages));
+                    .text(format!("{}/{} {}", prog.current_page, prog.total_pages, crate::i18n::tr(lang, "pages")));
                 ui.add(progress_bar);
 
                 ui.label(
-                    RichText::new(crate::i18n::tr(lang, "Membuat cache visual dan komposisi halaman agar navigasi panel lancar..."))
+                    RichText::new(crate::i18n::tr(lang, "Building visual cache and page composition for smooth navigation..."))
                         .font(FontId::proportional(11.0))
                         .color(t.text_dim),
                 );
@@ -858,12 +517,8 @@ pub(super) fn render_compile_progress_modal(
                     let page_idx = prog.current_page;
                     let _ = crate::panels::pages::prewarm_page_thumbnail(app, ctx, page_idx);
                     prog.current_page += 1;
-                    prog.status_text = format!(
-                        "{} ({}/{})",
-                        crate::i18n::tr(lang, "Membuat cache visual halaman…"),
-                        prog.current_page,
-                        prog.total_pages
-                    );
+                    prog.status_text =
+                        format!("{} ({}/{})", crate::i18n::tr(lang, "Building page preview cache…"), prog.current_page, prog.total_pages);
                     ctx.request_repaint();
                 } else {
                     // All pages pre-warmed!
@@ -876,15 +531,15 @@ pub(super) fn render_compile_progress_modal(
                                     .execution_log
                                     .push(format!("[{now}] {}", crate::i18n::tr(lang, "Exported release PDF: {path}").replace("{path}", &pdf_path)));
                                 state.last_output_pdf = Some(pdf_path);
-                                state.status_message = Some(("Kompilasi & Publikasi PDF Berhasil".into(), true));
+                                state.status_message = Some((crate::i18n::tr(lang, "PDF compilation & publish succeeded").to_string(), true));
                                 prog.completed = true;
                             }
                             Err(e) => {
-                                prog.error_msg = Some(format!("Ekspor PDF gagal: {e}"));
+                                prog.error_msg = Some(crate::i18n::tr(lang, "PDF export failed: {error}").replace("{error}", &e));
                             }
                         }
                     } else {
-                        state.status_message = Some(("Dokumen berhasil digenerate dan visual cache siap".into(), true));
+                        state.status_message = Some((crate::i18n::tr(lang, "Document generated and visual cache ready").to_string(), true));
                         prog.completed = true;
                     }
                     ctx.request_repaint();
@@ -892,6 +547,14 @@ pub(super) fn render_compile_progress_modal(
             }
         },
     );
+
+    // W5.2: a state change away from the keyboard's focus is announced through egui's live region.
+    if !had_error && let Some(err) = prog.error_msg.clone() {
+        craft_ui_widgets::runtime::access::announce(ctx, err, craft_ui_widgets::runtime::access::Politeness::Assertive);
+    } else if !was_completed && prog.completed {
+        let msg = crate::i18n::tr(lang, "Publication ready: {pages} pages").replace("{pages}", &prog.total_pages.to_string());
+        craft_ui_widgets::runtime::access::announce(ctx, msg, craft_ui_widgets::runtime::access::Politeness::Polite);
+    }
 
     if close {
         state.compile_progress = None;
@@ -917,11 +580,25 @@ fn sanitize_file_stem(title: &str) -> String {
 /// Renders the Re-compilation Safety Guard Dialog (3-way modal: Overwrite / Save v2 / Cancel).
 pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, state: &mut OrchestratorWorkspaceState, t: &Tokens, lang: &str) {
     if !state.show_guard_dialog {
+        state.guard_shown_last_frame = false;
         return;
     }
 
     let mut close = false;
     let mut chosen_action = None;
+
+    // W5.2: the guard opens away from the keyboard's focus, so on its first frame it says so
+    // through the live region and puts focus on its first action; later frames leave focus alone.
+    let opening = !state.guard_shown_last_frame;
+    state.guard_shown_last_frame = true;
+    if opening {
+        craft_ui_widgets::runtime::access::announce(
+            ctx,
+            crate::i18n::tr(lang, "Compilation Safety Guard: the active layout already has pages and manual edits."),
+            craft_ui_widgets::runtime::access::Politeness::Polite,
+        );
+    }
+    let mut actions: [Option<egui::Id>; 3] = [None; 3];
 
     let guard_title = crate::i18n::tr(lang, "Compilation Safety Guard");
     egui::Window::new(guard_title).collapsible(false).resizable(false).fixed_size([460.0, 240.0]).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(
@@ -951,36 +628,38 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
             ui.add_space(6.0);
 
             ui.horizontal(|ui| {
-                if ui
+                let resp = ui
                     .add_sized(
                         [175.0, 26.0],
                         egui::Button::new(
                             RichText::new(crate::i18n::tr(lang, "Save as New Version (v2)")).font(semibold(11.0)).color(Color32::WHITE),
                         )
                         .fill(t.accent_strong),
-                    )
-                    .on_hover_text(crate::i18n::tr(lang, "Keep the old layout and compile into a new (_v2) file"))
-                    .clicked()
-                {
+                    );
+                guard_focus_ring(ui, &resp, t);
+                actions[0] = Some(resp.id);
+                if resp.on_hover_text(crate::i18n::tr(lang, "Keep the old layout and compile into a new (_v2) file")).clicked() {
                     chosen_action = Some(1); // New version
                     close = true;
                 }
 
-                if ui
-                    .add_sized(
-                        [165.0, 26.0],
-                        egui::Button::new(RichText::new(crate::i18n::tr(lang, "Overwrite Layout")).font(semibold(11.0)).color(t.caption_close_text))
-                            .fill(t.caption_close),
-                    )
-                    .on_hover_text(crate::i18n::tr(lang, "Replace the active document with a fresh compile from the source data"))
-                    .clicked()
-                {
+                let resp = ui.add_sized(
+                    [165.0, 26.0],
+                    egui::Button::new(RichText::new(crate::i18n::tr(lang, "Overwrite Layout")).font(semibold(11.0)).color(t.caption_close_text))
+                        .fill(t.caption_close),
+                );
+                guard_focus_ring(ui, &resp, t);
+                actions[1] = Some(resp.id);
+                if resp.on_hover_text(crate::i18n::tr(lang, "Replace the active document with a fresh compile from the source data")).clicked() {
                     chosen_action = Some(2); // Overwrite
                     close = true;
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(crate::i18n::tr(lang, "Cancel")).clicked() {
+                    let resp = ui.button(crate::i18n::tr(lang, "Cancel"));
+                    guard_focus_ring(ui, &resp, t);
+                    actions[2] = Some(resp.id);
+                    if resp.clicked() {
                         close = true;
                     }
                 });
@@ -988,8 +667,52 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
         },
     );
 
+    let action_ids: Vec<egui::Id> = actions.iter().flatten().copied().collect();
+    if opening {
+        if let Some(id) = action_ids.first() {
+            ctx.memory_mut(|mem| mem.request_focus(*id));
+        }
+    } else if !action_ids.is_empty() {
+        // W5.2: the guard asks for a decision, and it is drawn after the panel, so egui's own Tab
+        // order wraps back into that panel behind it. Tab, Shift+Tab and the arrow keys cycle between
+        // its three actions here instead, so every answer stays keyboard-reachable (#776).
+        let step = ctx.input(|i| {
+            let back = (i.key_pressed(egui::Key::Tab) && i.modifiers.shift_only())
+                || i.key_pressed(egui::Key::ArrowLeft)
+                || i.key_pressed(egui::Key::ArrowUp);
+            let forward =
+                (i.key_pressed(egui::Key::Tab) && !i.modifiers.any()) || i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowDown);
+            if back {
+                -1
+            } else if forward {
+                1
+            } else {
+                0
+            }
+        });
+        if step != 0 {
+            // Consume the key as well: egui's own Tab order runs at the end of the pass and would
+            // otherwise move focus out of the guard, back into the panel behind it.
+            ctx.input_mut(|i| {
+                if step < 0 {
+                    i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowLeft);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp);
+                } else {
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowRight);
+                    i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown);
+                }
+            });
+            if let Some(id) = next_guard_action(&action_ids, ctx.memory(|mem| mem.focused()), step) {
+                ctx.memory_mut(|mem| mem.request_focus(id));
+            }
+        }
+    }
+
     if close {
         state.show_guard_dialog = false;
+        state.guard_shown_last_frame = false;
     }
 
     if let Some(act) = chosen_action {
@@ -1000,14 +723,50 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
             // Save the current manual layout as v2, then regenerate fresh pages in a new document.
             let v2 = format!("outputs/{stem}_v2.designcraft");
             state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Saving old layout to: {path}").replace("{path}", &v2)));
-            let _ = app.run("file.saveAs", serde_json::json!({ "path": v2 }));
-            let _ = app.run("file.new", serde_json::json!({}));
+            if let Err(err) = app.run("file.saveAs", serde_json::json!({ "path": v2 })) {
+                state.execution_log.push(format!("[{now}] Error: {err}"));
+                state.status_message = Some((err, false));
+                return;
+            }
+            if let Err(err) = app.run("file.new", serde_json::json!({})) {
+                state.execution_log.push(format!("[{now}] Error: {err}"));
+                state.status_message = Some((err, false));
+                return;
+            }
             start_compile_job(app, ctx, state, is_publish, lang);
         } else if act == 2 {
-            state.execution_log.push(format!("[{now}] Menimpa tata letak aktif dengan hasil generate segar dari worksheet..."));
-            let _ = app.run("file.new", serde_json::json!({}));
+            state
+                .execution_log
+                .push(format!("[{now}] {}", crate::i18n::tr(lang, "Overwriting the active layout with a fresh generate from the worksheet…")));
+            if let Err(err) = app.run("file.new", serde_json::json!({})) {
+                state.execution_log.push(format!("[{now}] Error: {err}"));
+                state.status_message = Some((err, false));
+                return;
+            }
             start_compile_job(app, ctx, state, is_publish, lang);
         }
+    }
+}
+
+/// The guard action the keyboard moves to: `step` 1 goes forward, -1 backward, and the ends wrap. A
+/// focus that is not one of the actions (the modal was just opened, or the panel behind took it)
+/// starts again at the first action.
+pub(super) fn next_guard_action(actions: &[egui::Id], focused: Option<egui::Id>, step: i32) -> Option<egui::Id> {
+    if actions.is_empty() {
+        return None;
+    }
+    let pos = focused.and_then(|cur| actions.iter().position(|id| *id == cur));
+    match pos {
+        Some(pos) => Some(actions[(pos as i32 + step).rem_euclid(actions.len() as i32) as usize]),
+        None => actions.first().copied(),
+    }
+}
+
+/// W5.2: a guard button that holds keyboard focus draws the accent rim the mode pills use, so the
+/// keyboard's place is visible without the pointer.
+fn guard_focus_ring(ui: &Ui, resp: &Response, t: &Tokens) {
+    if resp.has_focus() {
+        ui.painter().rect_stroke(resp.rect, CornerRadius::same(t.radius), egui::Stroke::new(1.5, t.accent), egui::StrokeKind::Inside);
     }
 }
 
@@ -1103,7 +862,7 @@ pub(super) fn render_translate_guard_dialog(
                 ui.horizontal(|ui| {
                     ui.spinner();
                     ui.label(
-                        RichText::new(format!("{}… {}/{}", crate::i18n::tr(lang, "Menerjemahkan dengan AI"), done, total))
+                        RichText::new(format!("{} {}/{}", crate::i18n::tr(lang, "Translating with AI…"), done, total))
                             .font(semibold(11.5))
                             .color(t.accent),
                     );
@@ -1154,11 +913,7 @@ pub(super) fn render_translate_guard_dialog(
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let cancel_label = if is_translating {
-                        crate::i18n::tr(lang, "Batal")
-                    } else {
-                        crate::i18n::tr(lang, "Cancel")
-                    };
+                    let cancel_label = crate::i18n::tr(lang, "Cancel");
                     if ui.button(cancel_label).clicked() {
                         if is_translating {
                             if let Some(job) = &state.translate_job {
