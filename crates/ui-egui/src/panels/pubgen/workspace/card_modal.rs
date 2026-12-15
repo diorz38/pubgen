@@ -1413,7 +1413,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                     .width(260.0)
                                                     .show_ui(ui, |ui| {
                                                         if stock_maps.is_empty() {
-                                                            ui.label(RichText::new(crate::i18n::tr(lang, "No maps installed. Install a map .pgsaddon in Add-ons & Market.")).size(10.0).color(t.text_dim));
+                                                            ui.label(RichText::new(crate::i18n::tr(lang, "No maps installed. Install a map .pgsaddon in Add-ons & Market.")).size(11.0).color(t.text_dim));
                                                         }
                                                         for m in &stock_maps {
                                                             let is_sel = m.id == current_norm || m.display_name == selected_display;

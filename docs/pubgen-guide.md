@@ -912,45 +912,13 @@ The Publication Compiler can apply a preset for you: `"headerFooter": { "preset"
 
 ---
 
-## 10. Publication Compiler (Multi-Chapter Binder)
-
-The **Publication Compiler** card (top of the panel) builds an entire publication from one manifest. Instead of opening ten chapter workbooks one after another, you describe them once in `pubgen_project.json` and press **Compile**.
+## 10. Publication Compiler (Workspace & Headless CLI)
 
 > [!NOTE]
-> **Two paths, one of them headless.** The compiler card runs inside `pgs`/`designcraft` and drives
-> the older generation code through the window; `pubgen-cli compile` reaches it by spawning a
-> `pubgen`-enabled `designcraft` binary over TCP. Separately, `pubgen-cli build <PROJECT.pubgen>
-> --out dist` compiles the container in-process through `crates/pubgen-compile` with no GUI binary:
-> it prints a machine-readable report and exits non-zero on any preflight error. That headless path
-> reaches 27 pages on the committed BRS sample where the panel reaches 36, because cover art
-> and the preset page recipes are still in the UI crate; chart cards it can draw are drawn as native
-> vector frames, from the container payload or from the card's `csv` sheet, and every card it cannot
-> draw is reported
-> as a warning diagnostic and the report says `partial` instead of `success`. That path also owns the
-> print contract: `--standard x4|x1a|a2b|none`, `--bleed-mm` (converted to points for the engine),
-> `--no-marks`, `--compress-images`, `--tagged` and `--digital` reach `file.exportPdf`, the report
-> carries the export's warnings, and a preflight error exits **2**. Chart colour follows the document's
-> intent: in a print document a hex chart colour becomes a CMYK swatch (through the active CMS), so a
-> drawn chart adds no `preflight: rgbColor` warning and no PDF/X-4 RGB page finding; an RGB document
-> keeps the hex swatch. Every diagnostic also carries a
-> stable `code` (`input.missing`, `card.failed`, `engine.chart`, `preflight.error`, …) and the card
-> id when it is about one card: a project that cannot supply its own content — a missing asset, an
-> absent narrative — is reported with `input.missing`, the report and the `.designcraft` are written
-> so the fault can be inspected, and **no PDF** is produced, so an incomplete publication is never
-> handed out looking finished. The same pass can write the reader channels: `--epub` adds an EPUB
-> split on `Heading 1` with one entry per chapter card (the compiler defines `Heading 1` and
-> `Heading 2` in every document, because both `toc.generate` and the split need the styles to
-> exist), and `--html` adds the engine's self-contained HTML page — one page, not one file per
-> chapter, because `file.exportHtml` has no per-chapter option. Neither channel is written for a
-> publication with an `input.` finding, and the report lists every file it wrote. Milestones **M1**,
-> **M4** and the rest of **M5** of the
-> [publication generator roadmap](plans/2026-12-13-publication-generator-roadmap.md) track the rest.
+> **One compiler (`crates/pubgen-compile`), two entry points.** Both the Orchestrator Workspace's **Generate** (`Ctrl+Shift+B`) and `pubgen-cli build <PROJECT.pubgen> --out dist` run the same in-process compiler (`pubgen_compile::execute_project`). Legacy `pubgen_project.json` manifest compilation and the legacy Excel row generator (`pages/generate.rs`, `compile/job.rs`) have been retired. `pubgen-cli build` runs with no GUI binary, writes the `.designcraft` and PDF/X-4 (plus `--epub` / `--html` when requested), prints a machine-readable `CompileReport` with `textHash`, and exits **2** on any preflight error or `input.missing` fault. See [README-PUBGEN.md](README-PUBGEN.md#current-limits) and the [roadmap plan](plans/2026-12-13-publication-generator-roadmap.md).
 
-- **Manifest** — type the path, or use **Open…**. The last manifest you opened is remembered and used when the field is empty. Opening a version 2 manifest restores its embedded profile and generation settings back into the panel.
-- **New…** — the project builder form: publication title, bilingual flag, save path, cover style and theme, chapter list, margins, pagination and PDF export. It writes a ready-to-run `pubgen_project.json`.
-- **Save / Save As** — **Publication ▸ Save Publication Project** (`Ctrl+Shift+S`) writes the panel back to the manifest you opened, or, when the publication was generated straight from Excel, builds a new manifest from the current workbook list. **Save Publication Project As…** (**Publication ▸ Save Publication Project As…**) always asks for a path. Saving stamps the full version 2 recipe (§below), so the file alone is enough to reproduce the publication.
-- **Compile** — runs the pipeline with a progress bar and a working **Cancel**. A dot marks the Publication menu row while it runs.
-- A build that fails or is cancelled leaves the previous document untouched: the compiled file is saved second-to-last. A document already open in a tab is never overwritten — the build is skipped instead.
+- **Workspace Orchestrator** — open a `.pubgen` package or import an `.xlsx` workbook, edit cards in memory, and press **Generate** (`Ctrl+Shift+B`) to build directly via `pubgen-compile`.
+- **Rebuild TOC** — rebuilds all tables of contents in the active document without recompiling chapters.
 
 ### Headless build with `pubgen-cli build`
 
