@@ -127,9 +127,6 @@ pub fn resolve_template_path_spec(catalog_path: &str, spec: &str) -> Option<Stri
 
     // 3. Search in built-in add-on template roots, then standard assets/templates root
     let mut root_candidates = vec![
-        std::path::PathBuf::from("assets/addons/bps_brs/templates"),
-        std::path::PathBuf::from("../../assets/addons/bps_brs/templates"),
-        std::path::PathBuf::from("../assets/addons/bps_brs/templates"),
         std::path::PathBuf::from("assets/addons/bps_dda/templates"),
         std::path::PathBuf::from("../../assets/addons/bps_dda/templates"),
         std::path::PathBuf::from("../assets/addons/bps_dda/templates"),

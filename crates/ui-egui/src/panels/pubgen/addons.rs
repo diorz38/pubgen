@@ -643,7 +643,36 @@ pub fn addon_profiles() -> Vec<PubgenProfile> {
 /// Look up a `PubgenProfile` contributed by an installed add-on by ID.
 pub fn find_addon_profile(id: &str) -> Option<PubgenProfile> {
     let clean = id.trim();
-    addon_profiles().into_iter().find(|p| p.id == clean)
+    addon_profiles().into_iter().find(|p| p.id.eq_ignore_ascii_case(clean))
+}
+
+/// Return true if an add-on with the given ID is currently installed.
+#[allow(dead_code)]
+pub fn is_addon_installed(id: &str) -> bool {
+    let clean = id.trim();
+    installed_addons().iter().any(|a| a.manifest.id.eq_ignore_ascii_case(clean))
+}
+
+/// Resolve declarative 4-block extensions for a profile ID from installed add-ons first,
+/// then fall back to built-in default add-ons (`bps_dda`).
+pub fn addon_extensions_for_profile(profile_id: &str) -> Option<addons::AddonProfileExtensions> {
+    let clean = profile_id.trim();
+    for addon in installed_addons() {
+        let matches_id = addon.manifest.id.eq_ignore_ascii_case(clean) || addon.profile.as_ref().is_some_and(|p| p.id.eq_ignore_ascii_case(clean));
+        if matches_id {
+            let ext = &addon.extensions;
+            if ext.header_footer.is_some() || ext.page_numbering.is_some() || ext.paragraph_layout.is_some() || !ext.slots.is_empty() {
+                return Some(ext.clone());
+            }
+        }
+    }
+    addons::builtin_addon_extensions(clean)
+}
+
+/// Look up a declared slot character budget from installed add-ons first, then built-ins.
+pub fn slot_budget_for_profile(profile_id: &str, slot_name: &str) -> Option<usize> {
+    let ext = addon_extensions_for_profile(profile_id)?;
+    addons::slot_budget_in_extensions(&ext, slot_name)
 }
 
 /// Return all non-secret AI proxy presets contributed by installed add-ons.

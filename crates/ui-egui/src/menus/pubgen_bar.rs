@@ -482,7 +482,7 @@ fn content(app: &mut DesignApp, ui: &mut egui::Ui, lang: &str, rtl: bool) {
 /// Submenu for choosing built-in or custom publication profiles, customizing, and applying profile margins.
 fn profiles_submenu(app: &mut DesignApp, ui: &mut egui::Ui, lang: &str, has_doc: bool) {
     let (active_id, custom) = crate::dock::pubgen::with_state(ui.ctx(), |st| (st.active_profile_id.clone(), st.profile_custom.clone()));
-    for p in crate::dock::pubgen::ProfileManager::builtin_profiles() {
+    for p in crate::dock::pubgen::profiles::all_profiles() {
         let is_active = active_id == p.id;
         if checked_item(ui, &p.name, is_active) {
             crate::dock::pubgen::with_state(ui.ctx(), |st| {
@@ -676,7 +676,7 @@ mod framework {
 
     fn profiles_submenu(ui: &mut egui::Ui, lang: &str, has_doc: bool, asks: Asks<'_>) {
         let (active_id, custom) = crate::dock::pubgen::with_state(ui.ctx(), |st| (st.active_profile_id.clone(), st.profile_custom.clone()));
-        for p in crate::dock::pubgen::ProfileManager::builtin_profiles() {
+        for p in crate::dock::pubgen::profiles::all_profiles() {
             let is_active = active_id == p.id;
             if MenuItem::new(p.name.clone()).id_salt(("pg_prof", p.id.clone())).check(is_active).show(ui).ran {
                 asks.borrow_mut().push(Ask::ApplyProfile(Box::new(p)));

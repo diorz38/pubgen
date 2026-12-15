@@ -441,7 +441,7 @@ fn build_catalog_row_from_card(card: &PublicationCard, state: &OrchestratorWorks
 
 pub(super) fn generate_from_workspace(app: &mut DesignApp, state: &OrchestratorWorkspaceState) -> Result<String, String> {
     let mut st = crate::dock::pubgen::PubgenState::default();
-    st.apply_profile(crate::dock::pubgen::profiles::ProfileManager::get_profile(&state.selected_profile), false);
+    st.apply_profile(crate::dock::pubgen::profiles::get_profile(&state.selected_profile), false);
     st.doc_language = state.doc_language.clone();
     st.glossary = crate::dock::pubgen::ai::BpsGlossary::load(&app.session.prefs.pubgen_glossary_path);
 

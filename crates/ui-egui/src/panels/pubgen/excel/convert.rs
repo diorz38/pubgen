@@ -388,7 +388,7 @@ pub fn convert_excel_to_csv_data_with_profile(
     } else {
         ""
     };
-    let detected_prof = if !detected_id.is_empty() { super::super::profiles::ProfileManager::get_profile(detected_id) } else { default_prof };
+    let detected_prof = if !detected_id.is_empty() { super::super::profiles::get_profile(detected_id) } else { default_prof };
     let active_prof = profile.unwrap_or(&detected_prof);
     let mut entries: Vec<CatalogEntryItem> = Vec::new();
     let mut table_csvs = Vec::new();

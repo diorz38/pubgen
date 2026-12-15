@@ -590,6 +590,9 @@ fn render_new_project_cover_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
         let prev_style = dialog.cover_style;
         crate::widgets::ComboBox::from_id_salt("new_proj_cover_style").selected_text(cur_name).width(combo_w).show_ui(ui, |ui| {
             for (idx, name) in COVER_STYLES.iter().enumerate() {
+                if idx == 13 && !super::super::addons::is_addon_installed("bps_brs") {
+                    continue;
+                }
                 ui.selectable_value(&mut dialog.cover_style, idx, *name);
             }
             ui.separator();
@@ -696,7 +699,10 @@ fn render_new_project_toc_tab(ui: &mut Ui, dialog: &mut NewProjectDialog, t: &To
     ui.label(RichText::new(crate::i18n::tr(lang, "Running Headers & Footers:")).strong().size(12.0).color(t.text));
     ui.horizontal(|ui| {
         ui.label(RichText::new("Preset:").size(11.0).color(t.text));
-        let presets = ["hf-dda", "book", "standard", "minimal", "hf-brs", "hf-bps-general"];
+        let mut presets = vec!["hf-dda", "book", "standard", "minimal", "hf-bps-general"];
+        if super::super::addons::is_addon_installed("bps_brs") {
+            presets.insert(4, "hf-brs");
+        }
         crate::widgets::ComboBox::from_id_salt("new_proj_hf_preset").selected_text(&dialog.header_footer_preset).width(120.0).show_ui(ui, |ui| {
             for p in presets {
                 ui.selectable_value(&mut dialog.header_footer_preset, p.into(), p);

@@ -153,7 +153,7 @@ pub fn format_agency_office(s: &str) -> String {
 pub fn execute_generate_brs_front_and_point(app: &mut DesignApp, st: &PubgenState) -> Result<String, String> {
     replace_existing_covers(app, st)?;
     let tpl_path = resolve_template_path("assets/templates/covers/brs/brs.designcraft")
-        .ok_or("BRS cover template not found: assets/templates/covers/brs/brs.designcraft")?;
+        .ok_or("BRS cover template not found. Install the 'BPS Berita Resmi Statistik (BRS)' add-on from Add-ons & Market.")?;
     let tpl_path_str = tpl_path.to_string_lossy().to_string();
 
     let cov_opt = st.excel_cover.as_ref();
@@ -324,7 +324,7 @@ pub fn execute_generate_brs_front_and_point(app: &mut DesignApp, st: &PubgenStat
 
 pub fn execute_generate_brs_back_cover(app: &mut DesignApp, st: &PubgenState) -> Result<String, String> {
     let tpl_path = resolve_template_path("assets/templates/covers/brs/brs.designcraft")
-        .ok_or("BRS cover template not found: assets/templates/covers/brs/brs.designcraft")?;
+        .ok_or("BRS cover template not found. Install the 'BPS Berita Resmi Statistik (BRS)' add-on from Add-ons & Market.")?;
     let tpl_path_str = tpl_path.to_string_lossy().to_string();
     let cov_opt = st.excel_cover.as_ref();
 

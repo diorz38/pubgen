@@ -1490,7 +1490,7 @@ fn run_ui_part5(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
                         st.apply_profile(c.clone(), true);
                     }
                 } else {
-                    let prof = crate::dock::pubgen::ProfileManager::get_profile(&id);
+                    let prof = crate::dock::pubgen::profiles::get_profile(&id);
                     st.apply_profile(prof, true);
                 }
             })

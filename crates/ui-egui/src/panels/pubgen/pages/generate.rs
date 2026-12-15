@@ -678,7 +678,7 @@ fn finalize_generated_document(app: &mut DesignApp, st: &PubgenState, is_facing:
     if is_dda || is_brs {
         let mut hf_st = st.clone();
         let addon_id = if is_dda { "bps_dda" } else { "bps_brs" };
-        if let Some(hf) = pubgen_core::addons::builtin_addon_extensions(addon_id).and_then(|e| e.header_footer) {
+        if let Some(hf) = super::super::addons::addon_extensions_for_profile(addon_id).and_then(|e| e.header_footer) {
             hf_st.hf_style = hf.style;
             hf_st.hf_sided = 0;
             hf_st.hf_header_single = hf.header_single;
