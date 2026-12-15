@@ -61,8 +61,8 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                             state.status_message = Some((crate::i18n::tr(lang, "Save failed: {error}").replace("{error}", &e), false));
                         }
                     }
-                } else {
-                    let _ = app.run("pubgen.savePackageAs", serde_json::json!({}));
+                } else if let Err(e) = app.run("pubgen.savePackageAs", serde_json::json!({})) {
+                    state.status_message = Some((crate::i18n::tr(lang, "Save failed: {error}").replace("{error}", &e), false));
                 }
             }
         });

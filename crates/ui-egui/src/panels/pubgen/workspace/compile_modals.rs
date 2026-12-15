@@ -723,14 +723,26 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
             // Save the current manual layout as v2, then regenerate fresh pages in a new document.
             let v2 = format!("outputs/{stem}_v2.designcraft");
             state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Saving old layout to: {path}").replace("{path}", &v2)));
-            let _ = app.run("file.saveAs", serde_json::json!({ "path": v2 }));
-            let _ = app.run("file.new", serde_json::json!({}));
+            if let Err(err) = app.run("file.saveAs", serde_json::json!({ "path": v2 })) {
+                state.execution_log.push(format!("[{now}] Error: {err}"));
+                state.status_message = Some((err, false));
+                return;
+            }
+            if let Err(err) = app.run("file.new", serde_json::json!({})) {
+                state.execution_log.push(format!("[{now}] Error: {err}"));
+                state.status_message = Some((err, false));
+                return;
+            }
             start_compile_job(app, ctx, state, is_publish, lang);
         } else if act == 2 {
             state
                 .execution_log
                 .push(format!("[{now}] {}", crate::i18n::tr(lang, "Overwriting the active layout with a fresh generate from the worksheet…")));
-            let _ = app.run("file.new", serde_json::json!({}));
+            if let Err(err) = app.run("file.new", serde_json::json!({})) {
+                state.execution_log.push(format!("[{now}] Error: {err}"));
+                state.status_message = Some((err, false));
+                return;
+            }
             start_compile_job(app, ctx, state, is_publish, lang);
         }
     }

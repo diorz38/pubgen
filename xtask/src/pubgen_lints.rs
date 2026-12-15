@@ -23,7 +23,7 @@ struct Budget {
 
 /// The generation path, as measured on 2026-12-13 (roadmap M4 W4.1 starts from here).
 const BUDGETS: &[Budget] = &[
-    Budget { root: "crates/ui-egui/src/panels/pubgen", let_ignore: 366, unwrap_or_default: 87 },
+    Budget { root: "crates/ui-egui/src/panels/pubgen", let_ignore: 362, unwrap_or_default: 87 },
     Budget { root: "crates/pubgen-compile/src", let_ignore: 0, unwrap_or_default: 0 },
 ];
 

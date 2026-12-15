@@ -7,6 +7,12 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-15** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M4 W4.1 workspace error handling + sinkronisasi roadmap**:
+  - ***Workspace guard & save (`compile_modals.rs`, `panels.rs`):*** Mengganti 4 `let _ = app.run(...)` (`file.saveAs`/`file.new` pada Compilation Safety Guard dan `pubgen.savePackageAs`) dengan propagasi error ke `execution_log`/`status_message` sehingga gagal simpan tidak menimpa dokumen dengan `file.new`.
+  - ***M4 W4.1 (`pubgen-lints`):*** Menurunkan budget `crates/ui-egui/src/panels/pubgen` dari `366/87` menjadi `362/87` (`crates/pubgen-compile/src` tetap `0/0`).
+  - ***Penyesuaian roadmap (`docs/plans/2026-12-13-publication-generator-roadmap.md`):*** Memperbarui status M1 A1.1–A1.3 untuk Path B, menghapus sisa audit i18n/keyboard yang sudah tuntas di M5, dan memisahkan W2.6 (PR workflow tersendiri per `AGENTS.md` #17) serta pensiun pipeline Excel warisan (`pages/generate.rs`, `compile/job.rs` + ~50 test warisan, PR depresiasi tersendiri per `AGENTS.md` #8 & #32).
+  - ***Diverifikasi:*** `cargo xtask layers` OK (28 crates), `cargo xtask pubgen-lints` OK (`362/87`, `0/0`), `cargo clippy -p designcraft-ui-egui --features pubgen --all-targets -- -D warnings` bersih, `cargo test -p designcraft-ui-egui --features pubgen --lib test_generate_from_workspace_` 4/4 lulus.
+
 - **2026-12-15** · **Pubgen (`feat/pubgen-headless-compiler`)**: **M5 W5.2 tuntas (aksesibilitas) + rescan W5.1** — commit `1e05da479`:
   - ***W5.2 label/state:*** Kontrol pubgen yang tadinya tanpa `widget_info` kini punya peran, nama Inggris (diawali label yang terlihat), state dan editability: toggle Language Mode (`selected`), banner kartu add-on (`Add-on preview: {name}`), tab sheet workbook (`Sheet: {name}`, selected) dan tombol `+` sheet, ikon mata pratinjau gaya sampul (kini hover-only, bukan Tab stop mati) dan header/footer, tautan surel (`Role::Link`), progress bar kompilasi (`{n}/{total} pages`).
   - ***W5.2 keyboard:*** Tombol Generate Orchestrator = `pubgen.compileProject` (Ctrl+Shift+B); tanpa `path` ia tidak lagi menyerahkan `.pubgen` ke pembaca manifest, melainkan memakai workspace yang terbuka (`compile_open_workspace`). Guard "Compilation Safety Guard" mengambil fokus pada frame pertama, memutar tiga aksinya dengan Tab/Shift+Tab/panah, **meng-consume** tombol itu (urutan Tab egui tadinya menarik fokus kembali ke panel di belakang modal), menggambar rim fokus, dan mengumumkan sekali per pembukaan.
