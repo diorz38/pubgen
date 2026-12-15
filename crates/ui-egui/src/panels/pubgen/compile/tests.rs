@@ -30,7 +30,7 @@ fn manifest_with_profile_overrides_margins_and_facing() {
     let dir = temp_dir("profile-manifest");
     let manifest_path = dir.join("pubgen_project.json");
     let mut m = manifest(&dir, &[("a.xlsx", 1)]);
-    m.profile = Some("bps_brs".into());
+    m.profile = Some("bps_general_report".into());
     let plan = CompilePlan::from_manifest(&manifest_path, m).unwrap();
     assert_eq!(plan.manifest.document.margins_mm.top, 18.0);
     assert_eq!(plan.manifest.document.margins_mm.inside, 20.0);
