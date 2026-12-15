@@ -7,6 +7,11 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-15** · **Release `v0.22.0-pgs.0.11.0` (`pgs-dev`)**: **Headless publication compiler (M0–M5 Path B), pensiun pipeline warisan, dan sinkronisasi `v0.10.8` + `upstream/main`**:
+  - ***PR #24 (`feat/pubgen-headless-compiler` → `pgs-dev`):*** Menyatukan `pubgen-compile` (headless compiler, print contract PDF/X-4, preflight gate, EPUB/HTML channels, `manifest.catalog`, `pubgen-lints`), `pubgen-cli build`/`catalog`, serta Workspace Orchestrator (`generate_from_workspace`), ditambah CI `validate-pdf` (PR #22) dan pensiun pipeline Excel/manifest warisan (PR #23).
+  - ***Merge `origin/pgs-0.10.X` (`1542106d3`) & `upstream/main` (`4f7f547e7`):*** Membawa `bps_brs` market add-on (`v0.10.8`) dengan daftar profil dinamis `all_profiles()` (key `i18n` `Yes`/`No`) serta pembaruan upstream (`storytold/designcraft`).
+  - ***Rilis:*** Bump versi workspace ke `0.22.0-pgs.0.11.0` di `Cargo.toml`/`Cargo.lock` dan catatan rilis di `WHATS-NEW.md`.
+
 - **2026-12-15** · **Pubgen (`refactor/retire-legacy-pubgen-excel`)**: **Pensiun pipeline Excel & manifest warisan (`pages/generate.rs`, `compile/job.rs`)**:
   - ***Dihapus:*** `pages/generate.rs`, `pages/narrative.rs`, `pages/emit_{chart_map,preset_table,template,ulasan}.rs`, `compile/job.rs`, dan `divider_art.rs`, beserta fungsi `execute_excel_and_generate` & `generate_publication_pages` di `excel/panel.rs`, serta `poll_compile_job` & `start_compile` di `compile/{project_io,dialog}.rs`. `compile_project` kini mengembalikan error eksplisit bila menerima path manifest `.json` warisan (`compile_project_rejects_retired_manifest_path`).
   - ***Test warisan dihapus (110 test, `AGENTS.md` #32):*** 59 di `pages/tests.rs`, 23 di `toc/tests.rs`, 16 di `compile/tests.rs`, 8 di `excel/tests.rs`, 2 di `tables/tests.rs`, 1 di `covers/tests.rs`, 1 di `page_utils.rs` (diganti 1 test baru `compile_project_rejects_retired_manifest_path`).

@@ -2,7 +2,7 @@
 
 Release highlights for Publication Generator Studio (PGS), from v0.9.0 onward.
 
-## Unreleased — headless compiler (`feat/pubgen-headless-compiler`)
+## v0.11.0 — 2026-12-15
 
 - `pubgen-cli build <PROJECT.pubgen> --out dist` compiles a `.pubgen` container **in process**, with no `designcraft` binary and no window: it writes the `.designcraft`, a PDF/X-4 by default, a JSON report and a non-zero exit on a preflight error.
 - The print contract moved into the CLI: `--standard x4|x1a|a2b|none`, `--bleed-mm` (converted to points), `--no-marks`, `--compress-images`, `--tagged`, `--digital`. Preflight findings name the rule, page and item, and a golden fixture (`crates/pubgen-compile/tests/it/fixtures/brs-mini/`) pins the output byte for byte.
@@ -12,7 +12,10 @@ Release highlights for Publication Generator Studio (PGS), from v0.9.0 onward.
 - `cargo xtask pubgen-lints` budgets swallowed results (`let _ =`, `.unwrap_or_default()`) in the generation path and fails when a tree grows past its budget.
 - Chart cards are drawn as native vector frames from the container payload or, for the older packages, from the card's `csv` sheet. A card with neither is reported, never dropped. A hex chart colour becomes a CMYK swatch in a print document, so a chart adds no `preflight: rgbColor` warning and no PDF/X-4 RGB page finding (BRS: 17 warnings before the chart was drawn in CMYK, 3 after); an RGB document keeps the hex swatch.
 - A `map_chart` card draws from a GeoJSON the project carries (`assets/<name>.geojson`), which the compiler stages for the emitter. No map data ships in this repository (`assets/pubgen/maps/` is gitignored; the add-ons market installs those packs), so a payload naming a stock map id is reported as `engine.chart` instead of drawn silently.
-- Known gap, stated plainly: the headless path is **not page-identical** to the panel yet (27 pages vs 36 on the committed BRS sample), because cover art, chart cards and the preset page recipes still live in `crates/ui-egui/src/panels/pubgen/`. Chart cards are reported, never dropped silently. See [README-PUBGEN.md](README-PUBGEN.md#current-limits) and the [roadmap plan](docs/plans/2026-12-13-publication-generator-roadmap.md).
+- Unified the Workspace Orchestrator (`generate_from_workspace`) onto `pubgen-compile` (`Path B`) and retired the legacy Excel/manifest generation pipeline (`pages/generate.rs`, `compile/job.rs`, `divider_art.rs`), with cover art (`template.page.apply`), vector charts, GeoJSON maps, and bilingual captions running through the same headless compiler.
+- Added `validate-pdf` CI gating in `.github/workflows/pubgen.yml`, `WidgetInfo` accessibility & keyboard-only workflow support (`scripts/pubgen-keyboard-only.ps1`), full English `i18n::tr` key coverage, and merged `v0.10.8` (`bps_brs` market add-on) plus `upstream/main`. See [README-PUBGEN.md](README-PUBGEN.md#current-limits) and the [roadmap plan](docs/plans/2026-12-13-publication-generator-roadmap.md).
+- Windows x64 Portable: `designcraft-0.22.0-pgs.0.11.0-windows-x64-portable.zip`.
+- Microsoft Store MSIX: `pgs-0.11.0.0-windows-x64.msix`.
 
 ## v0.10.8 — 2026-12-15
 
