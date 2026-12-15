@@ -6881,7 +6881,7 @@ dependencies = [
 
 [[package]]
 name = "pubgen-compile"
-version = "0.22.0-pgs.0.10.7"
+version = "0.22.0-pgs.0.10.8"
 dependencies = [
  "designcraft-color",
  "designcraft-doc",
