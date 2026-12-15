@@ -1141,12 +1141,6 @@ fn addons_capability_labels(addon: &InstalledAddon) -> Vec<&'static str> {
 fn builtin_addon_cards() -> &'static [(&'static str, &'static str, &'static str, &'static [&'static str])] {
     &[
         (
-            "bps_brs",
-            "BPS Berita Resmi Statistik (BRS)",
-            "Default built-in BRS rules, profile, and cover template.",
-            &["Profile", "Extensions", "Covers"],
-        ),
-        (
             "bps_dda",
             "BPS Daerah Dalam Angka (DDA)",
             "Default built-in DDA rules, profile, cover/page templates, thumbnails, and glossary.",
