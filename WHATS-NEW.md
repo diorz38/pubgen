@@ -14,6 +14,14 @@ Release highlights for Publication Generator Studio (PGS), from v0.9.0 onward.
 - A `map_chart` card draws from a GeoJSON the project carries (`assets/<name>.geojson`), which the compiler stages for the emitter. No map data ships in this repository (`assets/pubgen/maps/` is gitignored; the add-ons market installs those packs), so a payload naming a stock map id is reported as `engine.chart` instead of drawn silently.
 - Known gap, stated plainly: the headless path is **not page-identical** to the panel yet (27 pages vs 36 on the committed BRS sample), because cover art, chart cards and the preset page recipes still live in `crates/ui-egui/src/panels/pubgen/`. Chart cards are reported, never dropped silently. See [README-PUBGEN.md](README-PUBGEN.md#current-limits) and the [roadmap plan](docs/plans/2026-12-13-publication-generator-roadmap.md).
 
+## v0.10.8 — 2026-12-15
+
+- Moved **BPS Berita Resmi Statistik (BRS)** (`bps_brs`) out of built-in publications/add-ons into `pgs-addons-market` (`bps_brs.pgsaddon`, including profile, `hf-brs` header/footer, cover template, thumbnail, and preview).
+- Gated BRS cover (`cover_style == 13`) and `hf-brs` preset in the UI on `bps_brs` add-on installation, while keeping engine `hf-brs` rendering for installed add-ons and existing documents.
+- Synced `upstream/main` (`storytold/designcraft`) updates into `pgs-0.10.X`.
+- Windows x64 Portable: `designcraft-0.22.0-pgs.0.10.8-windows-x64-portable.zip`.
+- Microsoft Store MSIX: `pgs-0.10.8.0-windows-x64.msix`.
+
 ## v0.10.5 — 2026-12-12
 
 - Introduced the data-driven **`.pgsaddon` Add-ons ecosystem** (profiles, cover/page templates, thumbnails, GeoJSON maps, themes, glossaries, AI cover presets, and non-secret AI proxy presets) with Zip Slip/size/secret validation, reserved built-in ID protection, and a mandatory `note` field.

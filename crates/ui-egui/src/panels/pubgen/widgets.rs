@@ -902,8 +902,10 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
             (18, "Angled Mosaic"),
             (19, "Navy Crown"),
         ];
+        let brs_installed = super::addons::is_addon_installed("bps_brs");
         let cur_style = match super::ai_cover::style_name(st.cover_style) {
             Some(name) => name,
+            None if st.cover_style == 13 => "BPS Berita Resmi Statistik (BRS)".to_string(),
             None => styles.iter().find(|(i, _)| *i == st.cover_style).map(|(_, s)| *s).unwrap_or("Wave Curves").to_string(),
         };
         // The dock can be as narrow as 220 pt: the dropdown takes what the row has left.
@@ -914,6 +916,13 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                 let resp = ui.selectable_value(&mut st.cover_style, idx, crate::i18n::tr(&lang, s));
                 resp.on_hover_ui(|ui| {
                     show_style_thumbnail_tooltip(ui, idx, s, t);
+                });
+            }
+            if brs_installed {
+                let s = "BPS Berita Resmi Statistik (BRS)";
+                let resp = ui.selectable_value(&mut st.cover_style, 13, s);
+                resp.on_hover_ui(|ui| {
+                    show_style_thumbnail_tooltip(ui, 13, s, t);
                 });
             }
             ui.separator();

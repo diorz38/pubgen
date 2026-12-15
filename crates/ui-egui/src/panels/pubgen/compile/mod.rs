@@ -472,7 +472,7 @@ pub(crate) struct PagePlanEntry {
 /// The profile a manifest builds with: the embedded version 2 definition when present, else the
 /// named built-in. Version 1 manifests resolve exactly as before.
 pub(super) fn effective_profile(manifest: &ProjectManifest) -> Option<super::profiles::PubgenProfile> {
-    manifest.profile_data.clone().or_else(|| manifest.profile.as_deref().map(super::profiles::ProfileManager::get_profile))
+    manifest.profile_data.clone().or_else(|| manifest.profile.as_deref().map(super::profiles::get_profile))
 }
 
 /// Where a chapter's pages come from. The manifest accepts workbooks only; catalogs exist so the

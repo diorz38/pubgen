@@ -83,7 +83,7 @@ pub fn import(text: &str) -> Imported {
             }
         }
     }
-    Imported { story: st, para_styles: vec![], char_styles: vec![], warnings: vec![] }
+    Imported { story: st, para_styles: vec![], char_styles: vec![], default_para: None, warnings: vec![] }
 }
 
 enum Block {

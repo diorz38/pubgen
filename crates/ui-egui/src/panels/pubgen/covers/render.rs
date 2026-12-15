@@ -10,7 +10,6 @@ pub(super) fn resolve_template_path(path: &str) -> Option<std::path::PathBuf> {
         if let Some(addon_path) = super::super::addons::resolve_addon_template_path(rel) {
             return Some(std::path::PathBuf::from(addon_path));
         }
-        candidates.push(format!("assets/addons/bps_brs/templates/{rel}"));
         candidates.push(format!("assets/addons/bps_dda/templates/{rel}"));
     } else if let Some(addon_path) = super::super::addons::resolve_addon_template_path(path) {
         return Some(std::path::PathBuf::from(addon_path));

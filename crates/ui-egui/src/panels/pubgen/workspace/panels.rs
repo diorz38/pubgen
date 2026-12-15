@@ -437,15 +437,6 @@ fn render_margin_stepper(ui: &mut Ui, label: &str, val: &mut u32, t: &Tokens, la
     });
 }
 
-/// Profile margin summary line (values are data; the wording is translated).
-fn tr_margins(lang: &str, t: &str, b: &str, l: &str, r: &str) -> String {
-    crate::i18n::tr(lang, "Margins: T:{t} B:{b} L:{l} R:{r} mm | Spreads: Yes")
-        .replace("{t}", t)
-        .replace("{b}", b)
-        .replace("{l}", l)
-        .replace("{r}", r)
-}
-
 // ============================================================================
 // AREA TENGAH: "Eksekusi & Verifikasi"
 // ============================================================================
@@ -1282,7 +1273,7 @@ fn clean_slot_id(id: &str) -> String {
 
 fn role_budget_for_profile(prof: &str, role: pubgen_core::translation_units::UnitRole) -> Option<usize> {
     use pubgen_core::translation_units::UnitRole;
-    if let Some(ext) = pubgen_core::addons::builtin_addon_extensions(prof) {
+    if let Some(ext) = super::super::addons::addon_extensions_for_profile(prof) {
         let key = match role {
             UnitRole::CoverTitle => "role.cover_title",
             UnitRole::DividerTitle => "role.divider_title",
@@ -1400,7 +1391,7 @@ fn detect_slots_bps_brs(state: &OrchestratorWorkspaceState, collected_units: &[p
     } else {
         "Perkembangan Nilai Tukar Petani Jawa Barat".to_string()
     };
-    sink.push_unique("cover_headline".into(), pubgen_core::addons::slot_budget_for_profile("bps_brs", "cover_headline"), headline);
+    sink.push_unique("cover_headline".into(), super::super::addons::slot_budget_for_profile("bps_brs", "cover_headline"), headline);
 
     let default_summary = "NTP Jawa Barat pada Oktober 2026 sebesar 112,45 atau naik 0,65 persen dibanding bulan sebelumnya.".to_string();
     let summary_text = collected_units
@@ -1422,14 +1413,14 @@ fn detect_slots_bps_brs(state: &OrchestratorWorkspaceState, collected_units: &[p
                 .map(str::to_string)
         })
         .unwrap_or(default_summary);
-    sink.push_unique("ringkasan_eksekutif".into(), pubgen_core::addons::slot_budget_for_profile("bps_brs", "ringkasan_eksekutif"), summary_text);
+    sink.push_unique("ringkasan_eksekutif".into(), super::super::addons::slot_budget_for_profile("bps_brs", "ringkasan_eksekutif"), summary_text);
 
     let note_text = collected_units
         .iter()
         .find(|u| u.role == UnitRole::TableNote)
         .map(|u| u.text.clone())
         .unwrap_or_else(|| "Sumber: Badan Pusat Statistik Provinsi Jawa Barat, Sensus Pertanian 2026.".to_string());
-    sink.push_unique("catatan_kaki_tabel".into(), pubgen_core::addons::slot_budget_for_profile("bps_brs", "catatan_kaki_tabel"), note_text);
+    sink.push_unique("catatan_kaki_tabel".into(), super::super::addons::slot_budget_for_profile("bps_brs", "catatan_kaki_tabel"), note_text);
 
     for (card_idx, card) in state.cards.iter().enumerate() {
         let card_core_id = if card.chapter_id.is_empty() { format!("card_{}", card_idx + 1) } else { card.chapter_id.clone() };
@@ -1499,16 +1490,16 @@ fn detect_slots_bps_brs(state: &OrchestratorWorkspaceState, collected_units: &[p
 fn detect_slots_bps_dda(state: &OrchestratorWorkspaceState, collected_units: &[pubgen_core::translation_units::TransUnit], sink: &mut SlotSink) {
     use pubgen_core::translation_units::UnitRole;
     let cover_title = if !state.meta_title.trim().is_empty() { state.meta_title.clone() } else { "KABUPATEN DALAM ANGKA 2026".to_string() };
-    sink.push_unique("cover_title".into(), pubgen_core::addons::slot_budget_for_profile("bps_dda", "cover_title"), cover_title);
+    sink.push_unique("cover_title".into(), super::super::addons::slot_budget_for_profile("bps_dda", "cover_title"), cover_title);
     if !state.meta_subtitle.trim().is_empty() {
         sink.push_unique(
             "cover_title_en".into(),
-            pubgen_core::addons::slot_budget_for_profile("bps_dda", "cover_title_en"),
+            super::super::addons::slot_budget_for_profile("bps_dda", "cover_title_en"),
             state.meta_subtitle.clone(),
         );
     }
     if !state.meta_agency.trim().is_empty() {
-        sink.push_unique("cover_agency".into(), pubgen_core::addons::slot_budget_for_profile("bps_dda", "cover_agency"), state.meta_agency.clone());
+        sink.push_unique("cover_agency".into(), super::super::addons::slot_budget_for_profile("bps_dda", "cover_agency"), state.meta_agency.clone());
     }
 
     for (card_idx, card) in state.cards.iter().enumerate() {
@@ -1689,79 +1680,35 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
 
             ui.label(RichText::new(crate::i18n::tr(lang, "Publication Profile:")).font(semibold(11.0)).color(t.text_strong));
 
-            // Combo selection
-            let current_label = crate::i18n::tr(
-                lang,
-                match state.selected_profile.as_str() {
-                    "bps_brs" => "BPS Berita Resmi Statistik (BRS)",
-                    "bps_dda" => "BPS Daerah Dalam Angka (DDA)",
-                    "bps_general_report" => "BPS General Report",
-                    "corporate_annual" => "Corporate Annual Report",
-                    "academic_monograph" => "Academic Monograph",
-                    _ => {
-                        if state.selected_profile.contains("brs") {
-                            "BPS Berita Resmi Statistik (BRS)"
-                        } else {
-                            "BPS Daerah Dalam Angka (DDA)"
-                        }
-                    }
-                },
-            );
+            // Combo selection (built-ins + installed add-on profiles)
+            let available_profiles = super::super::profiles::all_profiles();
+            let active_profile = super::super::profiles::get_profile(&state.selected_profile);
+            let current_label = available_profiles
+                .iter()
+                .find(|p| p.id.eq_ignore_ascii_case(&state.selected_profile))
+                .map_or_else(|| active_profile.name.clone(), |p| p.name.clone());
 
             crate::widgets::ComboBox::from_id_salt("profile_select_combo")
-                .selected_text(RichText::new(current_label).font(FontId::proportional(11.0)))
+                .selected_text(RichText::new(&current_label).font(FontId::proportional(11.0)))
                 .width(ui.available_width() - 8.0)
                 .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(state.selected_profile == "bps_brs", crate::i18n::tr(lang, "BPS Berita Resmi Statistik (BRS)"))
-                        .clicked()
-                        && state.selected_profile != "bps_brs"
-                    {
-                        state.selected_profile = "bps_brs".into();
-                        refresh_detected_slots(state);
-                    }
-                    if ui
-                        .selectable_label(state.selected_profile == "bps_dda", crate::i18n::tr(lang, "BPS Daerah Dalam Angka (DDA)"))
-                        .clicked()
-                        && state.selected_profile != "bps_dda"
-                    {
-                        state.selected_profile = "bps_dda".into();
-                        refresh_detected_slots(state);
-                    }
-                    if ui
-                        .selectable_label(state.selected_profile == "bps_general_report", crate::i18n::tr(lang, "BPS General Report"))
-                        .clicked()
-                        && state.selected_profile != "bps_general_report"
-                    {
-                        state.selected_profile = "bps_general_report".into();
-                        refresh_detected_slots(state);
-                    }
-                    if ui
-                        .selectable_label(state.selected_profile == "corporate_annual", crate::i18n::tr(lang, "Corporate Annual Report"))
-                        .clicked()
-                        && state.selected_profile != "corporate_annual"
-                    {
-                        state.selected_profile = "corporate_annual".into();
-                        refresh_detected_slots(state);
-                    }
-                    if ui
-                        .selectable_label(state.selected_profile == "academic_monograph", crate::i18n::tr(lang, "Academic Monograph"))
-                        .clicked()
-                        && state.selected_profile != "academic_monograph"
-                    {
-                        state.selected_profile = "academic_monograph".into();
-                        refresh_detected_slots(state);
+                    for prof in &available_profiles {
+                        let is_sel = state.selected_profile.eq_ignore_ascii_case(&prof.id);
+                        if ui.selectable_label(is_sel, &prof.name).clicked() && !is_sel {
+                            state.selected_profile = prof.id.clone();
+                            refresh_detected_slots(state);
+                        }
                     }
                 });
 
-            let profile_margins = match state.selected_profile.as_str() {
-                "bps_brs" => tr_margins(lang, "18.0", "18.0", "20.0", "20.0"),
-                "bps_dda" => tr_margins(lang, "20.2", "20.0", "19.0", "15.0"),
-                "bps_general_report" => tr_margins(lang, "18.0", "18.0", "20.0", "20.0"),
-                "corporate_annual" => tr_margins(lang, "25.0", "25.0", "20.0", "20.0"),
-                "academic_monograph" => tr_margins(lang, "22.0", "22.0", "25.0", "20.0"),
-                _ => tr_margins(lang, "20.2", "20.0", "19.0", "15.0"),
+            let m = &active_profile.geometry.margins_mm;
+            let spreads_label = if active_profile.geometry.facing_pages {
+                crate::i18n::tr(lang, "Yes")
+            } else {
+                crate::i18n::tr(lang, "No")
             };
+            let profile_margins =
+                format!("Margins: T:{:.1} B:{:.1} L:{:.1} R:{:.1} mm | Spreads: {}", m.top, m.bottom, m.inside, m.outside, spreads_label);
             ui.label(RichText::new(profile_margins).font(FontId::proportional(11.0)).color(t.text_dim));
         });
 

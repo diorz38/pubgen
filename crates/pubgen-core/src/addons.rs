@@ -20,7 +20,7 @@ pub const MAX_ADDON_FILE_BYTES: u64 = 32 * 1024 * 1024; // 32 MiB
 pub const MAX_ADDON_TOTAL_BYTES: u64 = 128 * 1024 * 1024; // 128 MiB
 
 /// Built-in profile IDs that external add-ons may not overwrite.
-pub const RESERVED_PROFILE_IDS: &[&str] = &["bps_dda", "bps_brs", "corporate_annual", "academic_monograph"];
+pub const RESERVED_PROFILE_IDS: &[&str] = &["bps_dda", "corporate_annual", "academic_monograph"];
 
 /// Keys forbidden inside `ai_providers.json` to keep credentials out of add-on packs.
 const FORBIDDEN_SECRET_KEYS: &[&str] = &["api_key", "apikey", "token", "access_token", "secret", "password", "authorization"];
@@ -691,30 +691,31 @@ pub fn remove_addon(id: &str, addons_dir: &Path) -> Result<(), AddonError> {
     Ok(())
 }
 
-/// Embedded declarative extensions for the built-in `bps_brs` default add-on.
-pub const BUNDLED_BPS_BRS_EXTENSIONS: &str = include_str!("../../../assets/addons/bps_brs/extensions.json");
-
 /// Embedded declarative extensions for the built-in `bps_dda` default add-on.
 pub const BUNDLED_BPS_DDA_EXTENSIONS: &str = include_str!("../../../assets/addons/bps_dda/extensions.json");
 
-/// Load the declarative 4-block extensions for a built-in default add-on (`bps_brs` / `bps_dda`).
+/// Load the declarative 4-block extensions for a built-in default add-on (`bps_dda`).
 pub fn builtin_addon_extensions(profile_id: &str) -> Option<AddonProfileExtensions> {
     let raw = match profile_id.trim() {
-        "bps_brs" => BUNDLED_BPS_BRS_EXTENSIONS,
         "bps_dda" => BUNDLED_BPS_DDA_EXTENSIONS,
         _ => return None,
     };
     serde_json::from_str(raw).ok()
 }
 
-/// Look up a declared slot character budget from a built-in default add-on.
-pub fn slot_budget_for_profile(profile_id: &str, slot_name: &str) -> Option<usize> {
-    let ext = builtin_addon_extensions(profile_id)?;
+/// Look up a declared slot character budget inside an [`AddonProfileExtensions`] block.
+pub fn slot_budget_in_extensions(ext: &AddonProfileExtensions, slot_name: &str) -> Option<usize> {
     ext.slots
         .iter()
         .find(|s| s.name == slot_name)
         .and_then(|s| s.budget)
         .or_else(|| ext.slots.iter().find(|s| s.name == "role.default").and_then(|s| s.budget))
+}
+
+/// Look up a declared slot character budget from a built-in default add-on.
+pub fn slot_budget_for_profile(profile_id: &str, slot_name: &str) -> Option<usize> {
+    let ext = builtin_addon_extensions(profile_id)?;
+    slot_budget_in_extensions(&ext, slot_name)
 }
 
 /// Search installed add-ons in order and return the first matching template path.
@@ -889,8 +890,11 @@ mod tests {
         assert!(matches!(install_addon_zip(&bad_zip, &addons_dir), Err(AddonError::UnsafePath(_))));
 
         let reserved_zip = tmp.path().join("reserved.pgsaddon");
-        make_zip(&reserved_zip, &[("addon.json", br#"{"schema_version":1,"id":"bps_brs","name":"Fake BRS","version":"1.0.0","note":"Test"}"#)]);
+        make_zip(&reserved_zip, &[("addon.json", br#"{"schema_version":1,"id":"bps_dda","name":"Fake DDA","version":"1.0.0","note":"Test"}"#)]);
         assert!(matches!(install_addon_zip(&reserved_zip, &addons_dir), Err(AddonError::ReservedId(_))));
+
+        // bps_brs is now an external market add-on and must be installable.
+        assert!(validate_addon_id("bps_brs", false).is_ok());
     }
 
     #[test]
@@ -900,13 +904,8 @@ mod tests {
     }
 
     #[test]
-    fn builtin_brs_and_dda_extensions_parse_cleanly() {
-        let brs = builtin_addon_extensions("bps_brs").unwrap();
-        assert_eq!(brs.header_footer.as_ref().unwrap().style, "hf-brs");
-        assert!(brs.header_footer.as_ref().unwrap().folio_outside_inner_margin);
-        assert_eq!(brs.paragraph_layout.as_ref().unwrap().columns, 1);
-        assert_eq!(slot_budget_for_profile("bps_brs", "cover_headline"), Some(60));
-        assert_eq!(slot_budget_for_profile("bps_brs", "role.narrative_body"), Some(280));
+    fn builtin_dda_extensions_parse_cleanly() {
+        assert!(builtin_addon_extensions("bps_brs").is_none());
 
         let dda = builtin_addon_extensions("bps_dda").unwrap();
         assert_eq!(dda.header_footer.as_ref().unwrap().style, "hf-dda");

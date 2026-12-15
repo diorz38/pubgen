@@ -779,14 +779,14 @@ impl Default for PubgenState {
 }
 
 impl PubgenState {
-    /// Gets the active publication profile (custom profile if active_profile_id == "custom", else looked up via ProfileManager).
+    /// Gets the active publication profile (custom profile if active_profile_id == "custom", else looked up via add-ons + built-ins).
     pub fn active_profile(&self) -> super::profiles::PubgenProfile {
         if self.active_profile_id == "custom"
             && let Some(ref c) = self.profile_custom
         {
             return c.clone();
         }
-        super::profiles::ProfileManager::get_profile(&self.active_profile_id)
+        super::profiles::get_profile(&self.active_profile_id)
     }
 
     /// Profile body font for tables, charts and generated text; "Lato" when unset.
@@ -810,6 +810,21 @@ impl PubgenState {
         }
         if let Some(ref hf_preset) = profile.structure.header_footer_preset {
             self.hf_style = hf_preset.clone();
+        }
+        if let Some(ext) = super::addons::addon_extensions_for_profile(&profile.id)
+            && let Some(hf) = ext.header_footer
+        {
+            self.hf_style = hf.style;
+            self.hf_sided = usize::from(!hf.double_sided);
+            self.hf_header_single = hf.header_single;
+            self.hf_header_left = hf.header_left;
+            self.hf_header_right = hf.header_right;
+            self.hf_footer_single = hf.footer_single;
+            self.hf_footer_left = hf.footer_left;
+            self.hf_footer_right = hf.footer_right;
+            self.hf_header_rule = hf.header_rule;
+            self.hf_footer_rule = hf.footer_rule;
+            self.hf_top_accent_bar = hf.top_accent_bar;
         }
         if profile.id == "bps_brs" {
             self.cover_style = 13;

@@ -143,7 +143,7 @@ fn resolve_table_target(
                 }
             }
 
-            let gap_below_title = pubgen_core::addons::builtin_addon_extensions(&st.active_profile().id)
+            let gap_below_title = super::addons::addon_extensions_for_profile(&st.active_profile().id)
                 .and_then(|e| e.paragraph_layout)
                 .and_then(|p| p.table_gap_below_title_pt)
                 .unwrap_or(6.0);

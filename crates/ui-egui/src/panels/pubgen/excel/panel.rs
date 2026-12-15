@@ -185,7 +185,7 @@ pub fn execute_excel_to_csvs(st: &mut PubgenState, path: &str) -> Result<String,
         let detected = detect_profile_from_sheets(&names);
         st.profile_detected_id = Some(detected.to_string());
         if !st.profile_user_locked {
-            st.apply_profile(super::super::profiles::ProfileManager::get_profile(detected), false);
+            st.apply_profile(super::super::profiles::get_profile(detected), false);
         }
     }
     let pkg = execute_convert_excel_with_profile(path, Some(&st.active_profile()))?;
