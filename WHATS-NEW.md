@@ -2,6 +2,14 @@
 
 Release highlights for Publication Generator Studio (PGS), from v0.9.0 onward.
 
+## v0.10.8 — 2026-12-15
+
+- Moved **BPS Berita Resmi Statistik (BRS)** (`bps_brs`) out of built-in publications/add-ons into `pgs-addons-market` (`bps_brs.pgsaddon`, including profile, `hf-brs` header/footer, cover template, thumbnail, and preview).
+- Gated BRS cover (`cover_style == 13`) and `hf-brs` preset in the UI on `bps_brs` add-on installation, while keeping engine `hf-brs` rendering for installed add-ons and existing documents.
+- Synced `upstream/main` (`storytold/designcraft`) updates into `pgs-0.10.X`.
+- Windows x64 Portable: `designcraft-0.22.0-pgs.0.10.8-windows-x64-portable.zip`.
+- Microsoft Store MSIX: `pgs-0.10.8.0-windows-x64.msix`.
+
 ## v0.10.5 — 2026-12-12
 
 - Introduced the data-driven **`.pgsaddon` Add-ons ecosystem** (profiles, cover/page templates, thumbnails, GeoJSON maps, themes, glossaries, AI cover presets, and non-secret AI proxy presets) with Zip Slip/size/secret validation, reserved built-in ID protection, and a mandatory `note` field.
