@@ -40,13 +40,12 @@ pub mod workspace;
 pub(crate) mod compile;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use compile::{
-    compile_card_ui, compile_project, export_xlsx, import_xlsx, new_project, open_project, poll_compile_job, rebuild_project_tocs, save_package_as,
+    compile_card_ui, compile_project, export_xlsx, import_xlsx, new_project, open_project, rebuild_project_tocs, save_package_as,
     save_project, save_project_as,
 };
 mod cover_art;
 mod covers;
 mod csv;
-mod divider_art;
 mod header_footer;
 mod helpers;
 mod page_utils;
@@ -67,7 +66,7 @@ pub(crate) use excel::*;
 pub(crate) use header_footer::*;
 pub(crate) use helpers::*;
 pub(crate) use page_utils::*;
-pub(crate) use pages::*;
+
 pub use state::PubgenState;
 pub(crate) use tables::*;
 pub(crate) use themes::{TABLE_COLOR_THEMES, TableColorTheme, ensure_swatch, parse_table_color_theme};
@@ -76,7 +75,6 @@ pub(crate) use toc::*;
 pub(crate) use widgets::*;
 
 use cover_art::CoverArtVals;
-use divider_art::DividerArtVals;
 
 pub(crate) const PANEL_ID: &str = "pubgen_panel_state";
 
@@ -160,9 +158,6 @@ pub fn with_state<R>(ctx: &egui::Context, f: impl FnOnce(&mut PubgenState) -> R)
 
 /// Polls active async background tasks (AI translation, AI covers, publication compiler).
 pub fn poll_active_jobs(app: &mut DesignApp, st: &mut PubgenState) {
-    #[cfg(not(target_arch = "wasm32"))]
-    poll_compile_job(app, st);
-
     if app.session.active().is_none() {
         return;
     }
@@ -223,17 +218,7 @@ pub fn poll_active_jobs(app: &mut DesignApp, st: &mut PubgenState) {
                 if job.is_drafts() {
                     return;
                 }
-                st.card1_status = Some(("AI translation ready — generating…".into(), true));
-                let res = if st.ai_pending_excel_path.is_empty() {
-                    execute_generate_pages(app, st)
-                } else {
-                    let path = std::mem::take(&mut st.ai_pending_excel_path);
-                    execute_excel_and_generate(app, st, &path)
-                };
-                st.card1_status = Some(match res {
-                    Ok(msg) => (format!("{msg}{}", ai::groq_quota_suffix(&provider)), true),
-                    Err(err) => (err, false),
-                });
+                st.card1_status = Some((format!("AI translation ready.{}", ai::groq_quota_suffix(&provider)), true));
                 return;
             }
             st.translations_slice_key.clear();
@@ -288,10 +273,6 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
         cover_include_inside_back: true,
         ..Default::default()
     });
-
-    // A compile runs whether or not a document is open: its first step creates one.
-    #[cfg(not(target_arch = "wasm32"))]
-    poll_compile_job(app, &mut st);
 
     if app.session.active().is_none() {
         selection_band(ui, "Pubgen");
@@ -370,18 +351,7 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
                     ui.data_mut(|d| d.insert_temp(state_id, st));
                     return;
                 }
-                st.card1_status = Some(("AI translation ready — generating…".into(), true));
-                // Excel flow: the full convert+generate runs with the translated maps.
-                let res = if st.ai_pending_excel_path.is_empty() {
-                    execute_generate_pages(app, &st)
-                } else {
-                    let path = std::mem::take(&mut st.ai_pending_excel_path);
-                    execute_excel_and_generate(app, &mut st, &path)
-                };
-                st.card1_status = Some(match res {
-                    Ok(msg) => (format!("{msg}{}", ai::groq_quota_suffix(&provider)), true),
-                    Err(err) => (err, false),
-                });
+                st.card1_status = Some((format!("AI translation ready.{}", ai::groq_quota_suffix(&provider)), true));
                 ui.data_mut(|d| d.insert_temp(state_id, st));
                 return;
             }

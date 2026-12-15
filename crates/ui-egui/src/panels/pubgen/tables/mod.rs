@@ -707,11 +707,3 @@ pub(crate) fn estimate_text_advance(text: &str) -> f64 {
     }
     w
 }
-
-/// Estimate single-line text advance width in points (based on standard 12pt proportional font).
-pub(crate) fn estimate_text_width(text: &str, is_uppercase_kicker: bool) -> f64 {
-    let w = estimate_text_advance(text);
-    // Headroom buffer so Knuth-Plass / greedy line breaker never breaks single-line text
-    let buffer = if is_uppercase_kicker { 12.0 } else { 8.0 };
-    (w + buffer).max(20.0)
-}

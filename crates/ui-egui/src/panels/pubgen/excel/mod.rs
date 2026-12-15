@@ -19,8 +19,10 @@ pub use convert::{
     convert_excel_to_csv_data_with_profile, create_csv_zip, execute_convert_excel, execute_convert_excel_with_profile, extract_table_sheet_metadata,
     parse_xlsx_sheets, raw_sheet_to_csv, worksheet_to_csv, worksheet_to_csv_with_theme, worksheet_to_csv_with_theme_and_row,
 };
-pub(crate) use panel::{apply_excel_cover, master_excel_ui};
-pub use panel::{cover_style_index, execute_download_csv_zip, execute_excel_and_generate, execute_excel_to_csvs, generate_publication_pages};
+#[cfg(test)]
+pub(crate) use panel::apply_excel_cover;
+pub(crate) use panel::master_excel_ui;
+pub use panel::{cover_style_index, execute_download_csv_zip, execute_excel_to_csvs};
 pub use sheets::{
     MapSheetInfo, THEME_KEYS, TableNoteItem, detect_profile_from_sheets, escape_csv_field, extract_divider_image_from_rxx, extract_dotted_number,
     extract_field_for_keys, extract_field_lenient, extract_first_two_digit_number, extract_template_from_sheet, extract_theme_from_sheet,
