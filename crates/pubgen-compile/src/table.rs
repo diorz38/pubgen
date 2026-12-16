@@ -9,7 +9,6 @@ use designcraft_doc::{
 use designcraft_geom::Rect;
 use pubgen_core::charts::emitter::ensure_swatch;
 use pubgen_core::excel::matches_table_note_keyword;
-use pubgen_core::profiles::ProfileManager;
 use pubgen_core::themes::{TableColorTheme, parse_table_color_theme};
 use pubgen_core::{Language, OpenedProject, PublicationCard, TableData};
 use serde_json::{Value, json};
@@ -505,6 +504,7 @@ struct StyleSpec<'a> {
     odd_swatch: Option<&'a str>,
     even_swatch: Option<&'a str>,
     font_size_delta: Option<i32>,
+    explicit_font_size: Option<f64>,
 }
 
 fn apply_table_rules(table: &mut Table, spec: &StyleSpec<'_>, nr: usize, nc: usize, data_start: usize, footer_active: bool) {
@@ -628,9 +628,11 @@ fn apply_table_alignment_and_fonts(table: &mut Table, spec: &StyleSpec<'_>, nr: 
         cell.vj = VerticalJustification::Center;
     }
 
-    let base_font_size = 9.0;
+    let base_font_size = spec.explicit_font_size.unwrap_or(9.0);
     let table_font_size = if let Some(delta) = spec.font_size_delta {
-        (base_font_size + delta as f64).max(6.0)
+        (9.0 + delta as f64).max(6.0)
+    } else if spec.explicit_font_size.is_some() {
+        base_font_size.max(6.0)
     } else if spec.is_brs {
         8.0
     } else {
@@ -1363,24 +1365,47 @@ fn emit_bilingual_notes(
     Ok(())
 }
 
-/// Renders a table card with `v0.10.X` parity: 3-column DDA header, bilingual cell/note pairing,
-/// `Horizontal Rules` + BPS Gold styling, composed height fitting, and overset page threading.
-pub(crate) fn emit_table_card(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCard, bytes: &[u8]) -> Result<(), Fault> {
+/// Renders a table card using an explicit `PubgenProfile` and optional add-on extensions.
+pub(crate) fn emit_table_card_with_profile(
+    host: &mut dyn CompileHost,
+    project: &OpenedProject,
+    card: &PublicationCard,
+    bytes: &[u8],
+    rich_profile: &pubgen_core::profiles::PubgenProfile,
+    addon_ext: Option<&pubgen_core::addons::AddonProfileExtensions>,
+) -> Result<(), Fault> {
     let profile_id = project.metadata.profile_id.as_str();
     let is_brs = profile_id == "bps_brs";
-    let rich_profile = ProfileManager::get_profile(profile_id);
     let include_col_numbers = is_brs || profile_id == "bps_general_report" || rich_profile.table_styling.include_column_number_row;
     let footer_enabled = !is_brs && profile_id != "bps_general_report" && rich_profile.table_styling.include_table_footer;
-    let body_font = rich_profile.typography.body_font.clone();
+    let body_font = addon_ext
+        .and_then(|e| e.paragraph_layout.as_ref())
+        .and_then(|p| p.body_font.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&rich_profile.typography.body_font)
+        .to_string();
+    let explicit_font_size = addon_ext.and_then(|e| e.paragraph_layout.as_ref()).and_then(|p| p.table_font_size_pt);
+    let brs_gap_pt = addon_ext
+        .and_then(|e| e.paragraph_layout.as_ref())
+        .and_then(|p| p.table_gap_below_title_pt)
+        .unwrap_or(4.0);
 
     let data = TableData::from_csv_bytes(bytes).map_err(|e| format!("card {}: {e}", card.id))?;
     let prepared = prepare_table(&data, project, include_col_numbers);
-    let (spread, mut rect) = crate::executor::page_rect_pub(host, true)?;
+    let (spread, mut rect) = if addon_ext.is_some() {
+        crate::executor::next_object_rect_pub(host, card.scope, 110.0)?
+    } else {
+        crate::executor::page_rect_pub(host, true)?
+    };
     let page_margin_y1 = rect[3];
     let doc_margins = document_margins(host);
 
     if is_brs {
         rect = emit_brs_table_header(host, project, card, spread, rect)?;
+        if (brs_gap_pt - 4.0).abs() > f64::EPSILON {
+            rect[1] += brs_gap_pt - 4.0;
+        }
     } else {
         rect = emit_dda_table_header(host, project, card, spread, rect, &body_font)?;
     }
@@ -1450,12 +1475,20 @@ pub(crate) fn emit_table_card(host: &mut dyn CompileHost, project: &OpenedProjec
             })
             .map_err(|e| format!("table.merge: {e}"))?;
 
-        let theme = setting_str(card, "table_theme")
+        let explicit_theme = setting_str(card, "table_theme")
             .or_else(|| setting_str(card, "theme"))
-            .and_then(parse_table_color_theme)
+            .and_then(parse_table_color_theme);
+        let has_explicit_theme = explicit_theme.is_some();
+        let horizontal_rules_only = !has_explicit_theme && !is_brs && rich_profile.table_styling.horizontal_rules_only;
+        let theme = explicit_theme
+            .or_else(|| {
+                (!rich_profile.table_styling.default_theme_palette.trim().is_empty())
+                    .then_some(rich_profile.table_styling.default_theme_palette.as_str())
+                    .and_then(parse_table_color_theme)
+            })
             .unwrap_or_else(|| if is_brs { TableColorTheme::brs6() } else { TableColorTheme::new("#FFCB56", "#FFE9A9") });
 
-        let (hf_sw, rn_sw, hdr_txt_sw, odd_sw, even_sw) = if theme.is_none() {
+        let (hf_sw, rn_sw, hdr_txt_sw, mut odd_sw, mut even_sw) = if horizontal_rules_only {
             (String::new(), String::new(), None, None, None)
         } else {
             let hf = ensure_swatch(session, &theme.header_footer).map_err(|e| Fault::from(format!("table.style: {e}")))?;
@@ -1474,6 +1507,10 @@ pub(crate) fn emit_table_card(host: &mut dyn CompileHost, project: &OpenedProjec
             };
             (hf, rn, ht, odd, even)
         };
+        if !rich_profile.table_styling.alternating_row_fills && !has_explicit_theme {
+            odd_sw = None;
+            even_sw = None;
+        }
 
         let style_spec = StyleSpec {
             header_rows: prepared.header_rows,
@@ -1487,6 +1524,7 @@ pub(crate) fn emit_table_card(host: &mut dyn CompileHost, project: &OpenedProjec
             odd_swatch: odd_sw.as_deref(),
             even_swatch: even_sw.as_deref(),
             font_size_delta: theme.font_size_delta,
+            explicit_font_size,
         };
         session
             .edit(|doc, _| {
@@ -1537,18 +1575,35 @@ pub(crate) fn emit_table_card(host: &mut dyn CompileHost, project: &OpenedProjec
     if let (Some(sid), Some(fid)) = (story_id_u64, frame_id_u64) {
         let (last_spread, last_fid) = thread_overset_table(host, StoryId(sid), ItemId(fid), doc_margins)?;
         note_spread = last_spread;
-        if let Some(active) = host.doc() {
-            let cs = designcraft_compose::compose_story(&active.doc, StoryId(sid), &Default::default());
-            if let Some(it) = active.doc.item(last_fid) {
-                let b = it.bounds();
-                note_x0 = b.x0;
-                note_x1 = b.x1;
-                let table_bottom = cs
-                    .frames
-                    .last()
-                    .and_then(|lf| lf.tables.last().map(|t| t.rect.y1))
-                    .unwrap_or_else(|| cs.frames.last().map(|lf| b.y0 + lf.content_height).unwrap_or(b.y1));
-                note_y0 = table_bottom + 8.0;
+        if let Some(session) = host.session_mut() {
+            let mut shrink_last: Option<Rect> = None;
+            if let Some(active) = session.active() {
+                let cs = designcraft_compose::compose_story(&active.doc, StoryId(sid), &Default::default());
+                if let Some(it) = active.doc.item(last_fid) {
+                    let b = it.bounds();
+                    note_x0 = b.x0;
+                    note_x1 = b.x1;
+                    let table_bottom = cs
+                        .frames
+                        .last()
+                        .and_then(|lf| lf.tables.last().map(|t| t.rect.y1))
+                        .unwrap_or_else(|| cs.frames.last().map(|lf| b.y0 + lf.content_height).unwrap_or(b.y1));
+                    note_y0 = table_bottom + 8.0;
+                    if last_fid != ItemId(fid) {
+                        let new_y1 = (table_bottom + 4.0).max(b.y0 + 24.0).min(b.y1);
+                        shrink_last = Some(Rect::new(b.x0, b.y0, b.x1, new_y1));
+                    }
+                }
+            }
+            if let Some(new_rect) = shrink_last {
+                session
+                    .edit(|doc, _| {
+                        if let Some(it) = doc.item_mut(last_fid) {
+                            it.path = designcraft_geom::shapes::rectangle(new_rect);
+                        }
+                        Ok(Value::Null)
+                    })
+                    .map_err(|e| format!("table.fit_last: {e}"))?;
             }
         }
     }

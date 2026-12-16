@@ -416,6 +416,8 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
         #[cfg(feature = "pubgen")]
         "pg_view_wb" => crate::dock::pubgen::set_studio_mode_cmd(app, &json!({"mode": "workbook"})),
         #[cfg(feature = "pubgen")]
+        "pg_view_addon_maker" => crate::dock::pubgen::set_studio_mode_cmd(app, &json!({"mode": "addon_maker"})),
+        #[cfg(feature = "pubgen")]
         "pubgen.rebuildToc" => crate::dock::pubgen::rebuild_project_tocs(app, p),
         #[cfg(feature = "pubgen")]
         "pubgen.newProject" => crate::dock::pubgen::new_project(app, p),

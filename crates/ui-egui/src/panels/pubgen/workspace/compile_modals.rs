@@ -238,7 +238,11 @@ pub(super) fn compile_workspace_with_diagnostics(
 
     let opened = crate::dock::pubgen::compile::workspace_to_opened_project(state);
     let stage = pubgen_compile::StagedProject::stage(&opened).map_err(|e| format!("worksheet staging dir: {e}"))?;
-    let outcome = pubgen_compile::execute_project(app, &opened, &stage)?;
+    #[cfg(test)]
+    let addons_dir: Option<std::path::PathBuf> = None;
+    #[cfg(not(test))]
+    let addons_dir = pubgen_core::addons::default_addons_dir();
+    let outcome = pubgen_compile::execute_project_with_addons(app, &opened, &stage, addons_dir.as_deref())?;
 
     let mut base_st = crate::dock::pubgen::PubgenState::default();
     base_st.apply_profile(crate::dock::pubgen::profiles::ProfileManager::get_profile(&state.selected_profile), false);

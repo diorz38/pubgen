@@ -389,6 +389,7 @@ fn build_fixture(scratch: &Scratch, name: &str, print: PrintOptions) -> pubgen_c
         strict: false,
         fixed_now: Some(0),
         print,
+        addons_dir: None,
     };
     match build_project(&fixture_container(), &options) {
         Ok(report) => report,
@@ -954,6 +955,7 @@ fn channel_options(scratch: &Scratch, name: &str) -> BuildOptions {
         strict: false,
         fixed_now: Some(0),
         print: PrintOptions::default(),
+        addons_dir: None,
     }
 }
 

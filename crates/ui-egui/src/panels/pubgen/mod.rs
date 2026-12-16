@@ -26,6 +26,7 @@ pub mod dialogs;
 pub use dialogs::{pubgen_dialogs, show_all_dialogs};
 pub use page_utils::{execute_add_blank_page, execute_set_page_margins};
 
+pub mod addon_maker;
 pub mod addons;
 pub mod ai;
 pub mod ai_cover;
@@ -84,7 +85,7 @@ pub(crate) const PANEL_ID: &str = "pubgen_panel_state";
 pub(crate) fn set_studio_mode_cmd(app: &mut DesignApp, p: &Value) -> Result<Value, String> {
     let name = p.get("mode").and_then(Value::as_str).unwrap_or("designcraft");
     let Some(mode) = crate::menus::pubgen_bar::StudioMode::parse(name) else {
-        return Err(format!("unknown studio mode `{name}` (designcraft, orchestrator or workbook)"));
+        return Err(format!("unknown studio mode `{name}` (designcraft, orchestrator, workbook or addon_maker)"));
     };
     if let Some(ctx) = app.egui_ctx.clone() {
         crate::menus::pubgen_bar::set_studio_mode(&ctx, mode);

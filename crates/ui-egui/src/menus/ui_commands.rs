@@ -210,6 +210,8 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     #[cfg(feature = "pubgen")]
     ("pg_view_wb", "Content Workbook", Some("Ctrl+3"), "{} — switch to the Content Workbook"),
     #[cfg(feature = "pubgen")]
+    ("pg_view_addon_maker", "Add-ons Maker", Some("Ctrl+4"), "{} — switch to the Add-ons Maker studio"),
+    #[cfg(feature = "pubgen")]
     ("window.pubgenPanel", "PubGen Panel", None, "{} — show or hide the PubGen panel (Window panel toggle, like every other panel)"),
     ("app.palette", "Quick Apply…", Some("Cmd+Return"), "{} — search styles and commands"),
     ("app.preferences", "Preferences…", Some("Cmd+K"), "{}"),

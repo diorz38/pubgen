@@ -2,12 +2,14 @@
 //!
 //! ```text
 //! pubgen-cli build <PROJECT.pubgen> [OPTIONS]
+//! pubgen-cli ingest <WORKBOOK.xlsx> --out <PROJECT.pubgen>
 //! pubgen-cli compile <MANIFEST> [OPTIONS]
 //! pubgen-cli info <MANIFEST>
 //! pubgen-cli validate <MANIFEST>
 //! pubgen-cli translate <PROJECT.pubgen> [OPTIONS]
 //! pubgen-cli catalog <PROJECT.pubgen> --catalog <FILE.csv> [--write] [--json]
 //! pubgen-cli profiles
+//! pubgen-cli addon <new|check|preview|pack> ...
 //! pubgen-cli --version
 //! ```
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -20,7 +22,8 @@ use std::time::{Duration, Instant};
 
 use designcraft_translate::mask::{mask as mask_text, unmask_tolerant};
 use designcraft_translate::{Lang, OnlineTranslator};
-use pubgen_compile::{BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, report_to_json};
+use pubgen_compile::{BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, preview_addon_project, report_to_json};
+use pubgen_core::addon_authoring::{AddonKind, CheckSeverity, ScaffoldOptions, check_addon, pack_addon, scaffold_addon};
 use pubgen_core::catalog::{CatalogMapping, CatalogRole};
 use pubgen_core::csv_matrix::{detect_delimiter, parse_csv_content_with_delim};
 use pubgen_core::glossary_fix;
@@ -35,12 +38,14 @@ use serde_json::{Value, json};
 
 const USAGE: &str = "\
 usage: pubgen-cli build <PROJECT.pubgen> [OPTIONS]
+       pubgen-cli ingest <WORKBOOK.xlsx> --out <PROJECT.pubgen>
        pubgen-cli compile <MANIFEST> [OPTIONS]
        pubgen-cli info <MANIFEST>
        pubgen-cli validate <MANIFEST>
        pubgen-cli translate <PROJECT.pubgen> [OPTIONS]
        pubgen-cli catalog <PROJECT.pubgen> --catalog <FILE.csv> [--write] [--json]
        pubgen-cli profiles
+       pubgen-cli addon <new|check|preview|pack> [OPTIONS]
        pubgen-cli --version
 
 Build options (headless, no designcraft binary):
@@ -58,6 +63,8 @@ Build options (headless, no designcraft binary):
   --strict                   Stop before writing anything when the preflight reports an error
   --allow-preflight-errors   Exit 0 even when the preflight reports an error
   --json                     Print the compile report as JSON on stdout
+  --addons-dir <DIR>         Override add-ons directory (defaults to system DesignCraft/Addons)
+  --no-addons                Compile using built-in profiles and assets only
   --report <PATH>            Also write the compile report JSON to this path
 
 Compile options:
@@ -93,6 +100,7 @@ fn main() {
             0
         }
         Some("build") => report(run_build(&args[1..])),
+        Some("ingest") => report(run_ingest(&args[1..])),
         Some("compile") => report(run_compile(&args[1..])),
         Some("info") => report(run_info(&args[1..])),
         Some("validate") => report(run_validate(&args[1..])),
@@ -101,6 +109,7 @@ fn main() {
         }
         Some("catalog") => report(run_catalog(&args[1..])),
         Some("profiles") => report(run_profiles()),
+        Some("addon") => report(run_addon(&args[1..])),
         _ => {
             eprintln!("{USAGE}");
             1
@@ -226,6 +235,8 @@ struct BuildCliOptions {
     allow_preflight_errors: bool,
     json_output: bool,
     report_path: Option<PathBuf>,
+    addons_dir: Option<PathBuf>,
+    no_addons: bool,
     /// The print contract handed to the compiler. `PdfStandard` has no `Default`, so this struct
     /// does not derive one either.
     print: PrintOptions,
@@ -244,9 +255,68 @@ impl Default for BuildCliOptions {
             allow_preflight_errors: false,
             json_output: false,
             report_path: None,
+            addons_dir: None,
+            no_addons: false,
             print: PrintOptions::default(),
         }
     }
+}
+
+/// `ingest <WORKBOOK.xlsx> [--out <PROJECT.pubgen>]`: ingest an Excel manifest workbook into a `.pubgen` container.
+fn run_ingest(args: &[String]) -> Result<(), CliError> {
+    let mut xlsx: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut name_override: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" | "-o" => {
+                i = i.saturating_add(1);
+                let p = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--out needs a .pubgen path")?;
+                out = Some(PathBuf::from(p));
+            }
+            "--name" => {
+                i = i.saturating_add(1);
+                let n = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--name needs a project name")?;
+                name_override = Some(n.clone());
+            }
+            a if a.starts_with('-') => return Err(CliError::Fail(format!("unknown option {a}"))),
+            a if xlsx.is_none() => xlsx = Some(PathBuf::from(a)),
+            a => return Err(CliError::Fail(format!("unexpected argument {a}"))),
+        }
+        i = i.saturating_add(1);
+    }
+
+    let xlsx_path = xlsx.ok_or("missing WORKBOOK.xlsx")?;
+    if !xlsx_path.is_file() {
+        return Err(CliError::Fail(format!("{}: no such file", xlsx_path.display())));
+    }
+    let out_path = out.unwrap_or_else(|| xlsx_path.with_extension("pubgen"));
+    if let Some(parent) = out_path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    let project_name = name_override.unwrap_or_else(|| {
+        xlsx_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("publication")
+            .to_string()
+    });
+    let ingest = pubgen_core::excel::ingest_workbook(&xlsx_path).map_err(|e| format!("ingest {}: {e}", xlsx_path.display()))?;
+    let card_count = ingest.metadata.cards.len();
+    let profile_id = ingest.profile_id.clone();
+    let opened = pubgen_core::opened_project_from_ingest_v3(project_name, ingest).map_err(CliError::Fail)?;
+    pubgen_core::save_pubgen(
+        &out_path,
+        &opened.manifest,
+        &opened.metadata,
+        &opened.glossary,
+        &opened.tm,
+        &opened.content,
+    )
+    .map_err(|e| format!("save {}: {e}", out_path.display()))?;
+    println!("ingested {} -> {} ({} cards, profile={})", xlsx_path.display(), out_path.display(), card_count, profile_id);
+    Ok(())
 }
 
 /// `build <PROJECT.pubgen> [OPTIONS]`: compile a publication with no GUI binary.
@@ -287,6 +357,12 @@ fn run_build(args: &[String]) -> Result<(), CliError> {
                 let path = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--report needs a path")?;
                 opts.report_path = Some(PathBuf::from(path));
             }
+            "--addons-dir" => {
+                i = i.saturating_add(1);
+                let dir = args.get(i).filter(|s| !s.starts_with('-')).ok_or("--addons-dir needs a directory")?;
+                opts.addons_dir = Some(PathBuf::from(dir));
+            }
+            "--no-addons" => opts.no_addons = true,
             a if a.starts_with('-') => return Err(CliError::Fail(format!("unknown option {a}"))),
             a if opts.project.is_none() => opts.project = Some(PathBuf::from(a)),
             a => return Err(CliError::Fail(format!("unexpected argument {a}"))),
@@ -300,6 +376,11 @@ fn run_build(args: &[String]) -> Result<(), CliError> {
     }
 
     let started = Instant::now();
+    let addons_dir = if opts.no_addons {
+        None
+    } else {
+        opts.addons_dir.clone().or_else(pubgen_core::addons::default_addons_dir)
+    };
     let build = BuildOptions {
         out_dir: opts.out_dir.clone(),
         export_pdf: opts.pdf,
@@ -309,6 +390,7 @@ fn run_build(args: &[String]) -> Result<(), CliError> {
         strict: opts.strict,
         fixed_now: None,
         print: opts.print.clone(),
+        addons_dir,
     };
     let report = match build_project(&project, &build) {
         Ok(report) => report,
@@ -530,6 +612,176 @@ fn run_profiles() -> Result<(), String> {
             prof.geometry.margin_right_mm,
             if prof.geometry.facing_pages { "Yes" } else { "No" },
         );
+    }
+    Ok(())
+}
+
+/// `addon <new|check|preview|pack>`: scaffolds, validates, preview-compiles, and packs `.pgsaddon` bundles.
+fn run_addon(args: &[String]) -> Result<(), String> {
+    const ADDON_USAGE: &str = "\
+usage: pubgen-cli addon new <ID> [--name <NAME>] [--kind <publication|maps|covers|themes|glossary|ai>] [--author <AUTHOR>] [--out <DIR>] [--json]
+       pubgen-cli addon check <DIR_OR_PGSADDON> [--strict] [--json]
+       pubgen-cli addon preview <DIR_OR_PGSADDON> [--out <DIR>] [--lang <id|en|id_en>] [--json]
+       pubgen-cli addon pack <DIR> [--out <DIR>] [--market-base-url <URL>] [--json]";
+
+    let Some(sub) = args.first().map(String::as_str) else {
+        return Err(ADDON_USAGE.to_string());
+    };
+    let rest = &args[1..];
+    match sub {
+        "new" => run_addon_new(rest),
+        "check" => run_addon_check(rest),
+        "preview" => run_addon_preview(rest),
+        "pack" => run_addon_pack(rest),
+        "-h" | "--help" | "help" => {
+            println!("{ADDON_USAGE}");
+            Ok(())
+        }
+        other => Err(format!("unknown `addon` subcommand `{other}`\n{ADDON_USAGE}")),
+    }
+}
+
+fn opt_flag_value(args: &[String], flag: &str) -> Result<Option<String>, String> {
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == flag {
+            let val = args.get(i + 1).ok_or_else(|| format!("{flag} requires a value"))?;
+            return Ok(Some(val.clone()));
+        }
+        i += 1;
+    }
+    Ok(None)
+}
+
+fn positional_arg(args: &[String], value_flags: &[&str]) -> Option<String> {
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if value_flags.contains(&a.as_str()) {
+            i += 2;
+            continue;
+        }
+        if a.starts_with("--") {
+            i += 1;
+            continue;
+        }
+        return Some(a.clone());
+    }
+    None
+}
+
+fn run_addon_new(args: &[String]) -> Result<(), String> {
+    let id = positional_arg(args, &["--name", "--kind", "--author", "--out", "--note"])
+        .ok_or_else(|| "addon new requires an add-on <ID> (e.g. `instansi_laporan`)".to_string())?;
+    let name = opt_flag_value(args, "--name")?.unwrap_or_else(|| id.replace(['_', '-'], " "));
+    let kind_raw = opt_flag_value(args, "--kind")?.unwrap_or_else(|| "publication".to_string());
+    let kind = AddonKind::parse(&kind_raw).ok_or_else(|| format!("unknown --kind `{kind_raw}` (expected publication|maps|covers|themes|glossary|ai)"))?;
+    let author = opt_flag_value(args, "--author")?.unwrap_or_else(|| "Author".to_string());
+    let note = opt_flag_value(args, "--note")?.unwrap_or_else(|| format!("Custom {} add-on", kind.label()));
+    let out_dir = PathBuf::from(opt_flag_value(args, "--out")?.unwrap_or_else(|| ".".to_string()));
+    let json_out = args.iter().any(|a| a == "--json");
+
+    let created = scaffold_addon(&ScaffoldOptions {
+        id: id.clone(),
+        name,
+        author,
+        note,
+        description: String::new(),
+        kind,
+        out_dir,
+    })?;
+
+    if json_out {
+        println!("{}", json!({ "status": "ok", "id": id, "kind": kind.label(), "path": created }));
+    } else {
+        println!("Scaffolded {} add-on `{id}` at {}", kind.label(), created.display());
+    }
+    Ok(())
+}
+
+fn run_addon_check(args: &[String]) -> Result<(), String> {
+    let target = positional_arg(args, &[]).ok_or_else(|| "addon check requires <DIR_OR_PGSADDON>".to_string())?;
+    let strict = args.iter().any(|a| a == "--strict");
+    let json_out = args.iter().any(|a| a == "--json");
+
+    let report = check_addon(Path::new(&target))?;
+    let has_warnings = report.issues.iter().any(|i| i.severity == CheckSeverity::Warning);
+    let ok = report.valid && (!strict || !has_warnings);
+
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?);
+    } else {
+        println!("Add-on `{}` [{}]: {}", report.addon_id, report.kind_hint, if ok { "OK" } else { "FAILED" });
+        for item in &report.checks_passed {
+            println!("  [PASS] {item}");
+        }
+        for issue in &report.issues {
+            let sev = match issue.severity {
+                CheckSeverity::Error => "ERROR",
+                CheckSeverity::Warning => "WARN ",
+            };
+            let loc = issue.file.as_deref().unwrap_or("-");
+            println!("  [{sev}] ({loc}) {}", issue.message);
+        }
+    }
+
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("add-on check failed for `{}`", report.addon_id))
+    }
+}
+
+fn run_addon_preview(args: &[String]) -> Result<(), String> {
+    use pubgen_core::workspace::Language;
+
+    let target = positional_arg(args, &["--out", "--lang"]).ok_or_else(|| "addon preview requires <DIR_OR_PGSADDON>".to_string())?;
+    let out_dir = PathBuf::from(opt_flag_value(args, "--out")?.unwrap_or_else(|| "dist/addon-preview".to_string()));
+    let lang = match opt_flag_value(args, "--lang")?.as_deref() {
+        Some("en") => Language::En,
+        Some("id_en" | "id-en" | "bilingual") => Language::IdEn,
+        _ => Language::Id,
+    };
+    let json_out = args.iter().any(|a| a == "--json");
+
+    let compile_report = preview_addon_project(Path::new(&target), &out_dir, lang)?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&compile_report).map_err(|e| e.to_string())?);
+    } else {
+        println!(
+            "Preview compiled ({}): {} page(s), status={}, pdf={}",
+            compile_report.elapsed_ms,
+            compile_report.pages,
+            compile_report.status,
+            compile_report.outputs.pdf.as_deref().unwrap_or("<none>")
+        );
+        for w in &compile_report.warnings {
+            println!("  [WARN] {w}");
+        }
+        for e in &compile_report.errors {
+            println!("  [ERR ] {e}");
+        }
+    }
+    if compile_report.errors.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("preview compile reported {} error(s)", compile_report.errors.len()))
+    }
+}
+
+fn run_addon_pack(args: &[String]) -> Result<(), String> {
+    let source = positional_arg(args, &["--out", "--market-base-url"]).ok_or_else(|| "addon pack requires <DIR>".to_string())?;
+    let out_dir = PathBuf::from(opt_flag_value(args, "--out")?.unwrap_or_else(|| "dist".to_string()));
+    let base_url = opt_flag_value(args, "--market-base-url")?;
+    let json_out = args.iter().any(|a| a == "--json");
+
+    let pack = pack_addon(Path::new(&source), &out_dir, base_url.as_deref())?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&pack).map_err(|e| e.to_string())?);
+    } else {
+        println!("Packed {} ({} bytes, {} files)", pack.archive_path.display(), pack.size_bytes, pack.file_count);
+        println!("SHA-256: {}", pack.sha256);
+        println!("registry.json entry:\n{}", serde_json::to_string_pretty(&pack.registry_entry).map_err(|e| e.to_string())?);
     }
     Ok(())
 }

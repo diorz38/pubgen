@@ -532,6 +532,7 @@ fn open_filters(purpose: &str) -> &'static [OpenFilter] {
         "dataMerge" => &[OpenFilter { name: "Data source (CSV, TSV, text, Excel)", extensions: &["csv", "tsv", "tab", "txt", "xlsx"] }],
         "glossary" => &[OpenFilter { name: "Glossary sheet (Indonesian, English)", extensions: &["csv", "tsv", "tab", "txt"] }],
         "geojson" => &[OpenFilter { name: "GeoJSON Map (*.geojson, *.json)", extensions: &["geojson", "json"] }],
+        "designcraft" => &[OpenFilter { name: "DesignCraft Document (*.designcraft)", extensions: &["designcraft"] }],
         "pubgenPackage" => &[OpenFilter { name: "Publication package (*.pubgen)", extensions: &["pubgen"] }],
         "pubgenProject" => &[OpenFilter { name: "Publication project (*.pubgen, *.json)", extensions: &["pubgen", "json"] }],
         "pubgenXlsx" => &[OpenFilter { name: "Excel Workbook (*.xlsx, *.xlsm)", extensions: &["xlsx", "xlsm"] }],

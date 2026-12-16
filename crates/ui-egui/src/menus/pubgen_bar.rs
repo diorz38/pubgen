@@ -13,22 +13,34 @@
 
 use crate::DesignApp;
 
-/// Active Studio mode: DesignCraft Layout Studio, Publication Orchestrator, or Content Workbook.
+/// Active Studio mode: DesignCraft Layout Studio, Publication Orchestrator, Content Workbook, or Add-ons Maker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StudioMode {
     DesignCraft,
     Orchestrator,
     Workbook,
+    AddonMaker,
 }
 
 impl StudioMode {
     /// The mode's name in a command result and in an automation script ("designcraft",
-    /// "orchestrator", "workbook").
+    /// "orchestrator", "workbook", "addon_maker").
     pub fn as_str(self) -> &'static str {
         match self {
             StudioMode::DesignCraft => "designcraft",
             StudioMode::Orchestrator => "orchestrator",
             StudioMode::Workbook => "workbook",
+            StudioMode::AddonMaker => "addon_maker",
+        }
+    }
+
+    /// Short display label used on the active mode dropdown button.
+    pub fn short_label(self) -> &'static str {
+        match self {
+            StudioMode::DesignCraft => "DesignCraft",
+            StudioMode::Orchestrator => "Orchestrator",
+            StudioMode::Workbook => "Workbook",
+            StudioMode::AddonMaker => "Add-ons Maker",
         }
     }
 
@@ -38,6 +50,7 @@ impl StudioMode {
             "designcraft" => Some(StudioMode::DesignCraft),
             "orchestrator" => Some(StudioMode::Orchestrator),
             "workbook" => Some(StudioMode::Workbook),
+            "addon_maker" => Some(StudioMode::AddonMaker),
             _ => None,
         }
     }
@@ -56,7 +69,7 @@ pub fn studio_mode(ctx: &egui::Context) -> StudioMode {
 
 /// Switches the active [`StudioMode`] and keeps the PubGen menu bar in sync.
 pub fn set_studio_mode(ctx: &egui::Context, mode: StudioMode) {
-    let pubgen_bar = matches!(mode, StudioMode::Orchestrator | StudioMode::Workbook);
+    let pubgen_bar = matches!(mode, StudioMode::Orchestrator | StudioMode::Workbook | StudioMode::AddonMaker);
     ctx.data_mut(|d| {
         d.insert_temp(egui::Id::unique(STUDIO_MODE), mode);
         d.insert_temp(egui::Id::unique(ON), pubgen_bar);
@@ -73,6 +86,11 @@ pub fn is_workbook_mode(ctx: &egui::Context) -> bool {
     studio_mode(ctx) == StudioMode::Workbook
 }
 
+/// Whether Add-ons Maker mode is currently active.
+pub fn is_addon_maker_mode(ctx: &egui::Context) -> bool {
+    studio_mode(ctx) == StudioMode::AddonMaker
+}
+
 /// Set active studio mode: Orchestrator (`true`) or DesignCraft (`false`).
 pub fn set_orchestrator_mode(ctx: &egui::Context, orchestrator: bool) {
     set_studio_mode(ctx, if orchestrator { StudioMode::Orchestrator } else { StudioMode::DesignCraft });
@@ -86,7 +104,7 @@ pub fn set_workbook_mode(ctx: &egui::Context, workbook: bool) {
 /// Whether the PubGen menu bar replaces DesignCraft's.
 pub fn pubgen_menus_on(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<bool>(egui::Id::unique(ON)))
-        .unwrap_or_else(|| matches!(studio_mode(ctx), StudioMode::Orchestrator | StudioMode::Workbook))
+        .unwrap_or_else(|| matches!(studio_mode(ctx), StudioMode::Orchestrator | StudioMode::Workbook | StudioMode::AddonMaker))
 }
 
 /// Show the PubGen menu bar (`true`) or DesignCraft's full one (`false`).
@@ -94,45 +112,7 @@ pub fn set_pubgen_menus_on(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique(ON), on));
 }
 
-fn mode_tab_button(ui: &mut egui::Ui, label: &str, active: bool, tip: &str) -> egui::Response {
-    let t = crate::theme::Tokens::get(ui.ctx());
-    let font = crate::theme::semibold(11.5);
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), if active { t.text_strong } else { t.text_dim });
-    let pill_h = 22.0;
-    let row_h = ui.available_height().clamp(pill_h, 28.0);
-    let size = egui::vec2(galley.size().x + 14.0, row_h);
-    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
-    let pill_rect = rect.shrink2(egui::vec2(0.0, ((row_h - pill_h) * 0.5).max(0.0)));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label.to_string()));
-    let p = ui.painter();
-
-    if active {
-        // ponytail: a single selected-pill treatment (row_selected + accent rim); if the modes ever
-        // need distinct identities again, add one token per mode instead of a literal here.
-        p.rect_filled(pill_rect, 3.0, t.row_selected);
-        p.rect_stroke(pill_rect, 3.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
-        p.galley(pill_rect.center() - galley.size() / 2.0, galley, t.text_strong);
-    } else if resp.hovered() {
-        p.rect_filled(pill_rect, 3.0, t.hover);
-        let hover_galley = ui.painter().layout_no_wrap(label.to_string(), font, t.text);
-        p.galley(pill_rect.center() - hover_galley.size() / 2.0, hover_galley, t.text);
-    } else {
-        p.galley(pill_rect.center() - galley.size() / 2.0, galley, t.text_dim);
-    }
-
-    if resp.has_focus() {
-        ui.painter().rect_stroke(pill_rect, 3.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
-    }
-
-    resp.on_hover_text(tip)
-}
-
-/// W5.2: a focused mode pill answers Enter and Space, so the mode switch is keyboard-only.
-fn mode_tab_activated(resp: &egui::Response, ui: &egui::Ui) -> bool {
-    resp.clicked() || (resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space)))
-}
-
-/// A mode pill's tooltip: its translated name and the shortcut that reaches it from the keyboard.
+/// A mode item's tooltip: its translated name and the shortcut that reaches it from the keyboard.
 fn mode_tip(lang: &str, command: &str, name: &str) -> String {
     let label = crate::i18n::tr(lang, name).to_string();
     match crate::menus::state::default_shortcut(command) {
@@ -141,41 +121,78 @@ fn mode_tip(lang: &str, command: &str, name: &str) -> String {
     }
 }
 
-/// Renders the mode switcher ("DesignCraft" | "Orchestrator" | "Workbook"); the active pill uses the theme's
-/// selection colours so all modes share one chrome treatment in every brightness. A pill runs the same
-/// command as the View menu item, so the click, the shortcut and automation take one path.
+fn mode_dropdown_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
+    let t = crate::theme::Tokens::get(ui.ctx());
+    let font = crate::theme::semibold(11.5);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font, t.text_strong);
+    let pill_h = 22.0;
+    let row_h = ui.available_height().clamp(pill_h, 28.0);
+    let chevron_w = 14.0;
+    let size = egui::vec2(galley.size().x + 16.0 + chevron_w, row_h);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let pill_rect = rect.shrink2(egui::vec2(0.0, ((row_h - pill_h) * 0.5).max(0.0)));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), format!("Mode: {label}")));
+    let p = ui.painter();
+
+    let bg = if resp.hovered() { t.hover } else { t.row_selected };
+    p.rect_filled(pill_rect, 3.0, bg);
+    p.rect_stroke(pill_rect, 3.0, egui::Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
+    let text_pos = egui::pos2(pill_rect.left() + 8.0, pill_rect.center().y - galley.size().y * 0.5);
+    p.galley(text_pos, galley, t.text_strong);
+
+    let cx = pill_rect.right() - 9.0;
+    let cy = pill_rect.center().y;
+    p.line_segment([egui::pos2(cx - 3.5, cy - 1.5), egui::pos2(cx, cy + 2.0)], egui::Stroke::new(1.2, t.text_strong));
+    p.line_segment([egui::pos2(cx, cy + 2.0), egui::pos2(cx + 3.5, cy - 1.5)], egui::Stroke::new(1.2, t.text_strong));
+
+    resp.on_hover_text(tip)
+}
+
+/// Renders the active Studio mode dropdown menu ("DesignCraft" | "Orchestrator" | "Workbook").
+/// Selecting any entry runs the corresponding View command (`pg_view_*`), keeping clicks, shortcuts, and automation unified.
 pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
     let mode = studio_mode(ui.ctx());
+    let lang = app.ui.language.clone();
+    let tip = mode_tip(
+        &lang,
+        match mode {
+            StudioMode::DesignCraft => "pg_view_dc",
+            StudioMode::Orchestrator => "pg_view_orch",
+            StudioMode::Workbook => "pg_view_wb",
+            StudioMode::AddonMaker => "pg_view_addon_maker",
+        },
+        "Switch workspace mode (DesignCraft, Orchestrator, Workbook)",
+    );
 
+    let mut chosen_cmd: Option<&'static str> = None;
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
-
-        // --- DesignCraft Button ---
-        let dc_active = mode == StudioMode::DesignCraft;
-        let dc_tip = mode_tip(&app.ui.language, "pg_view_dc", "DesignCraft Layout Studio");
-        let dc = mode_tab_button(ui, "DesignCraft", dc_active, &dc_tip);
-        if mode_tab_activated(&dc, ui) {
-            let _ = app.run("pg_view_dc", serde_json::json!({}));
+        let resp = mode_dropdown_button(ui, mode.short_label(), &tip);
+        if resp.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space)) {
+            egui::Popup::toggle_id(ui.ctx(), resp.id.with("mode_menu"));
         }
-
-        // --- Orchestrator Button ---
-        let orch_active = mode == StudioMode::Orchestrator;
-        let orch_tip = mode_tip(&app.ui.language, "pg_view_orch", "Publication Orchestrator");
-        let orch = mode_tab_button(ui, "Orchestrator", orch_active, &orch_tip);
-        if mode_tab_activated(&orch, ui) {
-            let _ = app.run("pg_view_orch", serde_json::json!({}));
-        }
-
-        // --- Workbook Button (Native XLSX + WYSIWYG RTF replacement, separate from Cards) ---
-        let wb_active = mode == StudioMode::Workbook;
-        let wb_tip = mode_tip(&app.ui.language, "pg_view_wb", "Content Workbook (Native Tables, Charts & WYSIWYG Docs)");
-        let wb = mode_tab_button(ui, "Workbook", wb_active, &wb_tip);
-        if mode_tab_activated(&wb, ui) {
-            let _ = app.run("pg_view_wb", serde_json::json!({}));
-        }
-
+        egui::Popup::menu(&resp)
+            .id(resp.id.with("mode_menu"))
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClick)
+            .show(|ui| {
+                ui.set_min_width(220.0);
+                let items = [
+                    (StudioMode::DesignCraft, "pg_view_dc", "DesignCraft Layout Studio"),
+                    (StudioMode::Orchestrator, "pg_view_orch", "Publication Orchestrator"),
+                    (StudioMode::Workbook, "pg_view_wb", "Content Workbook"),
+                ];
+                for (item_mode, cmd_id, label) in items {
+                    let full_label = mode_tip(&lang, cmd_id, label);
+                    if checked_item(ui, &full_label, mode == item_mode) {
+                        chosen_cmd = Some(cmd_id);
+                    }
+                }
+            });
         ui.add_space(4.0);
     });
+    if let Some(cmd) = chosen_cmd {
+        let _ = app.run(cmd, serde_json::json!({}));
+    }
 }
 
 /// Top-level menus for Orchestrator Mode matching the POS main menu contract:
@@ -349,6 +366,10 @@ fn view_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
             }
             if checked_item(ui, crate::i18n::tr(&lang, "Content Workbook"), mode == StudioMode::Workbook) {
                 set_studio_mode(ui.ctx(), StudioMode::Workbook);
+                ui.close();
+            }
+            if checked_item(ui, crate::i18n::tr(&lang, "Add-ons Maker"), mode == StudioMode::AddonMaker) {
+                set_studio_mode(ui.ctx(), StudioMode::AddonMaker);
                 ui.close();
             }
             if checked_item(ui, crate::i18n::tr(&lang, "DesignCraft Layout Studio"), mode == StudioMode::DesignCraft) {
@@ -895,6 +916,9 @@ mod framework {
                 }
                 if action_item(ui, &lang, "pg_view_wb", "Content Workbook", true, Some(mode == StudioMode::Workbook)) {
                     asks.borrow_mut().push(Ask::SetMode(StudioMode::Workbook));
+                }
+                if action_item(ui, &lang, "pg_view_addon_maker", "Add-ons Maker", true, Some(mode == StudioMode::AddonMaker)) {
+                    asks.borrow_mut().push(Ask::SetMode(StudioMode::AddonMaker));
                 }
                 if action_item(ui, &lang, "pg_view_dc", "DesignCraft Layout Studio", true, Some(mode == StudioMode::DesignCraft)) {
                     asks.borrow_mut().push(Ask::SetMode(StudioMode::DesignCraft));

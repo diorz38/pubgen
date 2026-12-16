@@ -115,7 +115,7 @@ pub(crate) fn draw_sheet_for_card(
 ) -> Result<usize, SheetError> {
     let has_explicit_meta = sheet.grid.iter().any(|row| {
         row.first()
-            .is_some_and(|cell| cell.trim().eq_ignore_ascii_case("chart_type"))
+            .is_some_and(|cell| cell.trim().eq_ignore_ascii_case("chart_type") || cell.trim().eq_ignore_ascii_case("type"))
     });
     let (spec, categories, series_values) = if has_explicit_meta {
         let spec = parse_chart_spec(sheet).ok_or(SheetError::NoDefinition)?;

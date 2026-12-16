@@ -319,16 +319,26 @@ impl ProfileManager {
         ]
     }
 
-    /// Gets a profile by its ID, searching built-ins first. Falls back safely to BPS DDA.
-    pub fn get_profile(id: &str) -> PubgenProfile {
+    /// Gets a profile by its ID, searching installed add-ons in `addons_dir` (when provided) and
+    /// built-ins. Falls back safely to BPS DDA when not found.
+    pub fn get_profile_with_addons(id: &str, addons_dir: Option<&std::path::Path>) -> PubgenProfile {
         let id_clean = id.trim();
+        if let Some(addon) = crate::addons::find_installed_addon(addons_dir, id_clean)
+            && let Some(profile) = addon.profile
+        {
+            return profile;
+        }
         for p in Self::builtin_profiles() {
             if p.id.eq_ignore_ascii_case(id_clean) {
                 return p;
             }
         }
-        // Fallback safely to default DDA
         Self::default_profile()
+    }
+
+    /// Gets a profile by its ID, searching built-ins first. Falls back safely to BPS DDA.
+    pub fn get_profile(id: &str) -> PubgenProfile {
+        Self::get_profile_with_addons(id, None)
     }
 
     /// Parses a JSON string into a profile, validating fields and applying sanitization.

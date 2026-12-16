@@ -9,7 +9,7 @@ use crate::executor::ExecOutcome;
 use crate::host::CompileHost;
 use crate::stage::StagedProject;
 use designcraft_doc::color::Color;
-use pubgen_core::{DiagnosticItem, DiagnosticSeverity, Language, PublicationCard, PublicationMetadata};
+use pubgen_core::{CardKind, DiagnosticItem, DiagnosticSeverity, Language, PublicationCard, PublicationMetadata};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
@@ -43,8 +43,16 @@ const PRISM_STYLE: usize = 11;
 const QUARTER_STYLE: usize = 12;
 const BRS_STYLE: usize = 13;
 
-/// Resolves a cover template or cover asset path across CWD, workspace root, and executable dir.
+/// Resolves a cover template or cover asset path across installed add-ons (when provided),
+/// CWD, workspace root, and executable dir.
 pub fn resolve_template_path(path: &str) -> Option<PathBuf> {
+    resolve_template_path_with_addons(path, None)
+}
+
+pub fn resolve_template_path_with_addons(path: &str, addons_dir: Option<&Path>) -> Option<PathBuf> {
+    if let Some(addon_hit) = pubgen_core::addons::resolve_template_in_addons(addons_dir, path) {
+        return Some(addon_hit);
+    }
     let mut candidates = vec![path.to_string()];
     if let Some(rel) = path.strip_prefix("assets/templates/") {
         candidates.push(format!("assets/addons/bps_brs/templates/{rel}"));
@@ -229,6 +237,7 @@ fn resolve_asset_path(stage: &StagedProject, raw: &str) -> Option<String> {
 
 /// Draws the cover card using `template.page.apply` when cover settings and a template exist,
 /// falling back to a plain title page with a `cover.plain` diagnostic otherwise.
+#[allow(dead_code)]
 pub(crate) fn draw_cover(
     host: &mut dyn CompileHost,
     metadata: &PublicationMetadata,
@@ -236,26 +245,82 @@ pub(crate) fn draw_cover(
     stage: &StagedProject,
     outcome: &mut ExecOutcome,
 ) -> Result<(), String> {
+    let _ = draw_cover_with_addons(host, metadata, card, stage, outcome, None)?;
+    Ok(())
+}
+
+/// Renders the cover card with optional add-on template resolution. Returns `true` when BRS
+/// template spread 1 (`POINT` page) was also applied directly from the template.
+fn resolve_profile_addon_cover_template(
+    profile_id: &str,
+    card: &PublicationCard,
+    addons_dir: Option<&Path>,
+) -> Option<PathBuf> {
+    let addon_dir = addons_dir?.join(profile_id);
+    if !addon_dir.is_dir() {
+        return None;
+    }
+    let installed = pubgen_core::addons::load_addon_dir(&addon_dir, true).ok()?;
+    let templates = installed.list_cover_templates();
+    if templates.is_empty() {
+        return None;
+    }
+    if let Some(raw) = setting_str(card, "cover_style")
+        .or_else(|| setting_str(card, "template"))
+        .or_else(|| setting_str(card, "style"))
+    {
+        let query = normalize_template_name(raw);
+        let raw_lower = raw.to_ascii_lowercase();
+        if let Some((_, p)) = templates.iter().find(|(name, path)| {
+            let nl = name.to_ascii_lowercase();
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+            nl == raw_lower || stem == raw_lower || (!query.is_empty() && normalize_template_name(name) == query)
+        }) {
+            return Some(p.clone());
+        }
+        return None;
+    }
+    templates
+        .iter()
+        .find(|(name, _)| !name.to_ascii_lowercase().contains("back"))
+        .or_else(|| templates.first())
+        .map(|(_, path)| path.clone())
+}
+
+pub(crate) fn draw_cover_with_addons(
+    host: &mut dyn CompileHost,
+    metadata: &PublicationMetadata,
+    card: &PublicationCard,
+    stage: &StagedProject,
+    outcome: &mut ExecOutcome,
+    addons_dir: Option<&Path>,
+) -> Result<bool, String> {
     if card.settings.is_empty() {
-        return draw_plain_cover(host, metadata);
+        draw_plain_cover(host, metadata)?;
+        return Ok(false);
     }
 
+    let addon_tpl = resolve_profile_addon_cover_template(&metadata.profile_id, card, addons_dir);
     let style = match resolve_style(metadata, card) {
         Ok(style) => style,
         Err(reason) => {
-            outcome.diagnostics.push(DiagnosticItem {
-                severity: DiagnosticSeverity::Warning,
-                stage: "cover".into(),
-                code: "template.unknown".into(),
-                card: Some(card.id.clone()),
-                message: format!("card {} ({}) was rendered as a plain title page: {reason}", card.id, card.title),
-            });
-            return draw_plain_cover(host, metadata);
+            if addon_tpl.is_some() {
+                0
+            } else {
+                outcome.diagnostics.push(DiagnosticItem {
+                    severity: DiagnosticSeverity::Warning,
+                    stage: "cover".into(),
+                    code: "template.unknown".into(),
+                    card: Some(card.id.clone()),
+                    message: format!("card {} ({}) was rendered as a plain title page: {reason}", card.id, card.title),
+                });
+                draw_plain_cover(host, metadata)?;
+                return Ok(false);
+            }
         }
     };
-    let tpl_file = CANONICAL_TEMPLATES
-        .get(style)
-        .and_then(|rel| resolve_template_path(rel))
+    let tpl_file = addon_tpl
+        .or_else(|| CANONICAL_TEMPLATES.get(style).and_then(|rel| resolve_template_path_with_addons(rel, addons_dir)))
         .or_else(|| {
             let staged = stage.path("template.designcraft");
             staged.is_file().then_some(staged)
@@ -272,8 +337,13 @@ pub(crate) fn draw_cover(
                 card.id, card.title, style
             ),
         });
-        return draw_plain_cover(host, metadata);
+        draw_plain_cover(host, metadata)?;
+        return Ok(false);
     };
+
+    if style == BRS_STYLE {
+        return draw_brs_front_and_point(host, metadata, card, stage, &tpl_file, outcome);
+    }
 
     let primary = setting_str(card, "cover_color_primary").or_else(|| setting_str(card, "primary")).unwrap_or("#0072bc");
     let accent = setting_str(card, "cover_color_accent").or_else(|| setting_str(card, "accent")).unwrap_or("#f5ab19");
@@ -369,7 +439,8 @@ pub(crate) fn draw_cover(
             card: Some(card.id.clone()),
             message: format!("card {} ({}) fell back to a plain title page: template.page.apply failed: {err}", card.id, card.title),
         });
-        return draw_plain_cover(host, metadata);
+        draw_plain_cover(host, metadata)?;
+        return Ok(false);
     }
 
     // `template.page.apply` with `before: 0` inserts the cover ahead of the initial blank page;
@@ -378,7 +449,382 @@ pub(crate) fn draw_cover(
         host.run("layout.pages.delete", json!({"pages": [1]}))?;
     }
     host.run("selection.set", json!({"ids": []}))?;
+    Ok(false)
+}
+
+pub(crate) fn resolve_brs_footer_texts(metadata: &PublicationMetadata) -> (String, String) {
+    let cover = metadata.cards.iter().find(|c| c.kind == CardKind::Cover);
+    let raw_title = cover
+        .and_then(|c| setting_str(c, "title").or_else(|| setting_str(c, "title1")))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| metadata.title.trim());
+    let release_month = cover
+        .and_then(|c| {
+            setting_str(c, "release_month")
+                .or_else(|| setting_str(c, "release_date"))
+                .or_else(|| setting_str(c, "date"))
+        })
+        .map(|s| s.strip_suffix(" 00:00:00").unwrap_or(s).trim())
+        .unwrap_or("");
+    let title_line = if !release_month.is_empty() && !raw_title.to_ascii_lowercase().contains(&release_month.to_ascii_lowercase()) {
+        format!("{}, {release_month}", raw_title.trim_end_matches(',').trim())
+    } else {
+        raw_title.to_string()
+    };
+    let release_info = cover.map(format_brs_release_info).unwrap_or_default();
+    let nopub_line = if release_info.is_empty() {
+        String::new()
+    } else if release_info.to_ascii_uppercase().starts_with("BRS") {
+        release_info
+    } else {
+        format!("BRS {release_info}")
+    };
+    (title_line, nopub_line)
+}
+
+fn format_brs_release_info(card: &PublicationCard) -> String {
+    let raw_no = setting_str(card, "release_no").or_else(|| setting_str(card, "no")).unwrap_or("").trim();
+    let raw_date = setting_str(card, "release_date")
+        .or_else(|| setting_str(card, "date"))
+        .or_else(|| setting_str(card, "release_month"))
+        .unwrap_or("")
+        .trim();
+    let date_clean = raw_date.strip_suffix(" 00:00:00").unwrap_or(raw_date);
+    if !raw_no.is_empty() {
+        let prefix = if raw_no.to_ascii_lowercase().starts_with("no") { "" } else { "No. " };
+        if !date_clean.is_empty() {
+            format!("{prefix}{raw_no}, {date_clean}")
+        } else {
+            format!("{prefix}{raw_no}")
+        }
+    } else {
+        String::new()
+    }
+}
+
+fn extract_brs_points_body(metadata: &PublicationMetadata, card: &PublicationCard, stage: &StagedProject) -> String {
+    if let Some(val) = card.settings.get("points_body") {
+        if let Some(arr) = val.as_array() {
+            let lines: Vec<String> = arr.iter().filter_map(Value::as_str).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+            if !lines.is_empty() {
+                return lines.join("\n");
+            }
+        } else if let Some(s) = val.as_str()
+            && !s.trim().is_empty()
+        {
+            return s.trim().to_string();
+        }
+    }
+    if let Some(pt_card) = metadata.cards.iter().find(|c| c.id.eq_ignore_ascii_case("POINT"))
+        && let Some(src) = pt_card.source.as_deref()
+        && let Ok(bytes) = std::fs::read(stage.path(src))
+    {
+        if src.to_ascii_lowercase().ends_with(".rtf")
+            && let Ok(frag) = pubgen_core::import_rtf_to_fragment(src, &bytes)
+        {
+            let lines: Vec<String> = frag
+                .story
+                .text
+                .lines()
+                .map(|l| l.trim().to_string())
+                .filter(|l| !l.is_empty())
+                .collect();
+            if !lines.is_empty() {
+                return lines.join("\n");
+            }
+        } else if let Ok(raw) = String::from_utf8(bytes) {
+            if src.to_ascii_lowercase().ends_with(".csv") {
+                let lines: Vec<String> = raw
+                    .lines()
+                    .map(|l| l.trim().trim_matches('"').trim().to_string())
+                    .filter(|l| !l.is_empty())
+                    .collect();
+                if !lines.is_empty() {
+                    return lines.join("\n");
+                }
+            } else if !raw.trim().is_empty() {
+                return raw.trim().to_string();
+            }
+        }
+    }
+    if let Ok(raw) = std::fs::read_to_string(stage.path("csv/POINT.csv")) {
+        let lines: Vec<String> = raw
+            .lines()
+            .map(|l| l.trim().trim_matches('"').trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+        if !lines.is_empty() {
+            return lines.join("\n");
+        }
+    }
+    String::new()
+}
+
+fn extract_slot_image_key(it: &designcraft_doc::Item) -> Option<String> {
+    for candidate in [&it.label, &it.name] {
+        if let Some(rest) = candidate.trim().strip_prefix("#slot:image:") {
+            let key = rest.split('#').next().unwrap_or("").trim();
+            if !key.is_empty() {
+                return Some(key.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn collect_graphic_assets_in_item(it: &designcraft_doc::Item, out: &mut Vec<designcraft_doc::AssetId>) {
+    match &it.content {
+        designcraft_doc::Content::Graphic(g) => out.push(g.asset),
+        designcraft_doc::Content::Group { items } => {
+            for sub in items {
+                collect_graphic_assets_in_item(sub, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn apply_slot_images_and_sanitize_links(
+    host: &mut dyn CompileHost,
+    apply_res: &Value,
+    image_slots: &Map<String, Value>,
+) -> Result<(), String> {
+    let item_ids: Vec<u64> = apply_res
+        .get("items")
+        .and_then(Value::as_array)
+        .map(|arr| arr.iter().filter_map(Value::as_u64).collect())
+        .unwrap_or_default();
+    if item_ids.is_empty() {
+        return Ok(());
+    }
+
+    let mut locked_placements: Vec<(u64, String, String)> = Vec::new();
+    if let Some(session) = host.session_mut() {
+        session
+            .edit(|doc, _| {
+                for &raw_id in &item_ids {
+                    let fid = designcraft_doc::ItemId(raw_id);
+                    if let Some(it) = doc.item_mut(fid)
+                        && it.locked
+                        && let Some(key) = extract_slot_image_key(it)
+                        && let Some(img_path) = image_slots.get(&key).and_then(Value::as_str)
+                        && Path::new(img_path).is_file()
+                    {
+                        it.locked = false;
+                        locked_placements.push((raw_id, key, img_path.to_string()));
+                    }
+                }
+                Ok(Value::Null)
+            })
+            .map_err(|e| format!("unlock slot image: {e}"))?;
+    }
+
+    for (raw_id, key, img_path) in &locked_placements {
+        host.run("file.place", json!({"frame": raw_id, "path": img_path}))?;
+        let mode = match key.as_str() {
+            "logo" | "emblem" | "mark" | "logo_back" | "qr" | "qr_back" => "fitProportionally",
+            _ => "fillProportionally",
+        };
+        let _ = host.run("object.fit", json!({"mode": mode, "ids": [raw_id]}));
+        let _ = host.run("object.fit", json!({"mode": "centerContent", "ids": [raw_id]}));
+    }
+
+    if let Some(session) = host.session_mut() {
+        session
+            .edit(|doc, _| {
+                for &(raw_id, _, _) in &locked_placements {
+                    if let Some(it) = doc.item_mut(designcraft_doc::ItemId(raw_id)) {
+                        it.locked = true;
+                    }
+                }
+                let mut assets_to_check = Vec::new();
+                for &raw_id in &item_ids {
+                    if let Some(it) = doc.item(designcraft_doc::ItemId(raw_id)) {
+                        collect_graphic_assets_in_item(it, &mut assets_to_check);
+                    }
+                }
+                for aid in assets_to_check {
+                    if let Some(asset_arc) = doc.assets.get_mut(&aid)
+                        && !asset_arc.data.is_empty()
+                        && asset_arc.link.as_deref().is_some_and(|l| !Path::new(l).is_file())
+                    {
+                        let asset = std::sync::Arc::make_mut(asset_arc);
+                        asset.link = None;
+                        asset.link_relative = None;
+                        asset.link_fingerprint = None;
+                        asset.link_hash = None;
+                    }
+                }
+                Ok(Value::Null)
+            })
+            .map_err(|e| format!("sanitize template assets: {e}"))?;
+    }
     Ok(())
+}
+
+fn isolate_back_cover_spread(host: &mut dyn CompileHost, apply_res: &Value) -> Result<(), String> {
+    let item_ids: std::collections::HashSet<u64> = apply_res
+        .get("items")
+        .and_then(Value::as_array)
+        .map(|arr| arr.iter().filter_map(Value::as_u64).collect())
+        .unwrap_or_default();
+    let Some(session) = host.session_mut() else {
+        return Ok(());
+    };
+    session
+        .edit(|doc, _| {
+            let last_page_idx = doc.page_count().saturating_sub(1);
+            let Some((sp_idx, page_in_sp)) = doc.page_loc(last_page_idx) else {
+                return Ok(Value::Null);
+            };
+            if page_in_sp == 0 || doc.spreads.get(sp_idx).is_none_or(|sp| sp.pages.len() < 2) {
+                return Ok(Value::Null);
+            }
+            let new_sp_id = designcraft_doc::SpreadId(doc.alloc());
+            let mut moved_page: Option<designcraft_doc::Page> = None;
+            let mut moved_items: Vec<std::sync::Arc<designcraft_doc::Item>> = Vec::new();
+            let mut offset_x = 0.0_f64;
+
+            if let Some(sp_arc) = doc.spreads.get_mut(sp_idx) {
+                let sp = std::sync::Arc::make_mut(sp_arc);
+                if let Some(mut pg) = (page_in_sp < sp.pages.len()).then(|| sp.pages.remove(page_in_sp)) {
+                    offset_x = pg.x;
+                    pg.side = designcraft_doc::PageSide::Left;
+                    pg.x = 0.0;
+                    moved_page = Some(pg);
+                }
+                let shift = designcraft_geom::Affine::translate((-offset_x, 0.0));
+                let mut kept = designcraft_doc::ItemList::new();
+                for it_arc in std::mem::take(&mut sp.items) {
+                    if item_ids.contains(&it_arc.id.0) {
+                        let mut arc = it_arc;
+                        let it = std::sync::Arc::make_mut(&mut arc);
+                        it.xf = shift * it.xf;
+                        moved_items.push(arc);
+                    } else {
+                        kept.push(it_arc);
+                    }
+                }
+                sp.items = kept;
+                sp.allow_shuffle = false;
+                sp.relayout();
+            }
+
+            if let Some(pg) = moved_page {
+                let mut items = designcraft_doc::ItemList::new();
+                for it in moved_items {
+                    items.push(it);
+                }
+                let mut new_sp = designcraft_doc::Spread {
+                    id: new_sp_id,
+                    pages: vec![pg],
+                    items,
+                    parent: None,
+                    allow_shuffle: false,
+                };
+                new_sp.relayout();
+                doc.spreads.insert(sp_idx + 1, std::sync::Arc::new(new_sp));
+            }
+            Ok(Value::Null)
+        })
+        .map_err(|e| format!("isolate_back_cover_spread: {e}"))?;
+    Ok(())
+}
+
+fn draw_brs_front_and_point(
+    host: &mut dyn CompileHost,
+    metadata: &PublicationMetadata,
+    card: &PublicationCard,
+    stage: &StagedProject,
+    tpl_file: &Path,
+    outcome: &mut ExecOutcome,
+) -> Result<bool, String> {
+    let tpl_str = tpl_file.to_string_lossy().into_owned();
+    let title = setting_str(card, "title").unwrap_or(metadata.title.as_str()).replace('\r', "");
+    let agency = setting_str(card, "agency")
+        .or_else(|| setting_str(card, "pub_office"))
+        .or_else(|| metadata.extra.get("agency").map(String::as_str))
+        .unwrap_or("BADAN PUSAT STATISTIK")
+        .replace('\r', "");
+    let release_info = format_brs_release_info(card);
+    let point = setting_str(card, "point").unwrap_or("").replace('\r', "");
+
+    let mut front_text = Map::new();
+    front_text.insert("header_title".into(), json!("BERITA\u{2028}RESMI\u{2028}STATISTIK"));
+    front_text.insert("agency".into(), json!(agency));
+    if !release_info.is_empty() {
+        front_text.insert("release_info".into(), json!(release_info));
+    }
+    if !title.is_empty() {
+        front_text.insert("title".into(), json!(title));
+    }
+    if !point.is_empty() {
+        front_text.insert("point".into(), json!(point));
+    }
+
+    let mut front_images = Map::new();
+    for (slot_key, candidates) in [
+        ("hero", ["image_hero", "hero", "image_1"].as_slice()),
+        ("logo", ["image_logo", "office_logo", "logo"].as_slice()),
+        ("qr", ["qr", "qr_code"].as_slice()),
+    ] {
+        if let Some(path) = candidates.iter().find_map(|k| setting_str(card, k)).and_then(|s| resolve_asset_path(stage, s)) {
+            front_images.insert(slot_key.into(), json!(path));
+        }
+    }
+
+    let front_params = json!({
+        "path": tpl_str,
+        "spread_index": 0,
+        "before": 0,
+        "slots": { "text": front_text, "image": front_images }
+    });
+    let front_res = match host.run("template.page.apply", front_params) {
+        Ok(res) => res,
+        Err(err) => {
+            outcome.diagnostics.push(DiagnosticItem {
+                severity: DiagnosticSeverity::Warning,
+                stage: "cover".into(),
+                code: "cover.plain".into(),
+                card: Some(card.id.clone()),
+                message: format!("card {} ({}) fell back to a plain title page: BRS cover failed: {err}", card.id, card.title),
+            });
+            draw_plain_cover(host, metadata)?;
+            return Ok(false);
+        }
+    };
+    apply_slot_images_and_sanitize_links(host, &front_res, &front_images)?;
+    if host.doc().is_some_and(|d| d.doc.page_count() > 1) {
+        host.run("layout.pages.delete", json!({"pages": [1]}))?;
+    }
+
+    let points_body = extract_brs_points_body(metadata, card, stage);
+    let theme1 = setting_str(card, "image_theme1")
+        .or_else(|| setting_str(card, "theme1"))
+        .and_then(|s| resolve_asset_path(stage, s));
+    let mut point_applied = false;
+    if !points_body.is_empty() || theme1.is_some() {
+        let mut pt_text = Map::new();
+        if !points_body.is_empty() {
+            pt_text.insert("points_body".into(), json!(points_body));
+        }
+        let mut pt_images = Map::new();
+        if let Some(t1) = theme1 {
+            pt_images.insert("theme1".into(), json!(t1));
+        }
+        let pt_params = json!({
+            "path": tpl_file.to_string_lossy(),
+            "spread_index": 1,
+            "after": 0,
+            "slots": { "text": pt_text, "image": pt_images }
+        });
+        if let Ok(pt_res) = host.run("template.page.apply", pt_params) {
+            apply_slot_images_and_sanitize_links(host, &pt_res, &pt_images)?;
+            point_applied = true;
+        }
+    }
+    host.run("selection.set", json!({"ids": []}))?;
+    Ok(point_applied)
 }
 
 fn draw_plain_cover(host: &mut dyn CompileHost, metadata: &PublicationMetadata) -> Result<(), String> {
@@ -539,14 +985,87 @@ pub(crate) fn draw_inside_cover(
     Ok(())
 }
 
-/// Draws a clean BPS-style back cover on a new lone spread at the end of the document.
+/// Draws a clean BPS-style back cover (or the BRS add-on template back cover) on a lone spread
+/// at the end of the document.
+#[allow(dead_code)]
 pub(crate) fn draw_back_cover(
     host: &mut dyn CompileHost,
     metadata: &PublicationMetadata,
     cover_card: Option<&PublicationCard>,
-    _stage: &StagedProject,
-    _outcome: &mut ExecOutcome,
+    stage: &StagedProject,
+    outcome: &mut ExecOutcome,
 ) -> Result<(), String> {
+    draw_back_cover_with_addons(host, metadata, cover_card, stage, outcome, None)
+}
+
+pub(crate) fn draw_back_cover_with_addons(
+    host: &mut dyn CompileHost,
+    metadata: &PublicationMetadata,
+    cover_card: Option<&PublicationCard>,
+    stage: &StagedProject,
+    _outcome: &mut ExecOutcome,
+    addons_dir: Option<&Path>,
+) -> Result<(), String> {
+    let is_brs = metadata.profile_id == "bps_brs"
+        || cover_card.is_some_and(|c| resolve_style(metadata, c).is_ok_and(|s| s == BRS_STYLE));
+    if is_brs
+        && let Some(card) = cover_card
+        && !card.settings.is_empty()
+        && let Some(tpl_file) = resolve_template_path_with_addons("assets/templates/covers/brs/brs.designcraft", addons_dir)
+    {
+        let after_idx = host.doc().map(|d| d.doc.page_count().saturating_sub(1)).unwrap_or(0);
+        let mut back_text = Map::new();
+        back_text.insert("contact_header".into(), json!("Untuk informasi lebih lanjut silakan hubungi:"));
+        if let Some(pic_name) = setting_str(card, "pic_name") {
+            back_text.insert("pic_name".into(), json!(pic_name));
+        }
+        let mut details = Vec::new();
+        if let Some(pos) = setting_str(card, "position").or_else(|| setting_str(card, "pic_position")) {
+            details.push(pos.to_string());
+        }
+        if let Some(off) = setting_str(card, "office").or_else(|| setting_str(card, "pic_office")) {
+            details.push(off.to_string());
+        }
+        if let Some(tel) = setting_str(card, "phone").or_else(|| setting_str(card, "pic_phone")) {
+            details.push(format!("Telp: {tel}"));
+        }
+        if let Some(em) = setting_str(card, "email").or_else(|| setting_str(card, "pic_email")) {
+            details.push(format!("E-mail: {em}"));
+        }
+        if !details.is_empty() {
+            back_text.insert("contact_details".into(), json!(details.join("\n")));
+        }
+        back_text.insert("agency_back".into(), json!("BADAN PUSAT STATISTIK"));
+        let office_addr = setting_str(card, "office_address").unwrap_or(
+            "Jl. dr. Sutomo No. 6-8 Jakarta 10710\nTelp : (021) 3841195, 3842508, 3810291-4, Fax : (021) 3857046\nHomepage : http://www.bps.go.id   E-mail : bpshq@bps.go.id",
+        );
+        back_text.insert("office_address".into(), json!(office_addr));
+
+        let mut back_images = Map::new();
+        for (slot_key, candidates) in [
+            ("theme2", ["image_theme2", "theme2"].as_slice()),
+            ("pic_photo", ["pic_photo"].as_slice()),
+            ("qr_back", ["qr", "qr_code"].as_slice()),
+            ("logo_back", ["image_logo", "office_logo", "logo"].as_slice()),
+        ] {
+            if let Some(path) = candidates.iter().find_map(|k| setting_str(card, k)).and_then(|s| resolve_asset_path(stage, s)) {
+                back_images.insert(slot_key.into(), json!(path));
+            }
+        }
+        let back_res = host.run(
+            "template.page.apply",
+            json!({
+                "path": tpl_file.to_string_lossy(),
+                "spread_index": 2,
+                "after": after_idx,
+                "slots": { "text": back_text, "image": back_images }
+            }),
+        )?;
+        apply_slot_images_and_sanitize_links(host, &back_res, &back_images)?;
+        isolate_back_cover_spread(host, &back_res)?;
+        host.run("selection.set", json!({"ids": []}))?;
+        return Ok(());
+    }
     host.run("layout.pages.insert", json!({"count": 1}))?;
     let (spread, rect) = crate::executor::page_rect_pub(host, true)?;
     let (page_x, page_w, page_h) = host

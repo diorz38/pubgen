@@ -4,7 +4,7 @@
 //! `file.exportPdf` with a declared standard, a real document bleed, printer's marks and a fixed
 //! creation stamp, and every warning the engine reports is carried into the compile report.
 
-use crate::executor::{ExecOutcome, execute_project};
+use crate::executor::ExecOutcome;
 use crate::host::{CompileHost, HeadlessHost};
 use crate::stage::StagedProject;
 use pubgen_core::workspace::Language;
@@ -99,6 +99,9 @@ pub struct BuildOptions {
     pub strict: bool,
     pub fixed_now: Option<i64>,
     pub print: PrintOptions,
+    /// Optional local Add-ons directory (`%APPDATA%/DesignCraft/Addons` or CLI override) for
+    /// resolving external `.pgsaddon` profiles, `extensions.json`, and templates.
+    pub addons_dir: Option<PathBuf>,
 }
 
 impl Default for BuildOptions {
@@ -112,6 +115,7 @@ impl Default for BuildOptions {
             strict: false,
             fixed_now: None,
             print: PrintOptions::default(),
+            addons_dir: None,
         }
     }
 }
@@ -150,7 +154,8 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
         Some(now) => HeadlessHost::new().with_fixed_now(now),
         None => HeadlessHost::new(),
     };
-    let outcome = execute_project(&mut host, &project, &stage).map_err(BuildError::Engine)?;
+    let outcome = crate::executor::execute_project_with_addons(&mut host, &project, &stage, opts.addons_dir.as_deref())
+        .map_err(BuildError::Engine)?;
 
     let print = &opts.print;
     let preflight = host
@@ -349,4 +354,57 @@ fn named_issues(result: &Value, field: &str, source: &str) -> Vec<String> {
 /// The report as pretty JSON.
 pub fn report_to_json(report: &CompileReport) -> Result<String, BuildError> {
     serde_json::to_string_pretty(report).map_err(|e| BuildError::Io(e.to_string()))
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dst).map_err(|e| format!("create dir {}: {e}", dst.display()))?;
+    for entry in std::fs::read_dir(src).map_err(|e| format!("read dir {}: {e}", src.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir_recursive(&path, &target)?;
+        } else {
+            std::fs::copy(&path, &target).map_err(|e| format!("copy {} -> {}: {e}", path.display(), target.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Compiles a synthetic sample publication using the add-on at `target` (either an unpacked
+/// add-on directory or a `.pgsaddon` archive) and writes the preview `.pubgen`, `.designcraft`,
+/// and `.pdf` into `out_dir`.
+pub fn preview_addon_project(target: &Path, out_dir: &Path, language: Language) -> Result<CompileReport, String> {
+    let tmp_addons = tempfile::tempdir().map_err(|e| format!("create temp addons dir: {e}"))?;
+    let addon = if target.is_file() {
+        pubgen_core::addons::install_addon_zip(target, tmp_addons.path()).map_err(|e| format!("unpack add-on archive: {e}"))?
+    } else if target.is_dir() {
+        let checked = pubgen_core::addons::load_addon_dir(target, false).map_err(|e| format!("load add-on dir: {e}"))?;
+        let dest = tmp_addons.path().join(&checked.manifest.id);
+        copy_dir_recursive(target, &dest)?;
+        pubgen_core::addons::load_addon_dir(&dest, false).map_err(|e| format!("reload staged add-on: {e}"))?
+    } else {
+        return Err(format!("add-on path does not exist: {}", target.display()));
+    };
+
+    let Some(profile) = addon.profile.as_ref() else {
+        return Err(format!("add-on `{}` does not provide a `profile.json` to preview-compile", addon.manifest.id));
+    };
+
+    std::fs::create_dir_all(out_dir).map_err(|e| format!("create preview output dir {}: {e}", out_dir.display()))?;
+    let sample_path = out_dir.join(format!("{}_preview.pubgen", addon.manifest.id));
+    pubgen_core::addon_authoring::write_synthetic_sample_pubgen(profile, Some(&addon.extensions), language, &sample_path)?;
+
+    let opts = BuildOptions {
+        out_dir: out_dir.to_path_buf(),
+        export_pdf: true,
+        export_epub: false,
+        export_html: false,
+        save_document: true,
+        strict: false,
+        fixed_now: None,
+        print: PrintOptions { digital: true, marks: false, bleed_mm: 0.0, ..PrintOptions::default() },
+        addons_dir: Some(tmp_addons.path().to_path_buf()),
+    };
+    build_project(&sample_path, &opts).map_err(|e| e.to_string())
 }

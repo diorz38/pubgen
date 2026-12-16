@@ -62,6 +62,10 @@ pub struct AddonManifest {
     #[serde(default)]
     pub min_pgs_version: Option<String>,
     #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub provides: Vec<String>,
+    #[serde(default)]
     pub description: String,
     pub note: String,
     #[serde(default)]
@@ -553,6 +557,18 @@ pub fn load_addon_dir(root_dir: &Path, allow_reserved_id: bool) -> Result<Instal
             extensions = serde_json::from_value(raw).unwrap_or_default();
         }
     }
+    if extensions.header_footer.is_none()
+        && extensions.page_numbering.is_none()
+        && extensions.paragraph_layout.is_none()
+        && extensions.slots.is_empty()
+    {
+        let sibling_ext = root_dir.join("extensions.json");
+        if sibling_ext.is_file()
+            && let Ok(bytes) = std::fs::read(&sibling_ext)
+        {
+            extensions = serde_json::from_slice(&bytes).unwrap_or_default();
+        }
+    }
 
     let ai_providers = if let Some(ref ai_rel) = manifest.ai_providers {
         let ai_path = root_dir.join(validate_relative_path(ai_rel)?);
@@ -689,6 +705,56 @@ pub fn remove_addon(id: &str, addons_dir: &Path) -> Result<(), AddonError> {
     }
     std::fs::remove_dir_all(&dest)?;
     Ok(())
+}
+
+/// Returns the default local `Addons` directory under the app config directory.
+pub fn default_addons_dir() -> Option<PathBuf> {
+    designcraft_engine::profile::config_dir().map(|dir| dir.join("Addons"))
+}
+
+/// Resolves an installed add-on matching `id_or_profile` from `addons_dir`.
+pub fn find_installed_addon(addons_dir: Option<&Path>, id_or_profile: &str) -> Option<InstalledAddon> {
+    let dir = addons_dir?;
+    let clean = id_or_profile.trim();
+    scan_addons_dir(dir).into_iter().find(|a| {
+        a.manifest.id.eq_ignore_ascii_case(clean)
+            || a.profile.as_ref().is_some_and(|p| p.id.eq_ignore_ascii_case(clean))
+    })
+}
+
+/// Resolves the declarative 4-block extensions for `profile_id` from `addons_dir` first,
+/// then falls back to built-in default add-ons.
+pub fn resolve_addon_extensions(addons_dir: Option<&Path>, profile_id: &str) -> Option<AddonProfileExtensions> {
+    if let Some(addon) = find_installed_addon(addons_dir, profile_id) {
+        let ext = &addon.extensions;
+        if ext.header_footer.is_some()
+            || ext.page_numbering.is_some()
+            || ext.paragraph_layout.is_some()
+            || !ext.slots.is_empty()
+        {
+            return Some(ext.clone());
+        }
+    }
+    builtin_addon_extensions(profile_id)
+}
+
+/// Resolves a relative template path (`covers/brs/brs.designcraft` or `assets/templates/...`) inside
+/// installed add-ons under `addons_dir`.
+pub fn resolve_template_in_addons(addons_dir: Option<&Path>, rel: &str) -> Option<PathBuf> {
+    let dir = addons_dir?;
+    let trimmed = rel.trim().replace('\\', "/");
+    let stripped = trimmed.strip_prefix("assets/templates/").unwrap_or(&trimmed);
+    let safe_rel = validate_relative_path(stripped).ok()?;
+    for addon in scan_addons_dir(dir) {
+        let tpl_dir_name = addon.manifest.templates_dir.as_deref().unwrap_or("templates");
+        if let Ok(tpl_dir_rel) = validate_relative_path(tpl_dir_name) {
+            let candidate = addon.root_dir.join(tpl_dir_rel).join(&safe_rel);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
 }
 
 /// Embedded declarative extensions for the built-in `bps_dda` default add-on.
@@ -916,5 +982,53 @@ mod tests {
         assert_eq!(slot_budget_for_profile("bps_dda", "cover_agency"), Some(80));
         assert_eq!(slot_budget_for_profile("bps_dda", "role.table_title"), Some(160));
         assert!(builtin_addon_extensions("unknown").is_none());
+    }
+
+    #[test]
+    fn loads_sibling_extensions_and_templates_when_profile_json_points_to_profile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let addons_dir = tmp.path().join("Addons");
+        let zip_path = tmp.path().join("bps_brs.pgsaddon");
+        let manifest_json = br#"{
+            "schema_version": 1,
+            "id": "bps_brs",
+            "name": "BPS BRS Test",
+            "version": "1.0.0",
+            "note": "BRS package",
+            "profile": "profile.json",
+            "templates_dir": "templates"
+        }"#;
+        let profile_json = br#"{
+            "id": "bps_brs",
+            "name": "BPS BRS Test",
+            "description": "Test",
+            "sector": "BpsOfficial",
+            "geometry": { "page_size": "A4", "facing_pages": true, "margins_mm": { "top": 18.0, "bottom": 18.0, "inside": 20.0, "outside": 20.0 } },
+            "structure": { "has_front_matter": false, "front_matter_numbering": "none", "restart_body_numbering": false, "require_chapter_dividers": false, "include_inside_cover": false, "include_back_cover": true, "bilingual": false, "header_footer_preset": "hf-brs" },
+            "nomenclature": { "chapter_prefix": "", "table_prefix": "Tabel", "chart_prefix": "Grafik", "toc_title": "Daftar Isi", "list_tables_title": "Daftar Tabel", "list_charts_title": "Daftar Grafik", "source_labels": ["Sumber:"], "note_labels": ["Catatan:"] },
+            "sheet_routing": { "cover_patterns": ["^cov$"], "divider_patterns": [], "narrative_patterns": ["^u\\d+"], "table_patterns": ["^t\\d+"], "chart_patterns": ["^c\\d+"], "graphic_patterns": ["^g\\d+"] },
+            "table_styling": { "include_column_number_row": true, "include_table_footer": false, "alternating_row_fills": true, "horizontal_rules_only": false, "default_theme_palette": "BRS6" },
+            "typography": { "body_font": "Lato", "heading_font": "Lato", "title_font": "Lato" }
+        }"#;
+        let extensions_json = br#"{
+            "header_footer": { "style": "hf-brs", "double_sided": true, "footer_single": "{title}\n{nopub}" },
+            "page_numbering": { "front_matter_style": "arabic", "front_matter_start": 1, "exclude_back_cover": true },
+            "paragraph_layout": { "body_font": "Lato", "table_font_size_pt": 8.0 }
+        }"#;
+        make_zip(
+            &zip_path,
+            &[
+                ("addon.json", manifest_json),
+                ("profile.json", profile_json),
+                ("extensions.json", extensions_json),
+                ("templates/covers/brs/brs.designcraft", b"stub"),
+            ],
+        );
+        install_addon_zip(&zip_path, &addons_dir).unwrap();
+        let ext = resolve_addon_extensions(Some(&addons_dir), "bps_brs").expect("extensions resolved");
+        assert_eq!(ext.header_footer.as_ref().unwrap().style, "hf-brs");
+        assert_eq!(ext.paragraph_layout.as_ref().unwrap().table_font_size_pt, Some(8.0));
+        let tpl = resolve_template_in_addons(Some(&addons_dir), "assets/templates/covers/brs/brs.designcraft");
+        assert!(tpl.is_some_and(|p| p.is_file()));
     }
 }

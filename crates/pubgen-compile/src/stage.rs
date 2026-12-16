@@ -24,7 +24,11 @@ impl StagedProject {
         let staged = StagedProject { dir };
         let content = &project.content;
         for (name, bytes) in &content.csv {
-            staged.write(&format!("csv/{name}"), bytes)?;
+            let bare = name.strip_prefix("csv/").unwrap_or(name);
+            staged.write(&format!("csv/{bare}"), bytes)?;
+            if bare != name {
+                staged.write(&format!("csv/{name}"), bytes)?;
+            }
         }
         for (name, bytes) in &content.text {
             staged.write(&format!("text/{name}"), bytes)?;
@@ -35,19 +39,27 @@ impl StagedProject {
             staged.write(name, bytes)?;
         }
         for (name, bytes) in &content.assets {
-            staged.write(&format!("assets/{name}"), bytes)?;
+            let bare = name.strip_prefix("assets/").unwrap_or(name);
+            staged.write(&format!("assets/{bare}"), bytes)?;
+            if bare != name {
+                staged.write(&format!("assets/{name}"), bytes)?;
+            }
         }
         for (name, bytes) in &content.narratives {
-            staged.write(&format!("narratives/{name}"), bytes)?;
+            let bare = name.strip_prefix("narratives/").unwrap_or(name);
+            staged.write(&format!("narratives/{bare}"), bytes)?;
         }
         for (name, bytes) in &content.tables {
-            staged.write(&format!("tables/{name}"), bytes)?;
+            let bare = name.strip_prefix("tables/").unwrap_or(name);
+            staged.write(&format!("tables/{bare}"), bytes)?;
         }
         for (name, bytes) in &content.charts {
-            staged.write(&format!("charts/{name}"), bytes)?;
+            let bare = name.strip_prefix("charts/").unwrap_or(name);
+            staged.write(&format!("charts/{bare}"), bytes)?;
         }
         for (name, bytes) in &content.fragments {
-            staged.write(&format!("fragments/{name}"), bytes)?;
+            let bare = name.strip_prefix("fragments/").unwrap_or(name);
+            staged.write(&format!("fragments/{bare}"), bytes)?;
         }
         if let Some(workbook) = &content.workbook {
             let bytes = serde_json::to_vec_pretty(workbook).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;

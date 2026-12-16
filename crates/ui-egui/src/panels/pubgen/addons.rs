@@ -120,7 +120,9 @@ fn request_market_image(ctx: &egui::Context, url: &str) -> MarketImageStatus {
 
 fn category_visual(provides: &[String]) -> (&'static str, &'static str, egui::Color32) {
     let first = provides.first().map(|s| s.to_ascii_lowercase()).unwrap_or_default();
-    if first.contains("map") {
+    if first.contains("publication") {
+        ("Publication Pack", "Publication", egui::Color32::from_rgb(79, 70, 229))
+    } else if first.contains("map") {
         ("Map Pack", "GeoJSON", egui::Color32::from_rgb(16, 185, 129))
     } else if first.contains("cover") {
         ("Cover Pack", "Covers", egui::Color32::from_rgb(234, 88, 12))
@@ -1077,6 +1079,9 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
                                 ui.label(egui::RichText::new(&addon.manifest.description).size(10.5));
                             }
                             let mut caps = Vec::new();
+                            if addon.profile.is_some() && addon.manifest.templates_dir.is_some() {
+                                caps.push("Publication");
+                            }
                             if addon.profile.is_some() {
                                 caps.push("Profile");
                             }
@@ -1139,6 +1144,9 @@ enum AddonsPageTab {
 
 fn addons_capability_labels(addon: &InstalledAddon) -> Vec<&'static str> {
     let mut caps = Vec::new();
+    if addon.profile.is_some() && addon.manifest.templates_dir.is_some() {
+        caps.push("Publication");
+    }
     if addon.profile.is_some() {
         caps.push("Profile");
     }
@@ -1462,7 +1470,7 @@ fn collect_market_categories(
         }
     }
     let mut dropdown_categories: Vec<(String, usize)> = Vec::new();
-    for cat in ["Maps", "Covers", "Templates", "Themes", "Glossary", "AI Presets", "Profiles"] {
+    for cat in ["Publication", "Maps", "Covers", "Templates", "Themes", "Glossary", "AI Presets", "Profiles"] {
         let count = cat_counts.iter().find(|(k, _)| k.eq_ignore_ascii_case(cat)).map_or(0, |(_, c)| *c);
         dropdown_categories.push((cat.to_string(), count));
     }
