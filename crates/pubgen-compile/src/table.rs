@@ -1380,7 +1380,15 @@ pub(crate) fn emit_table_card_with_profile(
         .and_then(|p| p.body_font.as_deref())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or(&rich_profile.typography.body_font);
+        .unwrap_or_else(|| {
+            if addon_ext.is_some() || rich_profile.id == profile_id {
+                rich_profile.typography.body_font.as_str()
+            } else {
+                // Unmatched built-in profile fallback (for example `bps_brs` without its add-on)
+                // avoids inheriting `bps_dda`'s `"Arial"` so outputs stay cross-platform deterministic.
+                "Source Sans 3"
+            }
+        });
     let body_font = crate::executor::resolve_font_for_host(host, raw_body_font);
     let explicit_font_size = addon_ext.and_then(|e| e.paragraph_layout.as_ref()).and_then(|p| p.table_font_size_pt);
     let brs_gap_pt = addon_ext
