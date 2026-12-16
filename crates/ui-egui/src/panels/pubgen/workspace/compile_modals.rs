@@ -346,8 +346,15 @@ pub(super) fn resolve_card_doc_page(doc: &designcraft_doc::Document, card: &Publ
 /// Applies per-card Header & Footer overrides saved from the card edit modal to their actual
 /// generated document pages.
 fn apply_per_card_header_footer_overrides(app: &mut DesignApp, state: &OrchestratorWorkspaceState, base_st: &crate::dock::pubgen::PubgenState) {
+    let is_dda = state.selected_profile == "bps_dda";
     for card in state.cards.iter().filter(|c| c.hf_enabled && c.kind != CardKind::Cover) {
         let doc_page = app.session.active().map(|a| resolve_card_doc_page(&a.doc, card)).unwrap_or_else(|| card.page.max(1));
+        if is_dda && doc_page <= 3 && !card.hf_scope_forward {
+            continue;
+        }
+        if is_dda && card.hf_style.eq_ignore_ascii_case("Modern Minimal") && !card.hf_scope_forward {
+            continue;
+        }
         let mut hf_st = base_st.clone();
         hf_st.hf_scope = if card.hf_scope_forward { 4 } else { 3 };
         hf_st.hf_scope_start = doc_page;

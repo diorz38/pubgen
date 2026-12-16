@@ -495,8 +495,7 @@ pub(crate) fn draw_inside_cover(
 ) -> Result<(), String> {
     let before_ids: std::collections::HashSet<designcraft_doc::ItemId> = host
         .doc()
-        .map(|d| d.doc.spreads.iter().flat_map(|sp| sp.items.iter().map(|it| it.id)).collect())
-        .unwrap_or_default();
+        .map_or_else(std::collections::HashSet::new, |d| d.doc.spreads.iter().flat_map(|sp| sp.items.iter().map(|it| it.id)).collect());
 
     host.run("layout.pages.duplicateSpread", json!({"spread": 0}))?;
     let Some((inside_si, _)) = host.doc().and_then(|d| d.doc.page_loc(1)) else {

@@ -6884,6 +6884,7 @@ name = "pubgen-compile"
 version = "0.22.0-pgs.0.11.0"
 dependencies = [
  "designcraft-color",
+ "designcraft-compose",
  "designcraft-doc",
  "designcraft-engine",
  "designcraft-geom",

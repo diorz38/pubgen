@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 designcraft-color = { workspace = true }
+designcraft-compose = { workspace = true }
 designcraft-engine = { workspace = true }
 designcraft-doc = { workspace = true }
 designcraft-geom = { workspace = true }
