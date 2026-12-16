@@ -1,8 +1,8 @@
 ## 1. Apa itu PubGen Studio (PGS)?
 
-**PubGen Studio (PGS)** adalah aplikasi pembuat publikasi untuk Windows yang berjalan di atas mesin tata letak DesignCraft. Satu jendela, tiga ruang kerja: **Orchestrator** untuk menyusun publikasi dari data, **Workbook** untuk mengedit tabel, grafik, dan naskah langsung di dalam proyek, serta **DesignCraft** untuk merapikan halaman secara manual di kanvas.
+**PubGen Studio (PGS)** adalah aplikasi pembuat publikasi untuk Windows yang berjalan di atas mesin tata letak DesignCraft. Satu jendela, tiga ruang kerja utama: **Orchestrator** untuk menyusun publikasi dari data, **Workbook** untuk mengedit tabel, grafik, dan naskah langsung di dalam proyek, serta **DesignCraft** untuk merapikan halaman secara manual di kanvas — ditambah studio **Add-ons Maker** untuk membuat paket `.pgsaddon`.
 
-Rilis terbaru adalah **v0.22.0-pgs.0.10.0** (`designcraft-0.22.0-pgs.0.10.0-windows-x64-portable.zip`), tersedia sebagai aplikasi portabel Windows dengan file utama **`pgs.exe`**, dan juga lewat Microsoft Store (`pgs-0.10.0.0-windows-x64.msix`). Di folder versi portabel juga terdapat alat bantu baris perintah (`pgs-cli.exe`, `pgs-export.exe`, dan `designcraft-cli.exe`) untuk kebutuhan otomatis/lanjutan — pengguna sehari-hari cukup membuka `pgs.exe`. Pada versi portabel, seluruh pengaturan dan riwayat disimpan di folder `DesignCraftData/` persis di samping `pgs.exe` tanpa perlu instalasi.
+Rilis terbaru adalah **v0.22.0-pgs.0.11.0** (`designcraft-0.22.0-pgs.0.11.0-windows-x64-portable.zip`), tersedia sebagai aplikasi portabel Windows dengan file utama **`pgs.exe`**, dan juga lewat Microsoft Store (`pgs-0.11.0.0-windows-x64.msix`). Di folder versi portabel juga terdapat alat bantu baris perintah (`pgs-cli.exe`, `pgs-export.exe`, dan `designcraft-cli.exe`) untuk kebutuhan otomatis/lanjutan — pengguna sehari-hari cukup membuka `pgs.exe`. Pada versi portabel, seluruh pengaturan dan riwayat disimpan di folder `DesignCraftData/` persis di samping `pgs.exe` tanpa perlu instalasi.
 
 Dalam aplikasi tata letak konvensional (seperti Adobe InDesign atau QuarkXPress), pembuatan publikasi statistik setebal ratusan halaman (seperti buku *Kecamatan Dalam Angka*, *Kabupaten Dalam Angka*, atau Laporan Tahunan) menuntut ratusan langkah manual yang memakan waktu: menggambar kotak teks satu per satu, mengatur gaya judul, merapikan batas tabel, memasukkan logo, dan menyusun titik-titik daftar isi.
 
@@ -21,9 +21,9 @@ PGS mengotomatiskan seluruh alur kerja tersebut:
 
 ---
 
-## 2. Mengenal PubGen Studio: tiga ruang kerja dan bilah menunya
+## 2. Mengenal PubGen Studio: ruang kerja dan bilah menunya
 
-Saat PGS dibuka tanpa file proyek, aplikasi langsung masuk ke **mode Orchestrator** — beranda tempat publikasi dimulai. Di kiri bilah atas, setelah ikon Home, ada tiga tombol mode: `DesignCraft | Orchestrator | Workbook`. Mode yang sedang aktif ditandai dengan warna sorotan berbeda. Memilih **Orchestrator** menampilkan daftar kartu halaman dan panel PubGen, sedangkan memilih **Workbook** membuka editor isi (tabel, grafik, data sampul, dan naskah) langsung di dalam proyek (lihat [§17 Content Workbook](/guide/16-workbook)).
+Saat PGS dibuka tanpa file proyek, aplikasi langsung masuk ke **mode Orchestrator** — beranda tempat publikasi dimulai. Di kiri bilah atas, setelah ikon Home, ada tombol dropdown mode yang menampilkan mode aktif (`DesignCraft`, `Orchestrator`, `Workbook`, atau `Add-ons Maker`). Membuka dropdown menampilkan tiga pilihan utama: **DesignCraft Layout Studio**, **Publication Orchestrator**, dan **Content Workbook**. **Add-ons Maker** dibuka lewat menu **Tampilan ▸ Add-ons Maker** atau `Ctrl+4`. Pintasan mode lain: `Ctrl+1` DesignCraft, `Ctrl+2` Orchestrator, `Ctrl+3` Workbook. Memilih **Orchestrator** menampilkan daftar kartu halaman dan panel PubGen, sedangkan memilih **Workbook** membuka editor isi (tabel, grafik, data sampul, dan naskah) langsung di dalam proyek (lihat [§17 Content Workbook](/guide/16-workbook)).
 
 Aturan peluncuran aplikasi:
 
@@ -46,10 +46,10 @@ Sedangkan mode **DesignCraft** mengembalikan bilah bawaan mesin tata letak, deng
 |---|---|
 | **Berkas** | Proyek publikasi: **New Publication** (`Ctrl+N`), **Buka Berkas (.pubgen)** (`Ctrl+Shift+S` menyimpan), **Save Publication (.pubgen)**, **Save Publication As (.pubgen)…**, **Import Excel Workbook (.xlsx)...**, **Export Excel Workbook (.xlsx)...**; **Buka…** (templat `.designcraft`, `Cmd+O`); **Ekspor PDF…**; **Quit DesignCraft** (`Cmd+Q`). Baris-baris ini datar — pengelompokan "Output"/"Template" hanya metadata menu, bukan submenu yang tampil. |
 | **Publikasi** | Alur kompilasi: **Import Manifest (XLSX)** (`Ctrl+Shift+G`, dulu “Generate from Excel”), **Compile Publication** (`Ctrl+Shift+B`), **Publication Profile…**, **Vector Chart** (`Ctrl+Shift+V`), **Table of Contents** (`Ctrl+Alt+T`), **Sampul Publikasi**, **Header & Footer Setup**, **Audit Publication** (`Ctrl+Shift+Alt+A`) — baris yang sedang berjalan ditandai `●` — lalu submenu **Profil Publikasi** (profil aktif bertanda ✓, **Sesuaikan Profil Aktif…**, **Terapkan Margin Profil**). |
-| **Alat Publikasi** | **Impor Manual & Tabel** (Page from CSV…, Table from CSV…), **Profil Publikasi**, **Utilitas Halaman & Tata Letak** (Publication Profile…, Apply Profile Margins, Standard BPS Margins `Ctrl+Alt+Shift+M`, Page Margins & Renumbering Options…), centang **Mode Dua Bahasa** (`Ctrl+Shift+L`), dan **Terjemahan AI** (Translate Selected Page, Translate Review Pages, Translate Table Pages…, Setup…). |
+| **Alat Publikasi** | **Impor Manual & Tabel** (Page from CSV…, Table from CSV…), **Profil Publikasi**, **Utilitas Halaman & Tata Letak** (Publication Profile…, Manage Add-ons (.pgsaddon)…, Apply Profile Margins, Standard BPS Margins `Ctrl+Alt+Shift+M`, Page Margins & Renumbering Options…), centang **Mode Dua Bahasa** (`Ctrl+Shift+L`), dan **Terjemahan AI** (Translate Selected Page, Translate Review Pages, Translate Table Pages…, Setup…). |
 | **Otomasi & Konten** | **Automation** (Sampul Publikasi, Vector Chart, Table of Contents), **Penerjemahan AI & Glosarium**, dan **Pembuatan Masal (Batch)** (Import Manifest (XLSX)). |
-| **DesignCraft** | **Beralih ke Studio DesignCraft**, **Dokumen Tata Letak** (Buka…, Simpan, Simpan Sebagai…), dan **Pengaturan DesignCraft** (Keyboard Shortcuts…, Preferensi…). |
-| **Tampilan** | Baris mode yang bisa dicentang (**Orkestrator Publikasi** / **Studio Tata Letak DesignCraft**), **Panel ▸ PubGen Panel**, **Bahasa / Language** (Bahasa Indonesia / English), dan **Tema / Theme**. |
+| **Workbook** | **Open Content Workbook**, **New Table Sheet**, **New Chart Sheet**, **New Rich Document (WYSIWYG)**, **Cover & Metadata Sheet**, dan **Sync Workbook to Cards** (`§17`). |
+| **Tampilan** | Baris mode yang bisa dicentang (**Orkestrator Publikasi**, **Workbook Konten**, **Add-ons Maker**, **Studio Tata Letak DesignCraft**), **Panel ▸ PubGen Panel**, **Bahasa / Language** (Bahasa Indonesia / English), dan **Tema / Theme**. |
 | **Pintasan** | Akses cepat: **Ekspor PDF…**, **Save Publication (.pubgen)**, **Open Publication (.pubgen)…**, **Preflight Document**, **Paket…**. |
 | **Bantuan** | Baris Help bawaan DesignCraft, lalu **Tentang PubGen…** dan pengalih bilah menu **Show DesignCraft Menus** / **Show PubGen Menus**. |
 
@@ -65,8 +65,8 @@ Beranda muncul saat aplikasi dibuka tanpa proyek dan saat tombol **Home** di wor
 
 ![Halaman awal aplikasi](../../images/wellcome-page.png)
 
-- **Aksi**: **Buka Berkas (.pubgen)**, **Impor Manifest (XLSX)**, **Sampel BRS**, **Sampel DDA**, dan **Buka Studio Aktif** (hanya tampil bila sesi sudah memiliki kartu).
-- **Profil Publikasi**: kartu profil siap pakai — **DDA BPS** (*Daerah Dalam Angka*, A4, halaman berhadapan), **BRS BPS** (*Berita Resmi Statistik*, A4), **General** (laporan umum, A4), serta **BPS General Report** (lihat rinciannya di [§12 Profil Publikasi](/guide/11-profil)). Mengklik salah satu kartu langsung memilih profil, menyetel tata letak, dan membuka ruang kerja Studio.
+- **Aksi**: **Buka Berkas (.pubgen)**, **Impor Manifest (XLSX)**, **Sampel BRS**, **Sampel DDA**, **Buka Studio Aktif** (hanya tampil bila sesi sudah memiliki kartu), dan **Add-ons & Market** (membuka halaman pengelolaan paket `.pgsaddon` dan Pasar).
+- **Profil Publikasi**: kartu profil siap pakai — **DDA BPS** (*Daerah Dalam Angka*, A4, halaman berhadapan), **BRS BPS** (*Berita Resmi Statistik*, A4), **General** (laporan umum, A4), serta **BPS General Report** (lihat rinciannya di [§12 Profil Publikasi](/guide/11-profil)). Mengklik salah satu kartu langsung memilih profil, menyetel tata letak, dan membuka ruang kerja Studio. Kartu **BRS BPS** memakai profil `bps_brs` yang sekarang dikirim sebagai add-on Market; pasang `bps_brs` dulu lewat **Add-ons & Market** bila belum terpasang.
 - **Recent Opened Documents (\*.pubgen)**: daftar proyek yang terakhir dibuka; bila kosong, akan tertulis pesan bahwa belum ada file `.pubgen` terbaru. Klik barisnya untuk langsung membuka kembali proyek tersebut.
 - Bilah status di bagian bawah menampilkan mode aktif, nama publikasi, jumlah kartu/item, dan tampilan saat ini — misalnya `Orkestrator Publikasi · JUDUL · 14 items · Home`.
 
@@ -109,7 +109,7 @@ Proyek `.pubgen` adalah satu file arsip (sebenarnya berupa ZIP) yang berisi selu
 
 ### Mode DesignCraft
 
-Memilih pil **DesignCraft** (atau membuka berkas `.designcraft`) menampilkan kanvas tata letak penuh: bilah menu bawaan, panel **Properties** dan **Pages**, penggaris, thumbnail halaman, kotak dokumen, **Adjust Layout**, **Quick Actions** (Import File, Insert Page), serta zoom dokumen.
+Memilih **DesignCraft** dari dropdown mode (atau membuka berkas `.designcraft`, atau `Ctrl+1`) menampilkan kanvas tata letak penuh: bilah menu bawaan, panel **Properties** dan **Pages**, penggaris, thumbnail halaman, kotak dokumen, **Adjust Layout**, **Quick Actions** (Import File, Insert Page), serta zoom dokumen.
 
 ![Mode DesignCraft: bilah menu bawaan dengan menu PubGen sebelum Help, panel Properties/Pages, dan kanvas](../../images/pgs-layout-mode.png)
 
@@ -119,7 +119,8 @@ Semua yang dihasilkan generator adalah dokumen DesignCraft biasa yang bisa diedi
 
 ### Beralih mode
 
-- Cara utama: pil **DesignCraft | Orchestrator | Workbook** di kiri bilah atas, atau baris mode di menu **Tampilan** (**Orkestrator Publikasi** / **Studio Tata Letak DesignCraft**).
+- Cara utama: dropdown mode di kiri bilah atas (**DesignCraft Layout Studio** / **Publication Orchestrator** / **Content Workbook**), atau baris mode di menu **Tampilan** (**Orkestrator Publikasi**, **Workbook Konten**, **Add-ons Maker**, **Studio Tata Letak DesignCraft**).
+- Pintasan mode: `Ctrl+1` DesignCraft, `Ctrl+2` Orchestrator, `Ctrl+3` Workbook, `Ctrl+4` Add-ons Maker.
 - **Bantuan ▸ Show DesignCraft Menus / Show PubGen Menus** masih ada, tetapi hanya menukar bilah menu dalam mode Orchestrator — bukan pengalih mode. Aplikasi yang baru dibuka selalu mulai di mode **Orchestrator**.
 
 ### Panel PubGen (mode DesignCraft)
@@ -139,7 +140,7 @@ Dialog yang terbuka di atasnya: Master Excel, Sampul Publikasi, Table of Content
 
 ### Tombol Mode Dwi Bahasa (`Single Lang` / `Dual Lang`)
 
-Baris **Mode Dua Bahasa** pada menu **Alat Publikasi** (`Ctrl+Shift+L`) mencentang atau melepas keluaran dwi bahasa. Di 0.9 baris ini **aktif secara bawaan**; memilih profil **BPS Berita Resmi Statistik (BRS)** mematikannya, dan Anda bisa mencentang ulang untuk keluaran Indonesia–Inggris.
+Baris **Mode Dua Bahasa** pada menu **Alat Publikasi** (`Ctrl+Shift+L`) mencentang atau melepas keluaran dwi bahasa. Baris ini aktif secara bawaan untuk profil DDA; profil yang `structure.bilingual = false` (misalnya add-on **BPS Berita Resmi Statistik (BRS)**) mematikannya, dan Anda bisa mencentang ulang untuk keluaran Indonesia–Inggris.
 
 - **`Single Lang`**: Pembuatan publikasi satu bahasa (monolingual) standar seperti sebelumnya.
 - **`Dual Lang`**: Menghasilkan publikasi dwi bahasa Indonesia-Inggris sesuai standar publikasi BPS:

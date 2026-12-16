@@ -69,8 +69,27 @@ Semua jalur relatif — buku kerja bab, sumber sampul, berkas keluaran — disel
 
 #### Menjalankan lewat Baris Perintah (CLI) — *Khusus Pengguna Teknis*
 
-Compiler juga bisa dijalankan tanpa membuka jendela aplikasi lewat `pgs-export` dan `pgs-cli`: `pgs-export project.pubgen --workbook sources.xlsx` membuat file daftar proyek dari `.pubgen`, lalu `pgs-cli compile pubgen_project.json` menghasilkan dokumen dan PDF. Untuk integrasi otomatis, tersedia perintah `{"command":"pubgen.compileProject","params":{"path":"…/pubgen_project.json","pdf":"…/out.pdf"}}` (tambahkan `"sync": false` agar berjalan bertahap di panel).
+Compiler headless sekarang bekerja langsung dari paket `.pubgen`:
 
-PDF yang dihasilkan adalah ekspor biasa. Preset **Print (PDF/X-4)** dan **Web** khusus PGS belum tersedia — untuk sekarang ekspor lewat **Berkas ▸ Ekspor PDF…** di kedua mode. **Generate & Rilis PDF** di Studio menulis PDF rilis itu langsung setelah kompilasi.
+```sh
+pgs-cli build <PROJECT.pubgen> [--out DIR] [--no-pdf] [--no-document] \
+    [--epub] [--html] [--standard x4|x1a|a2b|none] [--bleed-mm MM] \
+    [--no-marks] [--compress-images] [--tagged] [--digital] \
+    [--strict] [--allow-preflight-errors] [--json] [--report PATH] \
+    [--addons-dir DIR] [--no-addons]
+```
+
+Perintah `pgs-cli compile <pubgen_project.json>` masih tersedia untuk kompatibilitas, tetapi sudah **deprecated** dan memerlukan jendela `designcraft`; gunakan `pgs-cli build <PROJECT.pubgen>`. Beberapa perintah CLI lain:
+
+- `pgs-cli ingest <WORKBOOK.xlsx> --out <PROJECT.pubgen>` — impor buku kerja Excel menjadi paket `.pubgen`.
+- `pgs-cli info <MANIFEST>` dan `pgs-cli validate <MANIFEST>` — membaca atau memvalidasi manifest lama.
+- `pgs-cli catalog <PROJECT.pubgen> --catalog <FILE.csv> [--write] [--json]` — menurunkan pemetaan kolom katalog eksplisit.
+- `pgs-cli profiles` — menampilkan profil yang dikenal.
+- `pgs-export <PROJECT.pubgen> --workbook sources.xlsx` — membuat file daftar proyek `pubgen_project.json` dari `.pubgen`.
+- `pgs-cli addon <new|check|preview|pack>` — membuat, memeriksa, pratinjau, dan mengemas paket `.pgsaddon` (lihat [Add-ons & Market](/guide/17-addons)).
+
+Untuk integrasi otomatis, tersedia perintah `{"command":"pubgen.compileProject","params":{"path":"…/pubgen_project.json","pdf":"…/out.pdf"}}` (tambahkan `"sync": false` agar berjalan bertahap di panel).
+
+**Ekspor cetak & kanal tambahan:** `pgs-cli build` memakai kontrak cetak — standar **PDF/X-4** secara bawaan (`--standard x4`, atau `x1a`, `a2b`, `none`), bleed **3 mm** (`--bleed-mm`), tanda cetak (`--no-marks` untuk mematikannya), kompresi gambar opsional, tagged PDF, dan profil digital 150 ppi (`--digital`; profil cetak memakai 300 ppi). Tambahkan `--epub` dan/atau `--html` untuk menulis kanal EPUB dan HTML di samping PDF. `--strict` menghentikan build sebelum menulis apa pun bila preflight melaporkan error atau warning; `--allow-preflight-errors` mengizinkan build selesai meski ada temuan. Di jendela aplikasi, **Berkas ▸ Ekspor PDF…** di kedua mode tetap menyediakan dialog ekspor lengkap, dan **Generate & Rilis PDF** di Studio menulis PDF rilis langsung setelah kompilasi.
 
 

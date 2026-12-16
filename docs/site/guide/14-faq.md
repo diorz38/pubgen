@@ -34,7 +34,7 @@
 **J:** Tidak. PGS dirilis sebagai aplikasi desktop Windows x64; kompilasi membaca dan menulis berkas, jadi memerlukan aplikasi desktop. Di desktop, manifest yang dokumen keluarannya sedang terbuka di tab akan dilewati agar build tidak menimpa pekerjaan Anda.
 
 #### T: Bagaimana cara menghasilkan berkas cetak beresolusi tinggi?
-**J:** Gunakan **Berkas ▸ Ekspor PDF…** di mode Orchestrator (atau **Berkas ▸ Ekspor PDF…** di mode DesignCraft). Anda dapat memilih PDF/X-4, PDF/X-1a:2003, atau PDF/A-2b, mengatur CMYK dan tinta spot, bleed dengan tanda crop dan bleed, kompresi gambar, serta keluaran 300 ppi untuk percetakan offset. Langkah PDF di compiler masih ekspor biasa; preset Print dan Web khusus PGS belum tersedia, jadi gunakan dialog ini untuk berkas PDF/X-4.
+**J:** Gunakan **Berkas ▸ Ekspor PDF…** di mode Orchestrator (atau **Berkas ▸ Ekspor PDF…** di mode DesignCraft). Anda dapat memilih PDF/X-4, PDF/X-1a:2003, atau PDF/A-2b, mengatur CMYK dan tinta spot, bleed dengan tanda crop dan bleed, kompresi gambar, serta keluaran 300 ppi untuk percetakan offset. Compiler headless juga memakai kontrak cetak: `pgs-cli build <PROJECT.pubgen>` memakai standar `x4` secara bawaan, bleed 3 mm, dan tanda cetak; atur dengan `--standard x4|x1a|a2b|none`, `--bleed-mm`, `--no-marks`, `--compress-images`, `--tagged`, dan `--digital` (150 ppi) atau `--strict` untuk menghentikan build saat preflight menemukan masalah.
 
 ---
 

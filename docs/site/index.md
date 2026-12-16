@@ -4,7 +4,7 @@ layout: home
 hero:
   name: PubGen Studio
   text: Generator Publikasi Otomatis
-  tagline: Aplikasi desktop untuk menyusun publikasi statistik dari Excel, CSV, dan naskah — impor sumber, susun kartu halaman, terbitkan .pubgen + PDF, lalu rapikan halaman apa pun di kanvas DesignCraft.
+  tagline: Aplikasi desktop untuk menyusun publikasi statistik dari Excel, CSV, dan naskah — impor sumber, susun kartu halaman, terbitkan .pubgen + PDF/EPUB/HTML, lalu rapikan halaman apa pun di kanvas DesignCraft.
   actions:
     - theme: brand
       text: Mulai Belajar
@@ -18,8 +18,11 @@ hero:
 
 features:
   - icon: 🔀
-    title: Tiga Ruang Kerja — DesignCraft, Orchestrator & Workbook
-    details: Satu aplikasi, tiga ruang kerja. Orchestrator menyusun kartu halaman dan menerbitkan PDF; Workbook menjadi tempat mengedit tabel, grafik, data sampul, dan naskah langsung di dalam proyek .pubgen; DesignCraft membuka kanvas tata letak penuh untuk sentuhan akhir. Beralih lewat tombol mode di bilah atas.
+    title: Ruang Kerja — DesignCraft, Orchestrator, Workbook & Add-ons Maker
+    details: Satu aplikasi, tiga ruang kerja utama plus studio Add-ons Maker. Orchestrator menyusun kartu halaman dan menerbitkan publikasi; Workbook mengedit tabel, grafik, data sampul, dan naskah langsung di dalam proyek .pubgen; DesignCraft membuka kanvas tata letak penuh untuk sentuhan akhir; Add-ons Maker membuat dan mengemas paket .pgsaddon. Beralih lewat dropdown mode di bilah atas atau Ctrl+1…Ctrl+4.
+  - icon: 🧩
+    title: Add-ons, Market & Maker
+    details: Pasang paket .pgsaddon dari file lokal atau katalog Market daring (filter kategori, Free/Paid, status, perbarui massal, pratinjau, verifikasi SHA-256), lalu buat profil, templat sampul, tema, peta, glosarium, dan preset AI sendiri lewat Add-ons Maker atau CLI.
   - icon: 📗
     title: Buku Kerja Bawaan (Content Workbook)
     details: Tidak lagi bergantung pada file Excel dan RTF yang terpisah — seluruh data tabel, grafik, info sampul, dan naskah disimpan langsung di dalam paket .pubgen. Dilengkapi tab lembar kerja bergaya Excel, editor naskah siap pakai (Judul, Subjudul, Bahasa Indonesia & Inggris, impor .rtf), dan tombol sinkronisasi ke kartu halaman tanpa menghapus pengaturan yang sudah Anda buat.
@@ -51,14 +54,14 @@ features:
 
 ## Antarmuka PubGen Studio
 
-Satu jendela, tiga ruang kerja. **Orchestrator** adalah beranda dan ruang utama untuk menyusun publikasi: impor buku kerja atau buka proyek `.pubgen`, pilih profil, lalu periksa kartu halaman sebelum diterbitkan. Mode **Workbook** dipakai untuk mengedit isi tabel, grafik, dan naskah langsung di dalam proyek sebelum disinkronkan ke kartu halaman. Lihat panduan [Buku Kerja Isi (Content Workbook)](/guide/16-workbook).
+Satu jendela, tiga ruang kerja utama — **Orchestrator**, **Workbook**, dan **DesignCraft** — ditambah studio **Add-ons Maker**. **Orchestrator** adalah beranda dan ruang utama untuk menyusun publikasi: impor buku kerja atau buka proyek `.pubgen`, pilih profil, lalu periksa kartu halaman sebelum diterbitkan. Mode **Workbook** dipakai untuk mengedit isi tabel, grafik, dan naskah langsung di dalam proyek sebelum disinkronkan ke kartu halaman. **Add-ons Maker** dipakai untuk membuat dan mengemas paket `.pgsaddon`; pindah mode lewat dropdown di kiri bilah atas atau `Ctrl+1`…`Ctrl+4`. Lihat panduan [Buku Kerja Isi (Content Workbook)](/guide/16-workbook) dan [Add-ons & Market](/guide/17-addons).
 
-![Beranda Orchestrator PubGen Studio: pil mode, kartu profil publikasi, dan daftar dokumen terakhir](../images/pgs-orchestrator-home.png)
+![Beranda Orchestrator PubGen Studio: dropdown mode, kartu profil publikasi, dan daftar dokumen terakhir](../images/pgs-orchestrator-home.png)
 
-*Beranda **Orchestrator** — kartu profil BPS DDA, BPS BRS, dan General membuka Studio dengan profil tersebut; paket terakhir muncul di daftar Recent Opened Documents.*
+*Beranda **Orchestrator** — kartu profil BPS DDA, BPS BRS, General, dan BPS General Report membuka Studio dengan profil tersebut; paket terakhir muncul di daftar Recent Opened Documents. Profil BRS dipakai lewat add-on Market `bps_brs`.*
 
 ![Studio Orchestrator: daftar kartu halaman, strip QA Preflight, dan dock Sumber & Konten](../images/pgs-orchestrator-workspace.png)
 
 *Studio **Orchestrator** — kartu halaman di tab **Struktur Halaman**, strip **Daftar Periksa Mutu (QA Preflight)**, dan dock kanan **Sumber & Konten**. Tombol **Generate Publikasi** dan **Generate & Rilis PDF** ada di tab dock **Profil & Eksekusi**.*
 
-Mulai dari [pengenalan PGS dan tiga modenya](/guide/01-pengenalan), ikuti [tutorial praktis](/guide/13-tutorial), atau lihat [glosarium istilah](/guide/18-glosarium) jika menemui istilah yang belum akrab.
+Mulai dari [pengenalan PGS dan ruang kerjanya](/guide/01-pengenalan), ikuti [tutorial praktis](/guide/13-tutorial), pelajari [Add-ons & Market](/guide/17-addons), atau lihat [glosarium istilah](/guide/18-glosarium) jika menemui istilah yang belum akrab.

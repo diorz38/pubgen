@@ -23,6 +23,8 @@ Halaman ini menjelaskan istilah-istilah yang sering muncul di panduan **PubGen S
 | **Orchestrator** | Beranda dan ruang kerja utama PGS untuk mengimpor data, memilih profil, menyusun kartu halaman, dan menerbitkan PDF. |
 | **Content Workbook** | Ruang kerja di dalam PGS untuk mengedit tabel, grafik, info sampul, dan naskah langsung di dalam proyek `.pubgen`. |
 | **DesignCraft** | Ruang kerja kanvas tata letak penuh untuk merapikan teks, gambar, posisi kotak, dan sentuhan akhir sebelum cetak. |
+| **Add-ons Maker** | Studio di dalam PGS (`Ctrl+4`) untuk membuat, memvalidasi, menguji kompilasi, dan mengemas paket tambahan `.pgsaddon`. |
+| **Add-ons Market** | Katalog daring paket `.pgsaddon` (profil, templat, tema, peta, glosarium, preset AI) dengan verifikasi SHA-256 dan pembaruan dari dalam aplikasi. |
 | **Profil Publikasi** | Paket pengaturan tampilan standar (ukuran kertas, margin, format tabel, aturan nama lembar Excel). Contoh: *BPS Daerah Dalam Angka (DDA)* atau *BPS BRS*. |
 | **Facing Pages (Halaman Ganda)** | Tampilan buku terbuka (halaman kiri dan kanan berhadapan) dengan ruang lebih besar di bagian dalam untuk jilid. Cocok untuk buku cetak. |
 | **Single-sided (Halaman Tunggal)** | Tampilan satu halaman berurutan ke bawah. Cocok untuk file PDF digital yang dibaca di layar. |

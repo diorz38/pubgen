@@ -13,7 +13,7 @@ Content Workbook sengaja dipisahkan dari **Kartu Halaman** di Orchestrator:
 
 Ada dua cara masuk ke **Content Workbook**:
 
-1. Klik tombol mode **`Workbook`** pada bilah atas (`DesignCraft | Orchestrator | Workbook`).
+1. Klik dropdown mode di kiri bilah atas, lalu pilih **Content Workbook** (atau tekan `Ctrl+3`).
 2. Dari jendela edit kartu di **Orchestrator**, klik tautan **Open in Workbook →** untuk langsung melompat ke lembar kerja yang terkait.
 
 Saat **Workbook** aktif, bilah menu menampilkan menu **Workbook**, dan di bagian bawah jendela muncul deretan tab lembar kerja bergaya Excel untuk berpindah antar bagian.
@@ -62,4 +62,4 @@ Sheet **`RichDoc`** langsung memakai mesin tata letak teks DesignCraft, sehingga
 
 Setiap kali proyek disimpan (**Berkas ▸ Save Publication (.pubgen)**), seluruh isi Content Workbook ikut tersimpan di dalam satu file `.pubgen` (sebagai data `workbook.json` di dalam arsip proyek). Dengan begitu, file proyek mudah dipindahkan dan dibuka di komputer lain tanpa khawatir kehilangan file Excel atau RTF lokal.
 
-Lihat juga: [§1 Pengenalan PGS](/guide/01-pengenalan) untuk gambaran tiga mode (`DesignCraft | Orchestrator | Workbook`) dan [§14 Tutorial Praktis](/guide/13-tutorial) untuk panduan langkah demi langkah.
+Lihat juga: [§1 Pengenalan PGS](/guide/01-pengenalan) untuk gambaran mode workspace (DesignCraft, Orchestrator, Workbook, dan Add-ons Maker) dan [§14 Tutorial Praktis](/guide/13-tutorial) untuk panduan langkah demi langkah.
