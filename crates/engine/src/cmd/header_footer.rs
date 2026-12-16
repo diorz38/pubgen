@@ -400,8 +400,14 @@ fn resolve_or_create_swatch(d: &mut Document, prefix: &str, color_str: &str) -> 
     }
     if let Some(c) = designcraft_color::Color::from_hex(trimmed) {
         let name = format!("{prefix}-{}", c.to_hex().trim_start_matches('#'));
+        let process_color = if d.settings.intent == designcraft_doc::Intent::Print {
+            let [cc, m, y, k] = c.to_cmyk();
+            designcraft_color::Color::cmyk(cc, m, y, k)
+        } else {
+            c
+        };
         if !d.swatches.iter().any(|s| s.name == name) {
-            d.swatches.push(designcraft_color::swatch::Swatch::color(&name, c));
+            d.swatches.push(designcraft_color::swatch::Swatch::color(&name, process_color));
         }
         return name;
     }
@@ -2207,6 +2213,24 @@ mod tests {
                 let fill = run.format.over.fill.clone().unwrap_or_default();
                 assert!(doc.resolve_color(&fill, 1.0).is_some(), "run fill {fill:?} names no swatch");
             }
+        }
+    }
+
+    #[test]
+    fn print_doc_creates_cmyk_header_footer_swatches() {
+        let mut s = session_with_doc(true, 4);
+        s.execute("layout.headerFooter.apply", &json!({ "preset": "hf-brs", "scope": "all" })).unwrap();
+        let doc = &s.doc().unwrap().doc;
+        assert_eq!(doc.settings.intent, designcraft_doc::Intent::Print);
+        let hf_swatches: Vec<_> = doc.swatches.iter().filter(|sw| sw.name.starts_with("HF ")).collect();
+        assert!(!hf_swatches.is_empty(), "hf-brs preset must register HF swatches");
+        for sw in hf_swatches {
+            assert!(
+                matches!(sw.value, designcraft_color::SwatchValue::Color { color: designcraft_color::Color::Cmyk { .. }, .. }),
+                "print document header/footer swatch `{}` must be CMYK, got {:?}",
+                sw.name,
+                sw.value
+            );
         }
     }
 

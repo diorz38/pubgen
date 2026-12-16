@@ -28,8 +28,8 @@
       "profileId": "bps_dda",
       "layout": "double",
       "language": "id_en",
-      "cardCount": 37,
-      "cardKinds": { "chart": 1, "cover": 1, "divider": 4, "map_chart": 1, "narrative": 9, "table": 18, "toc": 3 },
+      "cardCount": 57,
+      "cardKinds": { "chart": 3, "cover": 1, "divider": 7, "map_chart": 1, "narrative": 12, "table": 30, "toc": 3 },
       "compiledOutputs": {}
     }
   ]

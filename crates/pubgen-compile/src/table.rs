@@ -433,10 +433,7 @@ fn is_numeric_or_dash(text: &str) -> bool {
         return true;
     }
     let eu_converted = clean.replace('.', "").replace(',', ".");
-    if eu_converted.parse::<f64>().is_ok() {
-        return true;
-    }
-    false
+    eu_converted.parse::<f64>().is_ok()
 }
 
 fn matches_row_condition(text: &str) -> bool {
@@ -1378,13 +1375,13 @@ pub(crate) fn emit_table_card_with_profile(
     let is_brs = profile_id == "bps_brs";
     let include_col_numbers = is_brs || profile_id == "bps_general_report" || rich_profile.table_styling.include_column_number_row;
     let footer_enabled = !is_brs && profile_id != "bps_general_report" && rich_profile.table_styling.include_table_footer;
-    let body_font = addon_ext
+    let raw_body_font = addon_ext
         .and_then(|e| e.paragraph_layout.as_ref())
         .and_then(|p| p.body_font.as_deref())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or(&rich_profile.typography.body_font)
-        .to_string();
+        .unwrap_or(&rich_profile.typography.body_font);
+    let body_font = crate::executor::resolve_font_for_host(host, raw_body_font);
     let explicit_font_size = addon_ext.and_then(|e| e.paragraph_layout.as_ref()).and_then(|p| p.table_font_size_pt);
     let brs_gap_pt = addon_ext
         .and_then(|e| e.paragraph_layout.as_ref())

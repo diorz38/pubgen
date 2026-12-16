@@ -35,10 +35,53 @@ fn build(project: &Path, out: &Path, extra: &[&str]) -> (i32, serde_json::Value)
     (output.status.code().unwrap_or(-1), report)
 }
 
+/// Self-contained container that deterministically triggers a real preflight error
+/// (`overset` on the unthreaded cover frame, naming both `page` and `item`) on every OS.
+fn preflight_error_fixture(dir: &Path, name: &str) -> PathBuf {
+    let project = dir.join(format!("{name}.pubgen"));
+    let content = pubgen_core::container::ProjectContent::default();
+    let card = pubgen_core::workspace::PublicationCard {
+        id: "COV".into(),
+        kind: pubgen_core::workspace::CardKind::Cover,
+        scope: pubgen_core::workspace::CardScope::NewPage,
+        source: None,
+        card_source: None,
+        title: "Cover".into(),
+        settings: Default::default(),
+    };
+    let metadata = pubgen_core::workspace::PublicationMetadata {
+        profile_id: "bps_brs".into(),
+        layout: pubgen_core::workspace::PageLayout::Single,
+        language: pubgen_core::workspace::Language::Id,
+        title: "Overfull ".repeat(1500),
+        title_en: None,
+        cards: vec![card],
+        extra: Default::default(),
+    };
+    let manifest = pubgen_core::workspace::ProjectManifest {
+        format_version: pubgen_core::workspace::PUBGEN_FORMAT_VERSION,
+        name: "Preflight Error Fixture".into(),
+        template: false,
+        slots: Vec::new(),
+        catalog: None,
+    };
+    pubgen_core::save_pubgen(
+        &project,
+        &manifest,
+        &metadata,
+        &pubgen_core::workspace::Glossary::default(),
+        &pubgen_core::translation::TranslationMemory::default(),
+        &content,
+    )
+    .expect("write preflight fixture");
+    project
+}
+
 #[test]
 fn a_build_with_preflight_errors_exits_2_and_still_names_them_in_the_report() {
     let out = scratch("errors");
-    let (code, report) = build(&brs_sample(), &out, &[]);
+    let project = preflight_error_fixture(&out, "overset-err");
+    let (code, report) = build(&project, &out, &[]);
     assert_eq!(code, 2, "preflight errors are a non-zero exit: {report}");
     assert_eq!(report["status"], "failed");
     let errors = report["errors"].as_array().expect("errors");
@@ -56,7 +99,8 @@ fn a_build_with_preflight_errors_exits_2_and_still_names_them_in_the_report() {
 #[test]
 fn allow_preflight_errors_makes_the_same_build_exit_0() {
     let out = scratch("allow");
-    let (code, report) = build(&brs_sample(), &out, &["--allow-preflight-errors"]);
+    let project = preflight_error_fixture(&out, "overset-allow");
+    let (code, report) = build(&project, &out, &["--allow-preflight-errors"]);
     assert_eq!(code, 0, "{report}");
     assert_eq!(report["status"], "failed", "the status still says what is wrong");
 }
@@ -80,7 +124,10 @@ fn strict_refuses_a_warnings_only_build_that_the_plain_build_accepts() {
         .expect("run pubgen-cli");
     assert_eq!(output.status.code(), Some(2), "strict refuses it: {}", String::from_utf8_lossy(&output.stderr));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("rgbColor") || stderr.contains("preflight"), "stderr names the warning: {stderr}");
+    assert!(
+        stderr.contains("warning:") && (stderr.contains("C1") || stderr.contains("chart") || stderr.contains("preflight")),
+        "stderr names the warning: {stderr}"
+    );
 }
 
 #[test]

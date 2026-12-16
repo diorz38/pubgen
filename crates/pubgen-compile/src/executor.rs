@@ -885,7 +885,7 @@ fn chart(
         rect[3] = rect[1] + cap_h;
     }
     let bilingual = project.metadata.language == Language::IdEn;
-    let font = rich_profile.typography.body_font.clone();
+    let font = resolve_font_for_host(host, &rich_profile.typography.body_font);
     if data.is_none() && sheet.is_none() {
         return Err(Fault::engine(format!("the container holds no chart payload (charts/{key}.json) and the card names no csv sheet")));
     }
@@ -1923,6 +1923,7 @@ fn emit_chapter_heading_block(host: &mut dyn CompileHost, card: &PublicationCard
                     let has_en = en_line.is_some();
                     session
                         .edit(|doc, _| {
+                            let div_font = resolve_available_font(doc.font_scope, "Arial");
                             if let Some(story) = doc.story_mut(designcraft_doc::StoryId(sid)) {
                                 let ranges = story.para_ranges();
                                 let total_paras = ranges.len();
@@ -1930,7 +1931,7 @@ fn emit_chapter_heading_block(host: &mut dyn CompileHost, card: &PublicationCard
                                     let is_en_para = has_en && pi + 1 == total_paras;
                                     story.format_paras(r.clone(), |p| p.para.space_after = Some(4.0));
                                     story.format_chars(r, |f| {
-                                        f.over.font_family = Some("Arial".into());
+                                        f.over.font_family = Some(div_font.clone());
                                         if pi == 0 && !first_word.is_empty() {
                                             f.over.size = Some(22.0);
                                         } else if is_en_para {
@@ -2529,6 +2530,7 @@ fn place_b01_page(host: &mut dyn CompileHost, stage: &StagedProject, bytes: &[u8
         && let Some(session) = host.session_mut()
     {
         let _ = session.edit(|doc, _| {
+            let hdr_font = resolve_available_font(doc.font_scope, "Arial");
             if let Some(story) = doc.story_mut(designcraft_doc::StoryId(sid)) {
                 let len = story.text.len();
                 if !heading.eq_ignore_ascii_case("PREFACE") {
@@ -2536,7 +2538,7 @@ fn place_b01_page(host: &mut dyn CompileHost, stage: &StagedProject, bytes: &[u8
                 }
                 story.format_paras(0..len, |p| p.para.align = Some(designcraft_doc::Align::Center));
                 story.format_chars(0..len, |f| {
-                    f.over.font_family = Some("Arial".into());
+                    f.over.font_family = Some(hdr_font.clone());
                     f.over.size = Some(12.0);
                     if heading.eq_ignore_ascii_case("PREFACE") {
                         f.over.font_style = Some("Italic".into());
@@ -2744,6 +2746,25 @@ fn starts_with_numbered_heading(text: &str) -> bool {
     false
 }
 
+pub(crate) fn resolve_available_font(scope: u32, preferred: &str) -> String {
+    let trimmed = preferred.trim();
+    let db = designcraft_fonts::FontDb::global().scoped(scope);
+    if !trimmed.is_empty() && db.has_family(trimmed) {
+        return trimmed.to_string();
+    }
+    for candidate in ["Liberation Sans", "Lato", "Inter", "Source Sans 3"] {
+        if db.has_family(candidate) {
+            return candidate.to_string();
+        }
+    }
+    designcraft_fonts::DEFAULT_FAMILY.to_string()
+}
+
+pub(crate) fn resolve_font_for_host(host: &dyn CompileHost, preferred: &str) -> String {
+    let scope = host.doc().map(|s| s.doc.font_scope).unwrap_or(0);
+    resolve_available_font(scope, preferred)
+}
+
 fn apply_addon_narrative_typography(
     host: &mut dyn CompileHost,
     sid: Option<u64>,
@@ -2754,8 +2775,10 @@ fn apply_addon_narrative_typography(
     let Some(pl) = addon_ext.and_then(|e| e.paragraph_layout.as_ref()) else {
         return Ok(());
     };
-    let body_font = pl.body_font.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Lato").to_string();
-    let heading_font = pl.heading_font.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(&body_font).to_string();
+    let raw_body_font = pl.body_font.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or("Lato");
+    let raw_heading_font = pl.heading_font.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(raw_body_font);
+    let body_font = resolve_font_for_host(host, raw_body_font);
+    let heading_font = resolve_font_for_host(host, raw_heading_font);
     let body_size = pl.body_size_pt.unwrap_or(9.5);
     let h1_size = pl.heading_size_pt.unwrap_or(14.0);
     let h2_size = (h1_size - 2.5).max(10.5);
