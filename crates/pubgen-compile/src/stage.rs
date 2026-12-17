@@ -17,10 +17,56 @@ pub struct StagedProject {
     dir: tempfile::TempDir,
 }
 
+/// Candidate base directories for staging temporary project files.
+///
+/// Inside Microsoft Store (MSIX) packages, `std::env::temp_dir()` can point to a virtualized
+/// package temp folder that does not yet exist on disk or cannot be created directly (`os error 3`).
+/// Trying `create_dir_all` on each candidate and falling back to writable app/user directories keeps
+/// staging working in both MSIX and headless runs.
+fn temp_base_candidates() -> Vec<PathBuf> {
+    let mut out = vec![std::env::temp_dir()];
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        out.push(PathBuf::from(local).join("PubGen").join("tmp"));
+    }
+    if let Some(cfg) = designcraft_engine::profile::config_dir() {
+        out.push(cfg.join("tmp"));
+    }
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        out.push(PathBuf::from(home).join("Documents").join("PubGen").join(".tmp"));
+    }
+    out
+}
+
+fn create_temp_dir_from_candidates(candidates: &[PathBuf]) -> Result<tempfile::TempDir, io::Error> {
+    let mut last_err: Option<io::Error> = None;
+    for base in candidates {
+        if base.as_os_str().is_empty() {
+            continue;
+        }
+        if let Err(err) = fs::create_dir_all(base) {
+            last_err = Some(io::Error::new(err.kind(), format!("{}: {err}", base.display())));
+            continue;
+        }
+        match tempfile::Builder::new().prefix("pgs-").tempdir_in(base) {
+            Ok(dir) => return Ok(dir),
+            Err(err) => {
+                last_err = Some(io::Error::new(err.kind(), format!("{}: {err}", base.display())));
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no writable staging temp directory")))
+}
+
+/// Creates a staging/temporary directory, ensuring its parent directory exists and falling back to
+/// writable user directories when `std::env::temp_dir()` is unavailable (such as under Store MSIX).
+pub(crate) fn create_staging_temp_dir() -> Result<tempfile::TempDir, io::Error> {
+    create_temp_dir_from_candidates(&temp_base_candidates())
+}
+
 impl StagedProject {
     /// Writes every content entry of `project` into a fresh temporary directory.
     pub fn stage(project: &OpenedProject) -> Result<StagedProject, io::Error> {
-        let dir = tempfile::TempDir::new()?;
+        let dir = create_staging_temp_dir()?;
         let staged = StagedProject { dir };
         let content = &project.content;
         for (name, bytes) in &content.csv {
@@ -88,8 +134,13 @@ impl StagedProject {
     /// never escape the staging directory.
     pub fn path(&self, rel: &str) -> PathBuf {
         let mut out = self.dir.path().to_path_buf();
-        for part in Path::new(rel).components() {
+        let normalized = rel.replace('\\', "/");
+        for part in Path::new(&normalized).components() {
             if let Component::Normal(part) = part {
+                // Skip embedded Windows drive tokens (e.g. `C:` after `assets/C:/...`) which are illegal directory names.
+                if part.to_str().is_some_and(|s| s.contains(':')) {
+                    continue;
+                }
                 out.push(part);
             }
         }
@@ -98,9 +149,61 @@ impl StagedProject {
 
     fn write(&self, rel: &str, bytes: &[u8]) -> Result<(), io::Error> {
         let path = self.path(rel);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
+        if path == self.dir.path() {
+            return Ok(());
         }
-        fs::write(&path, bytes)
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", parent.display())))?;
+        }
+        fs::write(&path, bytes).map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display())))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn create_temp_dir_from_candidates_creates_nested_base_and_skips_unusable_path() {
+        let root = tempfile::tempdir().expect("outer tempdir");
+        let blocker_file = root.path().join("not-a-dir");
+        fs::write(&blocker_file, b"x").expect("write blocker");
+
+        let blocked_candidate = blocker_file.join("nested").join("temp");
+        let missing_nested_candidate = root.path().join("msix-pkg").join("LocalCache").join("Temp");
+        assert!(!missing_nested_candidate.exists());
+
+        let created = create_temp_dir_from_candidates(&[blocked_candidate, missing_nested_candidate.clone()])
+            .expect("falls back past unusable path and creates missing base dir");
+        assert!(created.path().starts_with(&missing_nested_candidate));
+        assert!(created.path().is_dir());
+    }
+
+    #[test]
+    fn stage_handles_drive_letter_asset_keys_without_invalid_path_errors() {
+        let mut project = OpenedProject {
+            manifest: pubgen_core::workspace::ProjectManifest {
+                format_version: pubgen_core::workspace::PUBGEN_FORMAT_VERSION,
+                name: "drive-key".into(),
+                template: false,
+                slots: Vec::new(),
+                catalog: None,
+            },
+            metadata: pubgen_core::PublicationMetadata {
+                profile_id: "bps_dda".into(),
+                layout: pubgen_core::workspace::PageLayout::Double,
+                language: pubgen_core::workspace::Language::Id,
+                title: "Test".into(),
+                title_en: None,
+                cards: Vec::new(),
+                extra: Default::default(),
+            },
+            glossary: Default::default(),
+            tm: Default::default(),
+            content: Default::default(),
+        };
+        project.content.assets.push((r"C:\Users\demo\hero.png".into(), b"PNG".to_vec()));
+        let staged = StagedProject::stage(&project).expect("stage succeeds with drive-letter key");
+        assert!(staged.path("assets/Users/demo/hero.png").is_file());
     }
 }

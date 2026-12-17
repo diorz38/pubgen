@@ -375,7 +375,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
 /// add-on directory or a `.pgsaddon` archive) and writes the preview `.pubgen`, `.designcraft`,
 /// and `.pdf` into `out_dir`.
 pub fn preview_addon_project(target: &Path, out_dir: &Path, language: Language) -> Result<CompileReport, String> {
-    let tmp_addons = tempfile::tempdir().map_err(|e| format!("create temp addons dir: {e}"))?;
+    let tmp_addons = crate::stage::create_staging_temp_dir().map_err(|e| format!("create temp addons dir: {e}"))?;
     let addon = if target.is_file() {
         pubgen_core::addons::install_addon_zip(target, tmp_addons.path()).map_err(|e| format!("unpack add-on archive: {e}"))?
     } else if target.is_dir() {
