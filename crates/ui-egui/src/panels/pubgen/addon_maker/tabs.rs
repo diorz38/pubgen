@@ -5,7 +5,7 @@ use crate::theme::Tokens;
 use crate::widgets::ComboBox;
 use egui::{Color32, Grid, RichText, Ui};
 use pubgen_core::addons::{AddonThemePreset, HeaderFooterSpec, PageNumberingSpec, ParagraphLayoutSpec, SlotSpec};
-use pubgen_core::profiles::ProfileSector;
+use pubgen_core::profiles::{ProfileSector, parse_page_size_mm};
 use pubgen_core::workspace::GlossaryEntry;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -161,13 +161,29 @@ fn show_geometry_section(ui: &mut Ui, draft: &mut AddonDraft) {
     ui.label(RichText::new("Paper, Margins & Flow").strong());
     Grid::new("pg_am_geom_grid").num_columns(4).spacing([12.0, 6.0]).show(ui, |ui| {
         ui.label("Paper Size");
-        ComboBox::from_id_salt("pg_am_paper_combo").selected_text(&draft.profile.geometry.page_size).show_ui(ui, |ui| {
+        let is_preset = VALID_PAGE_SIZES.iter().any(|p| p.eq_ignore_ascii_case(&draft.profile.geometry.page_size));
+        let combo_lbl = if is_preset { draft.profile.geometry.page_size.clone() } else { "Custom (mm)".into() };
+        ComboBox::from_id_salt("pg_am_paper_combo").selected_text(&combo_lbl).show_ui(ui, |ui| {
             for &ps in VALID_PAGE_SIZES {
                 if ui.selectable_value(&mut draft.profile.geometry.page_size, ps.to_string(), ps).changed() {
                     draft.dirty = true;
                 }
             }
+            if ui.selectable_label(!is_preset, "Custom (mm)").clicked() && is_preset {
+                draft.profile.geometry.page_size = "180x250mm".into();
+                draft.dirty = true;
+            }
         });
+        if !is_preset {
+            ui.horizontal(|ui| {
+                if ui.add(egui::TextEdit::singleline(&mut draft.profile.geometry.page_size).desired_width(110.0)).changed() {
+                    draft.dirty = true;
+                }
+                if parse_page_size_mm(&draft.profile.geometry.page_size).is_none() {
+                    ui.colored_label(Tokens::get(ui.ctx()).danger, "e.g. 180x250mm");
+                }
+            });
+        }
         if ui.checkbox(&mut draft.profile.geometry.facing_pages, "Facing Pages (Spread)").changed() {
             draft.dirty = true;
         }
@@ -386,16 +402,28 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
         if ui.button("Generate Clean Starter Cover").clicked() {
             draft.generate_starter_cover_in_dir();
         }
+        if ui.button("Generate Starter Divider").clicked() {
+            draft.generate_starter_divider_in_dir();
+        }
         if let Some(dir) = draft.work_dir.clone()
             && ui.button("Refresh Templates").clicked()
         {
             draft.refresh_asset_lists(&dir);
         }
-        if ui.button("Import .designcraft Template...").clicked() {
+        if ui.button("Import Cover .designcraft...").clicked() {
             let shared_ref = Arc::clone(shared);
             let _ = app.ask_open("designcraft", Bound::App, move |_app, path| {
                 if let Ok(mut guard) = shared_ref.lock() {
                     guard.import_cover_template(&PathBuf::from(path));
+                }
+                Ok(serde_json::Value::Null)
+            });
+        }
+        if ui.button("Import Divider .designcraft...").clicked() {
+            let shared_ref = Arc::clone(shared);
+            let _ = app.ask_open("designcraft", Bound::App, move |_app, path| {
+                if let Ok(mut guard) = shared_ref.lock() {
+                    guard.import_divider_template(&PathBuf::from(path));
                 }
                 Ok(serde_json::Value::Null)
             });
@@ -418,7 +446,19 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
     } else {
         for (name, path) in &draft.cover_templates {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(name).strong());
+                ui.label(RichText::new(format!("Cover: {name}")).strong());
+                ui.label(RichText::new(path.display().to_string()).color(t.text_dim));
+                if ui.button("Edit in DesignCraft").clicked() {
+                    edit_in_dc = Some(path.clone());
+                }
+            });
+        }
+    }
+    if !draft.divider_templates.is_empty() {
+        ui.add_space(4.0);
+        for (name, path) in &draft.divider_templates {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("Divider: {name}")).strong());
                 ui.label(RichText::new(path.display().to_string()).color(t.text_dim));
                 if ui.button("Edit in DesignCraft").clicked() {
                     edit_in_dc = Some(path.clone());

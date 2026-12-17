@@ -134,8 +134,22 @@ impl StagedProject {
 
     /// Lists staged add-on cover templates (`addon_templates/covers/*.designcraft`) sorted by stem.
     pub fn list_addon_cover_templates(&self) -> Vec<(String, PathBuf)> {
-        let covers_dir = self.path("addon_templates/covers");
-        let Ok(entries) = fs::read_dir(covers_dir) else {
+        self.list_staged_templates("covers")
+    }
+
+    /// Lists staged add-on divider templates (`addon_templates/dividers/*.designcraft`) sorted by stem.
+    pub fn list_addon_divider_templates(&self) -> Vec<(String, PathBuf)> {
+        self.list_staged_templates("dividers")
+    }
+
+    /// Lists staged add-on front-matter templates (`addon_templates/front_matter/*.designcraft`) sorted by stem.
+    pub fn list_addon_front_matter_templates(&self) -> Vec<(String, PathBuf)> {
+        self.list_staged_templates("front_matter")
+    }
+
+    fn list_staged_templates(&self, subdir: &str) -> Vec<(String, PathBuf)> {
+        let dir = self.path(&format!("addon_templates/{subdir}"));
+        let Ok(entries) = fs::read_dir(dir) else {
             return Vec::new();
         };
         let mut out = Vec::new();

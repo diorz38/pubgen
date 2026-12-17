@@ -1286,3 +1286,140 @@ fn unknown_external_profile_emits_profile_missing_diagnostic() {
         report.diagnostics
     );
 }
+
+#[test]
+fn non_bps_corporate_report_addon_acceptance_test() {
+    let scratch = tempfile::tempdir().expect("tempdir");
+    let work_root = scratch.path().join("work");
+    let addon_dir = pubgen_core::addon_authoring::scaffold_addon(&pubgen_core::addon_authoring::ScaffoldOptions {
+        id: "corporate_report".into(),
+        name: "Corporate Annual Report".into(),
+        author: "Corp Publishing".into(),
+        note: "Non-BPS acceptance fixture".into(),
+        description: "Custom 180x250mm corporate report add-on".into(),
+        kind: pubgen_core::addon_authoring::AddonKind::Publication,
+        out_dir: work_root,
+    })
+    .expect("scaffold corporate_report");
+
+    // Customize profile.json: 180x250mm custom page size, HorizontalRulesOnly tables, English nomenclature.
+    let prof_path = addon_dir.join("profile.json");
+    let mut prof: pubgen_core::profiles::PubgenProfile =
+        serde_json::from_slice(&std::fs::read(&prof_path).expect("read prof")).expect("parse prof");
+    prof.geometry.page_size = "180x250mm".into();
+    prof.geometry.margins_mm = pubgen_core::profiles::MarginsMm { top: 18.0, bottom: 20.0, inside: 22.0, outside: 16.0 };
+    prof.structure.front_matter_numbering = "roman_lower".into();
+    prof.table_styling.horizontal_rules_only = true;
+    prof.table_styling.include_column_number_row = false;
+    prof.nomenclature.chapter_prefix = "Chapter".into();
+    prof.nomenclature.table_prefix = "Table".into();
+    prof.nomenclature.chart_prefix = "Figure".into();
+    prof.nomenclature.toc_title = "Table of Contents".into();
+    std::fs::write(&prof_path, serde_json::to_string_pretty(&prof).expect("ser prof")).expect("write prof");
+
+    // Customize extensions.json: blank headers before Chapter 1.
+    let ext_path = addon_dir.join("extensions.json");
+    let mut ext: pubgen_core::addons::AddonProfileExtensions =
+        serde_json::from_slice(&std::fs::read(&ext_path).expect("read ext")).expect("parse ext");
+    let hf = ext.header_footer.as_mut().expect("hf");
+    hf.style = "editorial".into();
+    hf.header_single = "{title}".into();
+    hf.header_left = "{page}\t{title}".into();
+    hf.header_right = "{title}\t{page}".into();
+    hf.footer_single = "Annual Report {year}".into();
+    hf.footer_left = "Annual Report {year}".into();
+    hf.footer_right = "Annual Report {year}".into();
+    hf.blank_before_markers = vec!["Chapter 1".into()];
+    std::fs::write(&ext_path, serde_json::to_string_pretty(&ext).expect("ser ext")).expect("write ext");
+
+    // Add a custom back-cover template (`templates/covers/000_back.designcraft`).
+    pubgen_core::addon_authoring::write_starter_cover_template(
+        &addon_dir.join("templates/covers/000_back.designcraft"),
+        "Corporate Back Cover",
+        "Corp Publishing",
+    )
+    .expect("write back cover template");
+
+    // Pack, check, and install into an isolated addons_dir.
+    let dist_dir = scratch.path().join("dist");
+    let packed = pubgen_core::addon_authoring::pack_addon(&addon_dir, &dist_dir, None).expect("pack corporate_report");
+    assert!(pubgen_core::addon_authoring::check_addon(&packed.archive_path).expect("check zip").valid);
+
+    let addons_dir = scratch.path().join("Addons");
+    std::fs::create_dir_all(&addons_dir).expect("mkdir addons");
+    pubgen_core::addons::install_addon_zip(&packed.archive_path, &addons_dir).expect("install corporate_report");
+
+    // Build a project seeded from blueprint.json and populate narrative + table content.
+    let mut cov = card("COV", CardKind::Cover, CardScope::NewPage, None, "Annual Cover");
+    cov.settings.insert("title".into(), serde_json::json!("Annual Report 2026"));
+    cov.settings.insert("year".into(), serde_json::json!("2026"));
+    let toc_card = card("TOC", CardKind::Toc, CardScope::NewPage, None, "Table of Contents");
+    let mut div = card("DIV_01", CardKind::Divider, CardScope::NewPage, None, "Chapter 1 Financial Overview");
+    div.settings.insert("chapter".into(), serde_json::json!("01"));
+    let mut r01 = card("R01", CardKind::Narrative, CardScope::NewPage, Some("text/R01.rtf"), "Executive Summary");
+    r01.settings.insert("chapter_id".into(), serde_json::json!("01"));
+    let mut t01 = card("T01", CardKind::Table, CardScope::NewPage, Some("csv/T01.csv"), "Table 1.1 Key Metrics");
+    t01.settings.insert("chapter_id".into(), serde_json::json!("01"));
+    let mut bcv = card("BCV", CardKind::Cover, CardScope::NewPage, None, "Back Cover");
+    bcv.settings.insert("role".into(), serde_json::json!("back_cover"));
+
+    let mut content = ProjectContent::default();
+    content.text.push((
+        "R01.rtf".into(),
+        br"{\rtf1\ansi\deff0{\fonttbl{\f0 Lato;}} \f0\fs20 Chapter 1 narrative overview for the corporate annual report.}".to_vec(),
+    ));
+    content.csv.push((
+        "T01.csv".into(),
+        b"Metric,2025,2026\nRevenue,120.5,148.2\nOperating Margin,18.2,21.4\nSource: Audited Financial Statements\n".to_vec(),
+    ));
+    let metadata = PublicationMetadata {
+        profile_id: "corporate_report".into(),
+        layout: PageLayout::Double,
+        language: Language::En,
+        title: "Annual Report 2026".into(),
+        title_en: None,
+        cards: vec![cov, toc_card, div, r01, t01, bcv],
+        extra: Default::default(),
+    };
+    let manifest = ProjectManifest {
+        format_version: PUBGEN_FORMAT_VERSION,
+        name: "corporate-acceptance".into(),
+        template: false,
+        slots: Vec::new(),
+        catalog: None,
+    };
+    let proj_path = scratch.path().join("corporate.pubgen");
+    save_pubgen(&proj_path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content).expect("save pubgen");
+
+    let report = build_project(
+        &proj_path,
+        &BuildOptions {
+            out_dir: scratch.path().join("out"),
+            export_pdf: true,
+            save_document: true,
+            addons_dir: Some(addons_dir),
+            fixed_now: Some(0),
+            ..Default::default()
+        },
+    )
+    .expect("build corporate_report");
+
+    assert!(report.errors.is_empty(), "expected zero errors: {:?}", report.errors);
+    assert!(!report.diagnostics.iter().any(|d| matches!(d.code.as_str(), "profile.missing" | "cover.plain" | "template.unknown")), "{:?}", report.diagnostics);
+    assert!(Path::new(report.outputs.pdf.as_deref().expect("pdf output")).is_file());
+
+    let doc_path = report.outputs.document.expect("saved .designcraft");
+    let mut session = designcraft_engine::Session::new();
+    session.execute("file.open", &serde_json::json!({"path": doc_path})).expect("open .designcraft");
+    let doc = &session.doc().expect("opened doc").doc;
+    let body_pg = doc.page(1).expect("TOC / body page 1");
+    let expected_w = 180.0_f64 * 72.0 / 25.4;
+    let expected_h = 250.0_f64 * 72.0 / 25.4;
+    assert!((body_pg.bounds().width() - expected_w).abs() < 1.0, "custom 180mm width: {}", body_pg.bounds().width());
+    assert!((body_pg.bounds().height() - expected_h).abs() < 1.0, "custom 250mm height: {}", body_pg.bounds().height());
+    // TOC page (before Chapter 1 marker) must have parent = None due to blank_before_markers.
+    assert!(doc.page(1).expect("toc page").parent.is_none(), "front page before `Chapter 1` marker must have no HF master");
+    // Body chapter page (after `Chapter 1` marker, before back cover) must have a running HF master.
+    let body_has_master = (2..doc.page_count().saturating_sub(1)).any(|idx| doc.page(idx).is_some_and(|pg| pg.parent.is_some()));
+    assert!(body_has_master, "body pages matching `Chapter 1` must receive running header/footer master");
+}

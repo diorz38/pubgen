@@ -366,11 +366,25 @@ impl InstalledAddon {
 
     /// List cover templates (`<templates_dir>/covers/*.designcraft`) sorted by file stem.
     pub fn list_cover_templates(&self) -> Vec<(String, PathBuf)> {
+        self.list_templates_in("covers")
+    }
+
+    /// List divider templates (`<templates_dir>/dividers/*.designcraft`) sorted by file stem.
+    pub fn list_divider_templates(&self) -> Vec<(String, PathBuf)> {
+        self.list_templates_in("dividers")
+    }
+
+    /// List front-matter templates (`<templates_dir>/front_matter/*.designcraft`) sorted by file stem.
+    pub fn list_front_matter_templates(&self) -> Vec<(String, PathBuf)> {
+        self.list_templates_in("front_matter")
+    }
+
+    fn list_templates_in(&self, subdir: &str) -> Vec<(String, PathBuf)> {
         let Some(dir_rel) = self.manifest.templates_dir.as_deref() else {
             return Vec::new();
         };
-        let covers_dir = self.root_dir.join(dir_rel).join("covers");
-        let Ok(entries) = std::fs::read_dir(covers_dir) else {
+        let target_dir = self.root_dir.join(dir_rel).join(subdir);
+        let Ok(entries) = std::fs::read_dir(target_dir) else {
             return Vec::new();
         };
         let mut out = Vec::new();

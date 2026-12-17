@@ -345,6 +345,96 @@ pub fn write_starter_cover_template(dest: &Path, title: &str, agency: &str) -> R
     Ok(())
 }
 
+/// Creates a minimal valid `.designcraft` chapter divider template with `#slot:text:*` tags.
+pub fn write_starter_divider_template(dest: &Path, prefix: &str) -> Result<(), String> {
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create template dir {}: {e}", parent.display()))?;
+    }
+    let mut session = designcraft_engine::Session::new();
+    session
+        .execute(
+            "file.new",
+            &serde_json::json!({
+                "width": 595.28,
+                "height": 841.89,
+                "pages": 1,
+                "facingPages": false,
+                "margins": {"top": 54.0, "bottom": 54.0, "left": 54.0, "right": 54.0},
+                "title": "Starter Divider",
+            }),
+        )
+        .map_err(|e| format!("starter divider file.new: {e}"))?;
+
+    let prefix_text = if prefix.trim().is_empty() { "Chapter" } else { prefix.trim() };
+    let word_frame = session
+        .execute(
+            "frame.create",
+            &serde_json::json!({
+                "spread": {"kind": "doc", "index": 0},
+                "rect": [54.0, 200.0, 280.0, 240.0],
+                "content": "text",
+                "text": prefix_text,
+                "caret": false,
+            }),
+        )
+        .map_err(|e| format!("starter divider prefix: {e}"))?;
+    let num_frame = session
+        .execute(
+            "frame.create",
+            &serde_json::json!({
+                "spread": {"kind": "doc", "index": 0},
+                "rect": [54.0, 244.0, 280.0, 310.0],
+                "content": "text",
+                "text": "01",
+                "caret": false,
+            }),
+        )
+        .map_err(|e| format!("starter divider number: {e}"))?;
+    let title_frame = session
+        .execute(
+            "frame.create",
+            &serde_json::json!({
+                "spread": {"kind": "doc", "index": 0},
+                "rect": [54.0, 320.0, 540.0, 440.0],
+                "content": "text",
+                "text": "Chapter Title",
+                "caret": false,
+            }),
+        )
+        .map_err(|e| format!("starter divider title: {e}"))?;
+
+    session
+        .edit(|doc, _| {
+            for (val, tag, sz) in [
+                (&word_frame, "#slot:text:first_word", 16.0),
+                (&num_frame, "#slot:text:chapter_num", 42.0),
+                (&title_frame, "#slot:text:chapter_title", 24.0),
+            ] {
+                if let Some(id) = val.get("id").and_then(serde_json::Value::as_u64)
+                    && let Some(it) = doc.item_mut(designcraft_doc::ItemId(id))
+                {
+                    it.label = tag.to_string();
+                }
+                if let Some(sid) = val.get("story").and_then(serde_json::Value::as_u64)
+                    && let Some(st) = doc.story_mut(designcraft_doc::StoryId(sid))
+                {
+                    let len = st.text.len();
+                    st.format_chars(0..len, |f| {
+                        f.over.font_style = Some("Bold".into());
+                        f.over.size = Some(sz);
+                    });
+                }
+            }
+            Ok(serde_json::Value::Null)
+        })
+        .map_err(|e| format!("tag starter divider slots: {e}"))?;
+
+    session
+        .execute("file.saveAs", &serde_json::json!({"path": dest.to_string_lossy()}))
+        .map_err(|e| format!("save starter divider {}: {e}", dest.display()))?;
+    Ok(())
+}
+
 /// Scaffolds a fresh valid add-on directory ready for customization, checking, preview, and packing.
 pub fn scaffold_addon(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
     validate_addon_id(&opts.id, false).map_err(|e| e.to_string())?;
@@ -413,6 +503,7 @@ pub fn scaffold_addon(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
             glossary.insert("Pendahuluan".to_string(), "Introduction".to_string());
             write_pretty_json(&target.join("glossary.json"), &glossary)?;
             write_starter_cover_template(&target.join("templates/covers/000_cover.designcraft"), &name, opts.author.trim())?;
+            write_starter_divider_template(&target.join("templates/dividers/001_divider.designcraft"), &profile.nomenclature.chapter_prefix)?;
         }
         AddonKind::Maps => {
             manifest.maps_dir = Some("maps".into());
@@ -580,6 +671,16 @@ fn validate_loaded_addon_contents(addon: &InstalledAddon, issues: &mut Vec<Addon
         });
     }
     if let Some(ref prof) = addon.profile {
+        if crate::profiles::parse_page_size_mm(&prof.geometry.page_size).is_none() {
+            issues.push(AddonCheckIssue {
+                severity: CheckSeverity::Error,
+                file: Some("profile.json".into()),
+                message: format!(
+                    "unsupported geometry.page_size `{}` (expected A4, B5, A5, Letter, or <W>x<H>mm)",
+                    prof.geometry.page_size
+                ),
+            });
+        }
         let routing = &prof.sheet_routing;
         let groups = [
             ("cover_patterns", &routing.cover_patterns),
@@ -643,6 +744,8 @@ fn validate_loaded_addon_contents(addon: &InstalledAddon, issues: &mut Vec<Addon
     }
 
     let templates = addon.list_cover_templates();
+    let divider_templates = addon.list_divider_templates();
+    let front_templates = addon.list_front_matter_templates();
     if is_publication && templates.is_empty() {
         issues.push(AddonCheckIssue {
             severity: CheckSeverity::Warning,
@@ -650,11 +753,14 @@ fn validate_loaded_addon_contents(addon: &InstalledAddon, issues: &mut Vec<Addon
             message: "Publication add-on has no cover templates under templates/covers/ (will fall back to plain cover)".into(),
         });
     }
-    for (_name, tpl) in &templates {
+    for (_name, tpl) in templates.iter().chain(divider_templates.iter()).chain(front_templates.iter()) {
         validate_designcraft_template(tpl, issues);
     }
     if !templates.is_empty() && !issues.iter().any(|i| i.severity == CheckSeverity::Error && i.file.as_deref().is_some_and(|f| f.ends_with(".designcraft"))) {
         passed.push(format!("{} cover template(s) validated", templates.len()));
+    }
+    if !divider_templates.is_empty() && !issues.iter().any(|i| i.severity == CheckSeverity::Error && i.file.as_deref().is_some_and(|f| f.ends_with(".designcraft"))) {
+        passed.push(format!("{} divider template(s) validated", divider_templates.len()));
     }
 
     if let Some(maps_dir) = addon.maps_dir_path() {

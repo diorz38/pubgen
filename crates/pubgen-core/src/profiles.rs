@@ -63,9 +63,31 @@ impl ProfileSector {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ProfileGeometry {
-    pub page_size: String,  // "A4", "B5", "A5", "Letter"
+    pub page_size: String,  // "A4", "B5", "A5", "Letter", or "<W>x<H>mm"
     pub facing_pages: bool, // true = facing spreads with spine/gutter; false = single page
     pub margins_mm: MarginsMm,
+}
+
+/// Parses a profile `page_size` string (`A4`, `B5`, `A5`, `Letter`, or `<W>x<H>mm`) into
+/// `(width_mm, height_mm)`.
+pub fn parse_page_size_mm(raw: &str) -> Option<(f64, f64)> {
+    let clean = raw.trim().to_ascii_lowercase();
+    match clean.as_str() {
+        "a4" => return Some((210.0, 297.0)),
+        "b5" => return Some((176.0, 250.0)),
+        "a5" => return Some((148.0, 210.0)),
+        "letter" => return Some((215.9, 279.4)),
+        _ => {}
+    }
+    let stripped = clean.strip_suffix("mm").unwrap_or(&clean).trim();
+    let (w_raw, h_raw) = stripped.split_once('x').or_else(|| stripped.split_once('×'))?;
+    let w = w_raw.trim().parse::<f64>().ok()?;
+    let h = h_raw.trim().parse::<f64>().ok()?;
+    if w.is_finite() && h.is_finite() && (50.0..=1000.0).contains(&w) && (50.0..=1000.0).contains(&h) {
+        Some((w, h))
+    } else {
+        None
+    }
 }
 
 impl Default for ProfileGeometry {

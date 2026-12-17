@@ -25,12 +25,33 @@ fn mm_to_pt(mm: f32) -> f32 {
 }
 
 fn page_size_pt(name: &str) -> (f32, f32) {
-    match name.trim().to_ascii_lowercase().as_str() {
-        "b5" => (mm_to_pt(176.0), mm_to_pt(250.0)),
-        "a5" => (mm_to_pt(148.0), mm_to_pt(210.0)),
-        "letter" => (612.0, 792.0),
-        _ => (mm_to_pt(210.0), mm_to_pt(297.0)),
+    if name.trim().eq_ignore_ascii_case("letter") {
+        return (612.0, 792.0);
     }
+    let (w_mm, h_mm) = pubgen_core::profiles::parse_page_size_mm(name).unwrap_or((210.0, 297.0));
+    (mm_to_pt(w_mm as f32), mm_to_pt(h_mm as f32))
+}
+
+fn normalize_last_page_geometry(host: &mut dyn CompileHost, width_pt: f64, height_pt: f64, margins: designcraft_doc::Margins) {
+    let Some(session) = host.session_mut() else {
+        return;
+    };
+    let _ = session.edit(|doc, _| {
+        let total = doc.page_count();
+        if total > 0
+            && let Some((si, pi)) = doc.page_loc(total - 1)
+            && let Some(sp_arc) = doc.spreads.get_mut(si)
+        {
+            let sp = std::sync::Arc::make_mut(sp_arc);
+            if let Some(pg) = sp.pages.get_mut(pi) {
+                pg.width = width_pt;
+                pg.height = height_pt;
+                pg.margins = margins;
+            }
+            sp.relayout();
+        }
+        Ok(Value::Null)
+    });
 }
 
 /// Why one card could not be rendered.
@@ -133,6 +154,10 @@ pub fn execute_project_with_addons(
             "title": metadata.title,
         }),
     )?;
+    let doc_margins = host
+        .doc()
+        .and_then(|d| d.doc.page(0).map(|p| p.margins))
+        .unwrap_or_else(|| designcraft_doc::Margins::uniform(54.0));
 
     // The heading styles exist before any narrative is placed: `toc.generate` collects only styles
     // the document already has, and the EPUB channel splits the book on `Heading 1`, so a document
@@ -197,6 +222,7 @@ pub fn execute_project_with_addons(
             || (card.kind == CardKind::Divider && !divider_uses_template);
         if new_page && placed_any {
             run(host, "layout.pages.insert", json!({"count": 1, "parent": "A"}))?;
+            normalize_last_page_geometry(host, f64::from(width_pt), f64::from(height_pt), doc_margins);
         }
         if card.kind == CardKind::Toc {
             pending_tocs.push((page_count(host).max(1), card));
@@ -248,6 +274,7 @@ pub fn execute_project_with_addons(
         stage,
         facing_pages,
         multiple_chapters: chapter_starts.len() > 1,
+        first_body_page: chapter_starts.first().map(|(_, start)| *start),
     };
     pages = apply_back_cover_and_headers(host, metadata, hf_targets, pages, &mut outcome);
 
@@ -273,28 +300,33 @@ fn apply_sections_and_tocs(
     outcome: &mut ExecOutcome,
 ) -> usize {
     let pages = page_count(host);
-    // Set front-matter Roman numbering and chapter section markers + Arabic body numbering BEFORE
+    // Set front-matter Roman/Arabic numbering and chapter section markers + body numbering BEFORE
     // generating TOCs so every TOC entry receives its true section-formatted page number.
+    let pn = addon_ext.and_then(|e| e.page_numbering.as_ref());
+    let fm_style = pn
+        .and_then(|p| p.front_matter_style.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(match rich_profile.structure.front_matter_numbering.as_str() {
+            "none" => "none",
+            "arabic" => "arabic",
+            _ => "lowerRoman",
+        });
+    let fm_start = pn.and_then(|p| p.front_matter_start).unwrap_or(1);
     if rich_profile.structure.has_front_matter
-        && rich_profile.structure.front_matter_numbering == "roman_lower"
+        && !fm_style.eq_ignore_ascii_case("none")
         && pages >= 2
-        && let Err(err) = run(host, "layout.section", json!({"page": 2, "style": "lowerRoman", "startNumber": 1}))
+        && let Err(err) = run(host, "layout.section", json!({"page": 2, "style": fm_style, "startNumber": fm_start}))
     {
         outcome.warnings.push(format!("section front-matter: {err}"));
-    } else if let Some(pn) = addon_ext.and_then(|e| e.page_numbering.as_ref())
-        && pn.front_matter_style.as_deref() == Some("arabic")
-        && pages >= 1
-    {
-        let start = pn.front_matter_start.unwrap_or(1);
-        if let Err(err) = run(host, "layout.section", json!({"page": 1, "style": "arabic", "startNumber": start})) {
-            outcome.warnings.push(format!("section arabic start: {err}"));
-        }
     }
+    let body_style = pn.and_then(|p| p.body_style.as_deref()).unwrap_or("arabic");
+    let body_start = pn.and_then(|p| p.body_start).unwrap_or(1);
     for (idx, (title, start)) in chapter_starts.iter().enumerate() {
         let mut sec_params = json!({"page": *start, "marker": title});
-        if idx == 0 && rich_profile.structure.restart_body_numbering {
-            sec_params["style"] = json!("arabic");
-            sec_params["startNumber"] = json!(1);
+        if idx == 0 && rich_profile.structure.restart_body_numbering && !body_style.eq_ignore_ascii_case("none") {
+            sec_params["style"] = json!(body_style);
+            sec_params["startNumber"] = json!(body_start);
         }
         if let Err(err) = run(host, "layout.section", sec_params) {
             outcome.warnings.push(format!("section chapter {}: {err}", idx + 1));
@@ -360,6 +392,49 @@ struct HeaderFooterTargets<'a> {
     stage: &'a StagedProject,
     facing_pages: bool,
     multiple_chapters: bool,
+    first_body_page: Option<usize>,
+}
+
+fn first_page_matching_markers(host: &dyn CompileHost, markers: &[String]) -> Option<usize> {
+    let clean: Vec<String> = markers.iter().map(|m| m.trim().to_ascii_lowercase()).filter(|m| !m.is_empty()).collect();
+    if clean.is_empty() {
+        return None;
+    }
+    let state = host.doc()?;
+    let doc = &state.doc;
+    let total = doc.page_count();
+    // Pass 1: prefer authoritative section markers (so TOC entries referencing chapter titles
+    // do not trigger a false match on the TOC page itself).
+    for page_idx in 1..total {
+        if let Some(sec) = doc.sections.iter().find(|s| s.start == page_idx) {
+            let m_low = sec.marker.to_ascii_lowercase();
+            if clean.iter().any(|pat| m_low.contains(pat)) {
+                return Some(page_idx + 1);
+            }
+        }
+    }
+    // Pass 2: fallback to page story text when no section marker matched.
+    for page_idx in 1..total {
+        if let Some((si, pi)) = doc.page_loc(page_idx)
+            && let Some(sp) = doc.spreads.get(si)
+            && let Some(pg) = sp.pages.get(pi)
+        {
+            for it in &sp.items {
+                if pg.bounds().intersect(it.bounds()).area() <= 0.0 {
+                    continue;
+                }
+                if let designcraft_doc::Content::Text(tf) = &it.content
+                    && let Some(st) = doc.story(tf.story)
+                {
+                    let txt_low = st.text.to_ascii_lowercase();
+                    if clean.iter().any(|pat| txt_low.contains(pat)) {
+                        return Some(page_idx + 1);
+                    }
+                }
+            }
+        }
+    }
+    None
 }
 
 fn expand_addon_hf_text(template: &str, title: &str, title_en: &str, year: &str, nopub: &str, dda_footer: &str) -> String {
@@ -387,7 +462,7 @@ fn resolve_cover_year(metadata: &PublicationMetadata) -> String {
         .unwrap_or_default()
 }
 
-fn clear_cover_and_spacer_parents(host: &mut dyn CompileHost, has_back_cover: bool, outcome: &mut ExecOutcome) {
+fn clear_cover_and_spacer_parents(host: &mut dyn CompileHost, has_back_cover: bool, hf_start_1based: usize, outcome: &mut ExecOutcome) {
     let Some(session) = host.session_mut() else {
         return;
     };
@@ -398,6 +473,9 @@ fn clear_cover_and_spacer_parents(host: &mut dyn CompileHost, has_back_cover: bo
         }
         let mut clear_pages = std::collections::BTreeSet::new();
         clear_pages.insert(0usize);
+        for p in 0..hf_start_1based.saturating_sub(1).min(total) {
+            clear_pages.insert(p);
+        }
         for p in 0..total {
             let is_zero_empty = doc.page(p).is_some_and(|pg| pg.margins.top == 0.0 && pg.margins.bottom == 0.0) && !doc.page_has_items(p);
             if is_zero_empty {
@@ -448,7 +526,7 @@ fn apply_back_cover_and_headers(
     mut pages: usize,
     outcome: &mut ExecOutcome,
 ) -> usize {
-    let HeaderFooterTargets { rich_profile, addon_ext, addons_dir, stage, facing_pages, multiple_chapters } = targets;
+    let HeaderFooterTargets { rich_profile, addon_ext, addons_dir, stage, facing_pages, multiple_chapters, first_body_page } = targets;
     let has_explicit_back_cover = metadata.cards.iter().any(|c| {
         c.id.eq_ignore_ascii_case("BCV")
             || c.settings.get("role").and_then(Value::as_str).is_some_and(|r| r.eq_ignore_ascii_case("back_cover"))
@@ -470,14 +548,27 @@ fn apply_back_cover_and_headers(
     {
         let preset = hf_spec.style.trim();
         if preset.eq_ignore_ascii_case("none") {
-            clear_cover_and_spacer_parents(host, has_back_cover, outcome);
+            clear_cover_and_spacer_parents(host, has_back_cover, 2, outcome);
             return pages;
         }
         let exclude_back = has_back_cover && addon_ext.and_then(|e| e.page_numbering.as_ref()).is_none_or(|p| p.exclude_back_cover);
         let body_end = body_end_excluding_back_cover(host, pages, exclude_back);
         let is_brs = preset.eq_ignore_ascii_case("hf-brs") || preset.eq_ignore_ascii_case("brs");
         let is_dda = preset.eq_ignore_ascii_case("hf-dda") || preset.eq_ignore_ascii_case("dda") || preset.eq_ignore_ascii_case("bps-dda");
-        let hf_start = if is_dda && pages > 3 { 4 } else { 2 };
+        let fm_none = addon_ext
+            .and_then(|e| e.page_numbering.as_ref())
+            .and_then(|p| p.front_matter_style.as_deref())
+            .is_some_and(|s| s.eq_ignore_ascii_case("none"))
+            || rich_profile.structure.front_matter_numbering.eq_ignore_ascii_case("none");
+        let hf_start = first_page_matching_markers(host, &hf_spec.blank_before_markers).unwrap_or_else(|| {
+            if is_dda && pages > 3 {
+                4
+            } else if fm_none {
+                first_body_page.unwrap_or(2)
+            } else {
+                2
+            }
+        });
 
         let (title_line, nopub_line) = crate::cover::resolve_brs_footer_texts(metadata);
         let dda_footer = resolve_dda_footer_text(metadata);
@@ -548,7 +639,7 @@ fn apply_back_cover_and_headers(
                 outcome.warnings.push(format!("headerFooter: {err}"));
             }
         }
-        clear_cover_and_spacer_parents(host, has_back_cover, outcome);
+        clear_cover_and_spacer_parents(host, has_back_cover, hf_start, outcome);
         return pages;
     }
 
@@ -583,7 +674,7 @@ fn apply_back_cover_and_headers(
             }
         }
     }
-    clear_cover_and_spacer_parents(host, has_back_cover, outcome);
+    clear_cover_and_spacer_parents(host, has_back_cover, 2, outcome);
     pages
 }
 
@@ -813,17 +904,37 @@ fn render_card(
 ) -> Result<(), Fault> {
     match card.kind {
         CardKind::Cover => {
+            let is_back_card = card.id.eq_ignore_ascii_case("BCV")
+                || card.settings.get("role").and_then(Value::as_str).is_some_and(|r| r.eq_ignore_ascii_case("back_cover"));
+            if is_back_card {
+                let front_card = project
+                    .metadata
+                    .cards
+                    .iter()
+                    .find(|c| {
+                        c.kind == CardKind::Cover
+                            && !c.id.eq_ignore_ascii_case("BCV")
+                            && !c.settings.get("role").and_then(Value::as_str).is_some_and(|r| r.eq_ignore_ascii_case("back_cover"))
+                    })
+                    .or(Some(card));
+                crate::cover::draw_back_cover_with_addons(host, &project.metadata, front_card, stage, outcome, ctx.addons_dir)
+                    .map_err(Fault::from)?;
+                return Ok(());
+            }
             if crate::cover::draw_cover_with_addons(host, &project.metadata, card, stage, outcome, ctx.addons_dir)? {
                 *ctx.brs_point_applied = true;
             }
             let is_multi_chapter = project.metadata.cards.iter().filter(|c| c.kind == CardKind::Divider).count() > 1;
-            if ctx.rich_profile.structure.include_inside_cover && is_multi_chapter {
-                crate::cover::draw_inside_cover(host, &project.metadata, Some(card), stage).map_err(Fault::from)?;
+            if ctx.rich_profile.structure.include_inside_cover
+                && (is_multi_chapter || !ctx.rich_profile.structure.require_chapter_dividers)
+            {
+                crate::cover::draw_inside_cover_with_addons(host, &project.metadata, Some(card), stage, ctx.addons_dir)
+                    .map_err(Fault::from)?;
             }
             Ok(())
         }
         CardKind::Divider => {
-            divider(host, &project.metadata, stage, card, ctx.addons_dir)?;
+            divider(host, &project.metadata, stage, card, ctx.addons_dir, &ctx.rich_profile.nomenclature.chapter_prefix)?;
             chapter_starts.push((divider_marker(&project.metadata, card), page_count(host)));
             Ok(())
         }
@@ -1125,24 +1236,39 @@ fn resolve_divider_template(
     addons_dir: Option<&Path>,
     stage: &StagedProject,
 ) -> Option<PathBuf> {
+    let addon_dividers = pubgen_core::addons::find_installed_addon(addons_dir, &metadata.profile_id)
+        .map(|a| a.list_divider_templates())
+        .filter(|list| !list.is_empty())
+        .unwrap_or_else(|| stage.list_addon_divider_templates());
+
     let raw = card.settings.get("template").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
-    let rel = match raw {
-        Some(r) => {
-            let lower = r.to_ascii_lowercase();
-            if lower.contains("batik") || lower.contains("002") {
-                "assets/templates/dividers/002_batik_infographic.designcraft"
-            } else if lower.contains("simple") || lower.contains("001") {
-                "assets/templates/dividers/001_simple_chapter.designcraft"
-            } else if lower.ends_with(".designcraft") {
-                r
-            } else {
-                "assets/templates/dividers/001_simple_chapter.designcraft"
-            }
+    if let Some(r) = raw {
+        let lower = r.to_ascii_lowercase();
+        if let Some((_, p)) = addon_dividers.iter().find(|(stem, path)| {
+            let sl = stem.to_ascii_lowercase();
+            let pl = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_ascii_lowercase();
+            sl == lower || pl == lower
+        }) {
+            return Some(p.clone());
         }
-        None if metadata.profile_id == "bps_dda" => "assets/templates/dividers/001_simple_chapter.designcraft",
-        None => return None,
-    };
-    crate::cover::resolve_template_path_with_stage(rel, addons_dir, Some(stage))
+        let rel = if lower.contains("batik") || lower.contains("002") {
+            "assets/templates/dividers/002_batik_infographic.designcraft"
+        } else if lower.contains("simple") || lower.contains("001") {
+            "assets/templates/dividers/001_simple_chapter.designcraft"
+        } else if lower.ends_with(".designcraft") {
+            r
+        } else {
+            "assets/templates/dividers/001_simple_chapter.designcraft"
+        };
+        return crate::cover::resolve_template_path_with_stage(rel, addons_dir, Some(stage));
+    }
+    if let Some((_, first_div)) = addon_dividers.first() {
+        return Some(first_div.clone());
+    }
+    if metadata.profile_id == "bps_dda" {
+        return crate::cover::resolve_template_path_with_stage("assets/templates/dividers/001_simple_chapter.designcraft", addons_dir, Some(stage));
+    }
+    None
 }
 
 fn divider_marker(metadata: &PublicationMetadata, card: &PublicationCard) -> String {
@@ -1185,12 +1311,17 @@ fn resolve_dda_footer_text(metadata: &PublicationMetadata) -> String {
 }
 
 fn split_chapter_title(title: &str) -> (String, String, String) {
+    split_chapter_title_with_prefix(title, "Bab")
+}
+
+fn split_chapter_title_with_prefix(title: &str, default_prefix: &str) -> (String, String, String) {
     let parts: Vec<&str> = title.split_whitespace().collect();
     if parts.len() >= 3 && parts[1].chars().all(|c| c.is_ascii_digit() || c == '.') {
         return (parts[0].to_string(), parts[1].to_string(), parts[2..].join(" "));
     }
     if parts.len() >= 2 && parts[0].chars().all(|c| c.is_ascii_digit() || c == '.') {
-        return ("Bab".to_string(), parts[0].to_string(), parts[1..].join(" "));
+        let pref = if default_prefix.trim().is_empty() { "Bab" } else { default_prefix.trim() };
+        return (pref.to_string(), parts[0].to_string(), parts[1..].join(" "));
     }
     (String::new(), String::new(), title.trim().to_string())
 }
@@ -1201,11 +1332,12 @@ fn divider(
     stage: &StagedProject,
     card: &PublicationCard,
     addons_dir: Option<&Path>,
+    chapter_prefix: &str,
 ) -> Result<(), String> {
     ensure_style(host, "Heading 1", 24.0)?;
     let (spread, rect) = page_rect(host, true)?;
     if let Some(tpl_path) = resolve_divider_template(metadata, card, addons_dir, stage) {
-        let (first_word, chapter_num, chapter_title) = split_chapter_title(&card.title);
+        let (first_word, chapter_num, chapter_title) = split_chapter_title_with_prefix(&card.title, chapter_prefix);
         let mut text_slots = serde_json::Map::new();
         if !first_word.is_empty() {
             text_slots.insert("first_word".into(), json!(first_word));

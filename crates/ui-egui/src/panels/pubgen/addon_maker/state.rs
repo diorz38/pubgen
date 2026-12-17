@@ -1,6 +1,6 @@
 use pubgen_core::addon_authoring::{
     AddonCheckReport, AddonKind, AddonPackReport, ScaffoldOptions, check_addon, default_publication_blueprint, pack_addon, scaffold_addon,
-    write_starter_cover_template,
+    write_starter_cover_template, write_starter_divider_template,
 };
 use pubgen_core::addons::{
     ADDON_SCHEMA_VERSION, AddonAiCoverPreset, AddonBlueprint, AddonManifest, AddonProfileExtensions, AddonThemePreset, AiAuthType,
@@ -74,6 +74,7 @@ pub struct AddonDraft {
     pub ai_providers: Vec<AiProviderPreset>,
     pub ai_cover_presets: Vec<AddonAiCoverPreset>,
     pub cover_templates: Vec<(String, PathBuf)>,
+    pub divider_templates: Vec<(String, PathBuf)>,
     pub map_files: Vec<(String, PathBuf, usize)>,
     pub slot_map: BTreeMap<String, String>,
     pub test_sheet_name: String,
@@ -214,6 +215,7 @@ impl Default for AddonDraft {
             ai_providers: Vec::new(),
             ai_cover_presets: Vec::new(),
             cover_templates: Vec::new(),
+            divider_templates: Vec::new(),
             map_files: Vec::new(),
             slot_map: BTreeMap::new(),
             test_sheet_name: "1.1.1".into(),
@@ -319,6 +321,7 @@ impl AddonDraft {
                 self.ai_providers = installed.ai_providers.clone();
                 self.ai_cover_presets = installed.ai_cover_presets.clone();
                 self.cover_templates = installed.list_cover_templates();
+                self.divider_templates = installed.list_divider_templates();
                 self.glossary_entries = installed.glossary_path().and_then(|p| read_glossary_file(&p)).unwrap_or_default();
                 self.map_files = collect_map_files(installed.maps_dir_path().as_deref());
                 self.slot_map = load_slot_map(&dir.join("templates/slot_map.json"));
@@ -404,6 +407,7 @@ impl AddonDraft {
     pub fn refresh_asset_lists(&mut self, dir: &Path) {
         if let Ok(installed) = load_addon_dir(dir, true) {
             self.cover_templates = installed.list_cover_templates();
+            self.divider_templates = installed.list_divider_templates();
             self.map_files = collect_map_files(installed.maps_dir_path().as_deref());
         }
     }
@@ -466,7 +470,7 @@ impl AddonDraft {
         }
     }
 
-    pub fn import_cover_template(&mut self, src: &Path) {
+    pub fn generate_starter_divider_in_dir(&mut self) {
         self.last_error = None;
         let Ok(dir) = self.save_to_work_dir().map_err(|e| self.last_error = Some(e)) else {
             return;
@@ -474,8 +478,36 @@ impl AddonDraft {
         if self.manifest.templates_dir.is_none() {
             self.manifest.templates_dir = Some("templates".into());
         }
-        let covers_dir = dir.join(self.manifest.templates_dir.as_deref().unwrap_or("templates")).join("covers");
-        if let Err(e) = fs::create_dir_all(&covers_dir) {
+        let div_dir = dir.join(self.manifest.templates_dir.as_deref().unwrap_or("templates")).join("dividers");
+        let dest = div_dir.join("001_divider.designcraft");
+        match write_starter_divider_template(&dest, &self.profile.nomenclature.chapter_prefix) {
+            Ok(()) => {
+                self.refresh_asset_lists(&dir);
+                self.dirty = true;
+                self.status_message = format!("Created starter divider at {}", dest.display());
+            }
+            Err(e) => self.last_error = Some(e),
+        }
+    }
+
+    pub fn import_cover_template(&mut self, src: &Path) {
+        self.import_template_into(src, "covers");
+    }
+
+    pub fn import_divider_template(&mut self, src: &Path) {
+        self.import_template_into(src, "dividers");
+    }
+
+    fn import_template_into(&mut self, src: &Path, subdir: &str) {
+        self.last_error = None;
+        let Ok(dir) = self.save_to_work_dir().map_err(|e| self.last_error = Some(e)) else {
+            return;
+        };
+        if self.manifest.templates_dir.is_none() {
+            self.manifest.templates_dir = Some("templates".into());
+        }
+        let target_dir = dir.join(self.manifest.templates_dir.as_deref().unwrap_or("templates")).join(subdir);
+        if let Err(e) = fs::create_dir_all(&target_dir) {
             self.last_error = Some(e.to_string());
             return;
         }
@@ -483,14 +515,14 @@ impl AddonDraft {
             self.last_error = Some("Invalid template filename".into());
             return;
         };
-        let dest = covers_dir.join(fname);
+        let dest = target_dir.join(fname);
         if let Err(e) = fs::copy(src, &dest) {
             self.last_error = Some(format!("copy template: {e}"));
             return;
         }
         self.refresh_asset_lists(&dir);
         self.dirty = true;
-        self.status_message = format!("Imported cover template {}", dest.display());
+        self.status_message = format!("Imported {subdir} template {}", dest.display());
     }
 
     pub fn import_geojson_map(&mut self, src: &Path) {

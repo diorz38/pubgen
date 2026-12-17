@@ -1471,6 +1471,71 @@ pub(crate) fn draw_inside_cover(
     Ok(())
 }
 
+/// Draws the inside cover page right after page 1, preferring any custom add-on
+/// `front_matter/inside_cover.designcraft` (or `*_inside.designcraft`) template before
+/// falling back to the grayscale spread-0 copy.
+pub(crate) fn draw_inside_cover_with_addons(
+    host: &mut dyn CompileHost,
+    metadata: &PublicationMetadata,
+    card: Option<&PublicationCard>,
+    stage: &StagedProject,
+    addons_dir: Option<&Path>,
+) -> Result<(), String> {
+    let custom_tpl = card
+        .and_then(|c| setting_str(c, "inside_template"))
+        .and_then(|rel| resolve_template_path_with_stage(rel, addons_dir, Some(stage)))
+        .or_else(|| resolve_addon_special_template(&metadata.profile_id, addons_dir, stage, true));
+    if let Some(tpl_file) = custom_tpl {
+        let mut text_slots = Map::new();
+        text_slots.insert("title".into(), json!(metadata.title));
+        if let Some(ref en) = metadata.title_en {
+            text_slots.insert("title_en".into(), json!(en));
+        }
+        if let Some(c) = card {
+            for k in ["agency", "year", "subtitle", "author"] {
+                if let Some(v) = setting_str(c, k) {
+                    text_slots.insert(k.into(), json!(v));
+                }
+            }
+        }
+        host.run(
+            "template.page.apply",
+            json!({
+                "path": tpl_file.to_string_lossy(),
+                "after": 0,
+                "slots": { "text": text_slots, "image": {} }
+            }),
+        )?;
+        mark_page_cover_blank(host, 1)?;
+        host.run("selection.set", json!({"ids": []}))?;
+        return Ok(());
+    }
+    draw_inside_cover(host, metadata, card, stage)
+}
+
+fn resolve_addon_special_template(profile_id: &str, addons_dir: Option<&Path>, stage: &StagedProject, is_inside: bool) -> Option<PathBuf> {
+    let (front_list, cover_list) = if let Some(installed) = pubgen_core::addons::find_installed_addon(addons_dir, profile_id) {
+        (installed.list_front_matter_templates(), installed.list_cover_templates())
+    } else {
+        (stage.list_addon_front_matter_templates(), stage.list_addon_cover_templates())
+    };
+    if is_inside {
+        front_list
+            .iter()
+            .find(|(s, _)| s.to_ascii_lowercase().contains("inside"))
+            .or_else(|| cover_list.iter().find(|(s, _)| s.to_ascii_lowercase().contains("inside")))
+            .map(|(_, p)| p.clone())
+    } else {
+        cover_list
+            .iter()
+            .find(|(s, _)| {
+                let l = s.to_ascii_lowercase();
+                l == "back" || l == "back_cover" || l.ends_with("_back")
+            })
+            .map(|(_, p)| p.clone())
+    }
+}
+
 /// Draws a clean BPS-style back cover (or the BRS add-on template back cover) on a lone spread
 /// at the end of the document.
 #[allow(dead_code)]
@@ -1492,6 +1557,49 @@ pub(crate) fn draw_back_cover_with_addons(
     _outcome: &mut ExecOutcome,
     addons_dir: Option<&Path>,
 ) -> Result<(), String> {
+    let custom_back = cover_card
+        .and_then(|c| setting_str(c, "back_template"))
+        .and_then(|rel| resolve_template_path_with_stage(rel, addons_dir, Some(stage)))
+        .or_else(|| resolve_addon_special_template(&metadata.profile_id, addons_dir, stage, false));
+    if let Some(tpl_file) = custom_back {
+        let after_idx = host.doc().map(|d| d.doc.page_count().saturating_sub(1)).unwrap_or(0);
+        let mut back_text = Map::new();
+        back_text.insert("title".into(), json!(metadata.title));
+        if let Some(ref en) = metadata.title_en {
+            back_text.insert("title_en".into(), json!(en));
+        }
+        let mut back_images = Map::new();
+        if let Some(card) = cover_card {
+            for k in ["agency", "office_address", "year", "issn", "isbn", "code", "contact_header", "pic_name"] {
+                if let Some(v) = setting_str(card, k) {
+                    back_text.insert(k.into(), json!(v));
+                }
+            }
+            for (slot_key, candidates) in [
+                ("logo_back", ["image_logo", "office_logo", "logo"].as_slice()),
+                ("qr_back", ["qr", "qr_code"].as_slice()),
+            ] {
+                if let Some(resolved) = candidates.iter().find_map(|k| setting_str(card, k)).and_then(|s| resolve_asset_path(stage, s)) {
+                    back_images.insert(slot_key.into(), json!(resolved));
+                }
+            }
+        }
+        let back_res = host.run(
+            "template.page.apply",
+            json!({
+                "path": tpl_file.to_string_lossy(),
+                "after": after_idx,
+                "slots": { "text": back_text, "image": back_images }
+            }),
+        )?;
+        apply_slot_images_and_sanitize_links(host, &back_res, &back_images)?;
+        isolate_back_cover_spread(host, &back_res)?;
+        let last_page_idx = host.doc().map(|d| d.doc.page_count().saturating_sub(1)).unwrap_or(0);
+        mark_page_cover_blank(host, last_page_idx)?;
+        host.run("selection.set", json!({"ids": []}))?;
+        return Ok(());
+    }
+
     let is_brs = metadata.profile_id == "bps_brs"
         || cover_card.is_some_and(|c| resolve_style(metadata, c).is_ok_and(|s| s == BRS_STYLE));
     if is_brs
