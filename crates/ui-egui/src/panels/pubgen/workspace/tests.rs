@@ -2446,3 +2446,79 @@ fn project_outputs_dir_is_created_relative_to_loaded_source_file_with_store_fall
     assert_eq!(out_dc, dc_dir.join("outputs"));
     assert!(out_dc.is_dir(), "outputs folder must be created relative to loaded .designcraft");
 }
+
+#[test]
+fn cover_style_update_applies_to_generated_pages_and_back_cover_keeps_front_design_without_hf() {
+    let mut state = OrchestratorWorkspaceState::default();
+    state.selected_profile = "bps_dda".into();
+    state.meta_title = "Kabupaten Uji Dalam Angka 2026".into();
+    state.meta_agency = "BADAN PUSAT STATISTIK KABUPATEN UJI".into();
+
+    let mut cov = PublicationCard::new_with(CardKind::Cover, "Sampul Rilis: Kabupaten Uji", "", "Manual", 1, true);
+    cov.chapter_id = "COV".into();
+    cov.cover_style_idx = 3;
+    cov.cover_template = "003_chevron_medallion.designcraft".into();
+    cov.settings.insert("template".into(), "003_chevron_medallion.designcraft".into());
+    cov.settings.insert("style".into(), "003_chevron_medallion.designcraft".into());
+    cov.settings.insert("title".into(), "Kabupaten Uji Dalam Angka".into());
+    cov.settings.insert("year".into(), "2026".into());
+    cov.settings.insert("code".into(), "1234-5678".into());
+    cov.cover_code_num = "1234-5678".into();
+    cov.cover_year = "2026".into();
+    cov.cover_pub_office = "BADAN PUSAT STATISTIK KABUPATEN UJI".into();
+
+    // User switches Cover Style in the Cover Card modal from 3 (Chevron & Medallion) to 11 (Prism Diamonds).
+    let mut pubgen_st = crate::dock::pubgen::PubgenState::default();
+    sync_card_to_pubgen_state(&cov, &state, &mut pubgen_st);
+    pubgen_st.cover_style = 11;
+    crate::dock::pubgen::covers::apply_cover_style_default_theme(&mut pubgen_st);
+    super::cover_sync::sync_pubgen_cover_design_to_card(&pubgen_st, &mut cov);
+
+    let mut div1 = PublicationCard::new_with(CardKind::Divider, "Bab 1 Geografi", "", "Manual", 2, true);
+    div1.chapter_id = "DIV1".into();
+    let mut n1 = PublicationCard::new_with(CardKind::Narrative, "Ulasan Geografi", "", "rtf/R01.rtf", 3, true);
+    n1.chapter_id = "R01".into();
+    n1.hf_enabled = true;
+    n1.hf_scope_forward = true;
+    n1.hf_style = "Modern Minimal".into();
+    let mut div2 = PublicationCard::new_with(CardKind::Divider, "Bab 2 Pemerintahan", "", "Manual", 4, true);
+    div2.chapter_id = "DIV2".into();
+    let mut t1 = PublicationCard::new_with(CardKind::Table, "Tabel 2.1", "", "csv/T1.csv", 5, true);
+    t1.chapter_id = "T1".into();
+
+    let cache = std::sync::Arc::make_mut(&mut state.cached_content);
+    cache.insert("rtf/R01.rtf".into(), b"Wilayah ini terletak di dataran rendah.".to_vec());
+    cache.insert("csv/T1.csv".into(), b"Kecamatan;Nilai\nUji;42\n".to_vec());
+    state.cards = vec![cov, div1, n1, div2, t1];
+
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    app.run("file.new", serde_json::json!({ "facingPages": true })).expect("new doc");
+    let (_, diagnostics) = super::compile_modals::compile_workspace_with_diagnostics(&mut app, &state).expect("compile workspace");
+    assert!(
+        !diagnostics.iter().any(|d| d.code == "cover.plain" || d.code == "template.unknown"),
+        "cover must render from selected template, diagnostics: {diagnostics:?}"
+    );
+
+    let doc = &app.session.active().expect("active doc").doc;
+    assert!(
+        doc.swatches.iter().any(|s| s.name == "Prism Blue" || s.name == "Prism Night"),
+        "generated cover must reflect updated style 11 (Prism Diamonds), swatches: {:?}",
+        doc.swatches.iter().map(|s| &s.name).collect::<Vec<_>>()
+    );
+
+    let last_idx = doc.page_count() - 1;
+    let (last_si, last_pi) = doc.page_loc(last_idx).expect("back cover loc");
+    let last_sp = &doc.spreads[last_si];
+    assert_eq!(last_sp.pages.len(), 1, "back cover must occupy a lone spread");
+    assert_eq!(last_sp.pages[last_pi].side, designcraft_doc::PageSide::Left, "back cover must be a Left page");
+    assert_eq!(last_sp.pages[last_pi].parent, None, "back cover must have header-footer = None");
+    assert_eq!(doc.page(0).expect("front cover").parent, None, "front cover must have header-footer = None");
+    assert!(
+        last_sp.items.iter().any(|it| it.label == "#slot:back_cover:agency"),
+        "back cover must place canonical #slot:back_cover:agency frame"
+    );
+    assert!(
+        last_sp.items.iter().any(|it| !it.label.contains("#slot:back_cover:")),
+        "back cover must mirror front cover artwork rather than generating a blank/generic layout"
+    );
+}

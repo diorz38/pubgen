@@ -1153,19 +1153,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                     &["office_address"],
                                                     &pubgen_st.cover_office_address,
                                                 );
-                                                card.cover_style_idx = pubgen_st.cover_style;
-                                                card.cover_add_map = pubgen_st.cover_add_map;
-                                                // The GeoJSON choice made in the embedded cover editor must
-                                                // travel with the card or generation redraws the default map.
-                                                card.cover_map_style = pubgen_st.cover_map_style.min(u8::MAX as usize) as u8;
-                                                card.cover_map_stock_idx = pubgen_st.cover_map_stock_idx;
-                                                card.cover_map_custom_path = pubgen_st.cover_map_custom_path.clone();
-                                                card.settings.insert("cover_map_style".into(), card.cover_map_style.to_string());
-                                                card.settings.insert("cover_map_stock_idx".into(), card.cover_map_stock_idx.to_string());
-                                                if !card.cover_map_custom_path.is_empty() {
-                                                    card.settings.insert("cover_map_custom_path".into(), card.cover_map_custom_path.clone());
-                                                }
-                                                card.cover_inside_back = pubgen_st.cover_include_inside_back;
+                                                super::cover_sync::sync_pubgen_cover_design_to_card(pubgen_st, card);
                                             });
                                         } else if card.cover_tab == 1 {
                                             egui::Grid::new("cover_release_pic_grid").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {

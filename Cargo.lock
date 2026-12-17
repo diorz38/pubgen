@@ -6890,6 +6890,7 @@ dependencies = [
  "designcraft-fonts",
  "designcraft-geom",
  "designcraft-pdf",
+ "designcraft-render",
  "image",
  "pubgen-core",
  "serde",

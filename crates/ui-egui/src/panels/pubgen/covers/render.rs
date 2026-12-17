@@ -200,7 +200,13 @@ pub fn execute_generate_inside_cover(app: &mut DesignApp) -> Result<(), String> 
 
 pub fn find_back_cover_page(doc: &designcraft_doc::Document) -> Option<usize> {
     fn item_is_back_cover(it: &designcraft_doc::Item, doc: &designcraft_doc::Document) -> bool {
-        if it.label.contains("back_cover") || it.name.contains("back_cover") || it.label.contains("_back") || it.name.contains("_back") {
+        if it.label.contains("back_cover")
+            || it.name.contains("back_cover")
+            || it.label.contains("_back")
+            || it.name.contains("_back")
+            || it.label.contains("contact_header")
+            || it.name.contains("contact_header")
+        {
             return true;
         }
         if let designcraft_doc::Content::Graphic(g) = &it.content
@@ -669,6 +675,7 @@ pub fn execute_generate_back_cover(app: &mut DesignApp, st: &PubgenState) -> Res
             if let Some(pg) = sp.pages.get_mut(back_pi) {
                 pg.margins = designcraft_doc::Margins::uniform(0.0);
                 pg.local_margins = true;
+                pg.parent = None;
             }
             sp.relayout();
         }

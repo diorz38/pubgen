@@ -862,10 +862,34 @@ fn insert_cover_card_settings(card: &PublicationCard, settings: &mut std::collec
     put("release_no", &card.cover_release_no);
     put("release_date", &card.cover_release_date);
     put("release_month", &card.cover_release_month);
+    put("office_address", &card.cover_office_address);
+    put("pic_name", &card.cover_pic_name);
+    put("pic_photo", &card.cover_pic_photo);
+    put("pic_phone", &card.cover_pic_phone);
+    put("pic_email", &card.cover_pic_email);
+    put("theme", &card.cover_theme_preset);
+    put("palette", &card.cover_ai_palette);
+    put("cover_map_custom_path", &card.cover_map_custom_path);
     if !card.cover_pub_office.is_empty() {
         settings.insert("pub_office".into(), serde_json::Value::String(card.cover_pub_office.clone()));
         settings.insert("agency".into(), serde_json::Value::String(card.cover_pub_office.clone()));
     }
+    settings.insert("cover_style".into(), serde_json::json!(card.cover_style_idx));
+    let resolved_template = if let Some(canon) = cover_sync::canonical_cover_template_for_style(card.cover_style_idx) {
+        let differs = !card.cover_template.is_empty()
+            && cover_sync::resolve_cover_style_idx(&card.cover_template).is_some_and(|i| i != card.cover_style_idx);
+        if card.cover_template.is_empty() || differs { canon.to_string() } else { card.cover_template.clone() }
+    } else {
+        card.cover_template.clone()
+    };
+    if !resolved_template.is_empty() {
+        settings.insert("template".into(), serde_json::Value::String(resolved_template.clone()));
+        settings.insert("style".into(), serde_json::Value::String(resolved_template));
+    }
+    settings.insert("add_map".into(), serde_json::Value::Bool(card.cover_add_map));
+    settings.insert("cover_map_style".into(), serde_json::json!(card.cover_map_style));
+    settings.insert("cover_map_stock_idx".into(), serde_json::json!(card.cover_map_stock_idx));
+    settings.insert("inside_back".into(), serde_json::Value::Bool(card.cover_inside_back));
 }
 
 impl OrchestratorWorkspaceState {
@@ -928,37 +952,6 @@ impl OrchestratorWorkspaceState {
                 }
                 if card.kind == CardKind::Cover {
                     insert_cover_card_settings(card, &mut settings);
-                    if !card.cover_office_address.is_empty() {
-                        settings.insert("office_address".into(), serde_json::Value::String(card.cover_office_address.clone()));
-                    }
-                    if !card.cover_pic_name.is_empty() {
-                        settings.insert("pic_name".into(), serde_json::Value::String(card.cover_pic_name.clone()));
-                    }
-                    if !card.cover_pic_photo.is_empty() {
-                        settings.insert("pic_photo".into(), serde_json::Value::String(card.cover_pic_photo.clone()));
-                    }
-                    if !card.cover_pic_phone.is_empty() {
-                        settings.insert("pic_phone".into(), serde_json::Value::String(card.cover_pic_phone.clone()));
-                    }
-                    if !card.cover_pic_email.is_empty() {
-                        settings.insert("pic_email".into(), serde_json::Value::String(card.cover_pic_email.clone()));
-                    }
-                    if !card.cover_template.is_empty() {
-                        settings.insert("template".into(), serde_json::Value::String(card.cover_template.clone()));
-                    }
-                    if !card.cover_theme_preset.is_empty() {
-                        settings.insert("theme".into(), serde_json::Value::String(card.cover_theme_preset.clone()));
-                    }
-                    if !card.cover_ai_palette.is_empty() {
-                        settings.insert("palette".into(), serde_json::Value::String(card.cover_ai_palette.clone()));
-                    }
-                    settings.insert("add_map".into(), serde_json::Value::Bool(card.cover_add_map));
-                    settings.insert("cover_map_style".into(), serde_json::json!(card.cover_map_style));
-                    settings.insert("cover_map_stock_idx".into(), serde_json::json!(card.cover_map_stock_idx));
-                    if !card.cover_map_custom_path.is_empty() {
-                        settings.insert("cover_map_custom_path".into(), serde_json::Value::String(card.cover_map_custom_path.clone()));
-                    }
-                    settings.insert("inside_back".into(), serde_json::Value::Bool(card.cover_inside_back));
                 }
                 if card.kind == CardKind::MapChart {
                     settings.insert("map_is_custom".into(), serde_json::Value::Bool(card.map_is_custom));

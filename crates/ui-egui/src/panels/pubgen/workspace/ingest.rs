@@ -198,16 +198,26 @@ fn hydrate_cover_card(
     if let Some(mi) = pc.settings.get("cover_map_stock_idx").and_then(|v| v.parse::<u64>().ok()) {
         pc.cover_map_stock_idx = mi.min(999) as usize;
     }
-    if let Some(tmpl) = pc.settings.get("template").or_else(|| pc.settings.get("style")) {
-        pc.cover_template = tmpl.clone();
-        if let Some(idx) = crate::dock::pubgen::excel::cover_style_index(tmpl) {
+    let style_spec = pc
+        .settings
+        .get("cover_style")
+        .or_else(|| pc.settings.get("template"))
+        .or_else(|| pc.settings.get("style"))
+        .cloned();
+    if let Some(tmpl) = style_spec {
+        if let Some(idx) = super::cover_sync::resolve_cover_style_idx(&tmpl) {
             pc.cover_style_idx = idx;
+            pc.cover_template = super::cover_sync::canonical_cover_template_for_style(idx).map(str::to_string).unwrap_or(tmpl);
+        } else {
+            pc.cover_template = tmpl;
         }
     } else if state.selected_profile == "bps_dda" || state.selected_profile == "bps_general_report" {
         pc.cover_template = "003_chevron_medallion.designcraft".to_string();
         pc.cover_style_idx = 3;
     }
-    if state.selected_profile == "bps_dda"
+    if let Some(ib) = pc.settings.get("inside_back").and_then(|v| v.parse::<bool>().ok()) {
+        pc.cover_inside_back = ib;
+    } else if state.selected_profile == "bps_dda"
         || state.selected_profile == "bps_general_report"
         || pc.settings.contains_key("office_address")
         || pc.settings.contains_key("event_theme")

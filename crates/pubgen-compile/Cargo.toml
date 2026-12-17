@@ -17,6 +17,7 @@ designcraft-engine = { workspace = true }
 designcraft-doc = { workspace = true }
 designcraft-fonts = { workspace = true }
 designcraft-geom = { workspace = true }
+designcraft-render = { workspace = true }
 image = { workspace = true }
 pubgen-core = { workspace = true }
 serde = { workspace = true }

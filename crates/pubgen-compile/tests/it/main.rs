@@ -1143,3 +1143,45 @@ fn missing_catalog_role_surfaces_catalog_missing_column_in_compile_report() {
     assert!(report.outputs.pdf.is_none(), "no PDF should be written when catalog mapping is invalid");
     assert_eq!(report.status, "failed");
 }
+
+#[test]
+fn numeric_cover_style_overrides_stale_template_in_headless_build() {
+    let scratch = Scratch::new("numeric-cover-style");
+    let make_build = |cover_style: usize| {
+        let mut cov = card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul Uji");
+        cov.settings.insert("title".into(), serde_json::json!("Kabupaten Uji Dalam Angka"));
+        cov.settings.insert("template".into(), serde_json::json!("003_chevron_medallion.designcraft"));
+        cov.settings.insert("cover_style".into(), serde_json::json!(cover_style));
+
+        let cards = vec![
+            cov,
+            card("DIV1", CardKind::Divider, CardScope::NewPage, None, "Bab Satu"),
+            card("T1", CardKind::Table, CardScope::NewObject, Some("csv/T1.csv"), "Tabel 1"),
+            card("DIV2", CardKind::Divider, CardScope::NewPage, None, "Bab Dua"),
+            card("T2", CardKind::Table, CardScope::NewObject, Some("csv/T1.csv"), "Tabel 2"),
+        ];
+        let mut content = ProjectContent::default();
+        content.csv.push(("T1.csv".into(), b"Wilayah;Nilai\nUji;42\n".to_vec()));
+        let metadata = PublicationMetadata {
+            profile_id: "bps_dda".into(),
+            layout: PageLayout::Double,
+            language: Language::Id,
+            title: "Kabupaten Uji Dalam Angka".into(),
+            title_en: None,
+            cards,
+            extra: Default::default(),
+        };
+        let manifest =
+            ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: format!("style-{cover_style}"), template: false, slots: Vec::new(), catalog: None };
+        let path = scratch.path().join(format!("style-{cover_style}.pubgen"));
+        save_pubgen(&path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content)
+            .unwrap_or_else(|e| panic!("save_pubgen failed: {e}"));
+        let options = BuildOptions { out_dir: scratch.path().join(format!("dist-{cover_style}")), fixed_now: Some(0), ..Default::default() };
+        build_project(&path, &options).unwrap_or_else(|e| panic!("build failed: {e}"))
+    };
+
+    let rep_3 = make_build(3);
+    let rep_11 = make_build(11);
+    assert!(!rep_11.diagnostics.iter().any(|d| d.code == "cover.plain" || d.code == "template.unknown"));
+    assert_eq!(rep_3.pages, rep_11.pages);
+}

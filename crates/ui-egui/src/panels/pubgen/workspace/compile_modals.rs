@@ -383,6 +383,17 @@ fn apply_per_card_header_footer_overrides(app: &mut DesignApp, state: &Orchestra
         }
         let _ = crate::dock::pubgen::header_footer::execute_apply_header_footer(app, &hf_st);
     }
+    if let Err(err) = app.session.edit(|doc, _| {
+        if let Some(b) = crate::dock::pubgen::covers::find_back_cover_page(doc)
+            && let Some((si, pi)) = doc.page_loc(b)
+        {
+            let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
+            sp.pages[pi].parent = None;
+        }
+        Ok(serde_json::Value::Null)
+    }) {
+        eprintln!("failed to clear back cover header/footer: {err}");
+    }
 }
 
 fn start_compile_job(app: &mut DesignApp, ctx: &egui::Context, state: &mut OrchestratorWorkspaceState, publish: bool, lang: &str) {

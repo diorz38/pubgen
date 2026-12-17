@@ -247,6 +247,22 @@ pub(crate) fn sync_card_to_pubgen_state(
     adopt_field(&mut pubgen_st.cover_office_address, &card.cover_office_address, &card.settings, "office_address");
 
     pubgen_st.cover_style = card.cover_style_idx;
+    let theme_labels = crate::dock::pubgen::covers::all_cover_theme_labels();
+    let theme_label = card.settings.get("theme").map(String::as_str).unwrap_or(card.cover_theme_preset.as_str());
+    if let Some(preset_idx) = theme_labels.iter().position(|l| l.eq_ignore_ascii_case(theme_label.trim())) {
+        crate::dock::pubgen::covers::apply_cover_theme_preset(pubgen_st, preset_idx);
+    } else {
+        crate::dock::pubgen::covers::apply_cover_style_default_theme(pubgen_st);
+    }
+    if let Some(c) = card.settings.get("cover_color_primary").or_else(|| card.settings.get("primary")).filter(|s| !s.trim().is_empty()) {
+        pubgen_st.cover_color_primary = c.clone();
+    }
+    if let Some(c) = card.settings.get("cover_color_accent").or_else(|| card.settings.get("accent")).filter(|s| !s.trim().is_empty()) {
+        pubgen_st.cover_color_accent = c.clone();
+    }
+    if let Some(c) = card.settings.get("cover_color_dark").or_else(|| card.settings.get("dark")).filter(|s| !s.trim().is_empty()) {
+        pubgen_st.cover_color_dark = c.clone();
+    }
     pubgen_st.cover_add_map = card.cover_add_map;
     // The cover card's GeoJSON choice drives `apply_cover_map_overlay` at generation time;
     // without this copy every generated cover keeps the panel-default stock map.

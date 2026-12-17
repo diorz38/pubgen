@@ -265,6 +265,26 @@ fn resolve_profile_addon_cover_template(
     if templates.is_empty() {
         return None;
     }
+    if let Some(idx) = card
+        .settings
+        .get("cover_style")
+        .and_then(Value::as_u64)
+        .map(|v| v as usize)
+        .or_else(|| setting_str(card, "cover_style").and_then(cover_style_index))
+        .filter(|&i| i < CANONICAL_TEMPLATES.len())
+        && let Some(rel) = CANONICAL_TEMPLATES.get(idx)
+    {
+        let stem = Path::new(rel).file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        let query = normalize_template_name(stem);
+        return templates
+            .iter()
+            .find(|(name, path)| {
+                let nl = name.to_ascii_lowercase();
+                let p_stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+                nl == stem || p_stem == stem || (!query.is_empty() && normalize_template_name(name) == query)
+            })
+            .map(|(_, p)| p.clone());
+    }
     if let Some(raw) = setting_str(card, "cover_style")
         .or_else(|| setting_str(card, "template"))
         .or_else(|| setting_str(card, "style"))
@@ -889,7 +909,7 @@ fn transform_inside_cover_item(
     }
 }
 
-fn asset_to_grayscale(doc: &mut designcraft_doc::Document, old_aid: designcraft_doc::AssetId) -> Option<designcraft_doc::AssetId> {
+fn asset_to_grayscale_mode(doc: &mut designcraft_doc::Document, old_aid: designcraft_doc::AssetId, is_light: bool) -> Option<designcraft_doc::AssetId> {
     let asset = doc.assets.get(&old_aid)?.clone();
     let bytes: Vec<u8> = if let Ok(b) = asset.data.load() {
         (*b).clone()
@@ -908,15 +928,21 @@ fn asset_to_grayscale(doc: &mut designcraft_doc::Document, old_aid: designcraft_
             out_img.put_pixel(x, y, image::Rgba([255, 255, 255, 0]));
             continue;
         }
-        let lum = (0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32).round().clamp(0.0, 255.0) as u8;
-        out_img.put_pixel(x, y, image::Rgba([lum, lum, lum, a]));
+        let luma = 0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32;
+        let val = if is_light {
+            (215.0 + (luma / 255.0) * 35.0).round().clamp(0.0, 255.0) as u8
+        } else {
+            luma.round().clamp(0.0, 255.0) as u8
+        };
+        out_img.put_pixel(x, y, image::Rgba([val, val, val, a]));
     }
     let mut out_bytes = Vec::new();
     out_img.write_to(&mut std::io::Cursor::new(&mut out_bytes), image::ImageFormat::Png).ok()?;
     let new_aid = designcraft_doc::AssetId(doc.alloc());
+    let suffix = if is_light { "light_gray" } else { "gray" };
     let new_asset = designcraft_doc::Asset {
         id: new_aid,
-        name: format!("{}_gray.png", asset.name.trim_end_matches(".png").trim_end_matches(".jpg")),
+        name: format!("{}_{suffix}.png", asset.name.trim_end_matches(".png").trim_end_matches(".jpg")),
         mime: "image/png".into(),
         link: None,
         link_fingerprint: None,
@@ -929,6 +955,454 @@ fn asset_to_grayscale(doc: &mut designcraft_doc::Document, old_aid: designcraft_
     };
     doc.assets.insert(new_aid, std::sync::Arc::new(new_asset));
     Some(new_aid)
+}
+
+fn asset_to_grayscale(doc: &mut designcraft_doc::Document, old_aid: designcraft_doc::AssetId) -> Option<designcraft_doc::AssetId> {
+    asset_to_grayscale_mode(doc, old_aid, false)
+}
+
+fn keeps_on_back_cover(it: &designcraft_doc::Item) -> bool {
+    let lbl = it.label.to_ascii_lowercase();
+    let nm = it.name.to_ascii_lowercase();
+    if lbl.contains("logo") || nm.contains("logo") || lbl.contains("map") || nm.contains("map") || lbl.contains("peta") || nm.contains("peta") {
+        return false;
+    }
+    match &it.content {
+        designcraft_doc::Content::Text(_) => false,
+        designcraft_doc::Content::Graphic(_) | designcraft_doc::Content::Unassigned => true,
+        designcraft_doc::Content::Group { items } => items.iter().any(|sub| keeps_on_back_cover(sub)),
+    }
+}
+
+fn transform_back_cover_item(
+    it: &mut designcraft_doc::Item,
+    dx: f64,
+    graphics: &mut Vec<(designcraft_doc::ItemId, designcraft_doc::AssetId, bool)>,
+) -> bool {
+    let lbl = it.label.to_ascii_lowercase();
+    let nm = it.name.to_ascii_lowercase();
+    if lbl.contains("map") || nm.contains("map") || lbl.contains("peta") || nm.contains("peta") || lbl.contains("#slot:cover:map") {
+        return false;
+    }
+    if dx.abs() > 0.001 {
+        it.xf = designcraft_geom::Affine::translate((dx, 0.0)) * it.xf;
+    }
+    let bounds = it.inner_bounds();
+    match &mut it.content {
+        designcraft_doc::Content::Text(_) => false,
+        designcraft_doc::Content::Graphic(g) => {
+            if lbl.contains("logo") || nm.contains("logo") {
+                false
+            } else {
+                let is_ai_bg = lbl.contains("background") || lbl.contains("ai_preset") || nm.contains("background");
+                if is_ai_bg {
+                    g.fit_align = 3;
+                    if let Some(xf) = g.fitted(bounds, designcraft_doc::Fitting::FillProportionally) {
+                        g.xf = xf;
+                    }
+                }
+                graphics.push((it.id, g.asset, is_ai_bg));
+                it.locked = true;
+                true
+            }
+        }
+        designcraft_doc::Content::Group { items } => {
+            it.locked = true;
+            items.retain_mut(|sub| transform_back_cover_item(std::sync::Arc::make_mut(sub), dx, graphics));
+            true
+        }
+        designcraft_doc::Content::Unassigned => {
+            let is_logo = lbl.contains("logo") || nm.contains("logo");
+            if is_logo {
+                false
+            } else {
+                let is_image_slot =
+                    lbl.contains("hero") || lbl.contains("photo") || lbl.contains("landscape") || (lbl.contains("image") && !is_logo);
+                if is_image_slot {
+                    it.content = designcraft_doc::Content::Unassigned;
+                    it.fill = designcraft_doc::Fill::swatch("[Paper]");
+                    it.stroke = designcraft_doc::Stroke::none();
+                }
+                it.locked = true;
+                true
+            }
+        }
+    }
+}
+
+struct BackCoverBranding {
+    agency_text: String,
+    agency_color: String,
+    agency_font: String,
+    code_text: String,
+}
+
+fn extract_back_cover_branding(
+    doc: &designcraft_doc::Document,
+    metadata: &PublicationMetadata,
+    cover_card: Option<&PublicationCard>,
+) -> BackCoverBranding {
+    let mut agency_text = None;
+    let mut agency_color = None;
+    let mut agency_font = None;
+    let mut code_text = None;
+
+    fn inspect_item(
+        it: &designcraft_doc::Item,
+        doc: &designcraft_doc::Document,
+        agency_text: &mut Option<String>,
+        agency_color: &mut Option<String>,
+        agency_font: &mut Option<String>,
+        code_text: &mut Option<String>,
+    ) {
+        let lbl = it.label.to_ascii_lowercase();
+        let nm = it.name.to_ascii_lowercase();
+        match &it.content {
+            designcraft_doc::Content::Text(tf) => {
+                if let Some(story) = doc.story(tf.story) {
+                    let txt = story.text.trim();
+                    let is_agency =
+                        lbl.contains("agency") || nm.contains("agency") || txt.contains("BADAN PUSAT STATISTIK") || txt.contains("STATISTICS");
+                    let is_code = lbl.contains("code") || nm.contains("code") || txt.contains("ISSN") || txt.contains("ISBN");
+                    if is_agency {
+                        if agency_text.is_none() && !txt.is_empty() {
+                            *agency_text = Some(txt.to_string());
+                        }
+                        for r in &story.chars {
+                            if agency_color.is_none()
+                                && let Some(ref f) = r.format.over.fill
+                            {
+                                *agency_color = Some(f.clone());
+                            }
+                            if agency_font.is_none()
+                                && let Some(ref fnt) = r.format.over.font_family
+                            {
+                                *agency_font = Some(fnt.clone());
+                            }
+                        }
+                    } else if is_code && code_text.is_none() && !txt.is_empty() {
+                        *code_text = Some(txt.to_string());
+                    }
+                }
+            }
+            designcraft_doc::Content::Group { items } => {
+                for sub in items {
+                    inspect_item(sub, doc, agency_text, agency_color, agency_font, code_text);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if let Some(sp0) = doc.spreads.first() {
+        for it in &sp0.items {
+            inspect_item(it, doc, &mut agency_text, &mut agency_color, &mut agency_font, &mut code_text);
+        }
+    }
+
+    let fallback_agency = cover_card
+        .and_then(|c| setting_str(c, "agency").or_else(|| setting_str(c, "pub_office")))
+        .or_else(|| metadata.extra.get("agency").map(String::as_str))
+        .unwrap_or("BADAN PUSAT STATISTIK")
+        .replace('\r', "");
+    let fallback_code = cover_card
+        .and_then(|c| setting_str(c, "code"))
+        .map(|code| {
+            let trimmed = code.trim();
+            if trimmed.to_ascii_uppercase().starts_with("ISSN") || trimmed.to_ascii_uppercase().starts_with("ISBN") {
+                trimmed.to_string()
+            } else {
+                format!("ISSN {trimmed}")
+            }
+        })
+        .unwrap_or_default();
+
+    BackCoverBranding {
+        agency_text: agency_text.unwrap_or(fallback_agency),
+        agency_color: agency_color.unwrap_or_else(|| "#00aeef".to_string()),
+        agency_font: agency_font.unwrap_or_else(|| "BIZ UDPGothic".to_string()),
+        code_text: if !fallback_code.is_empty() { fallback_code } else { code_text.unwrap_or_default() },
+    }
+}
+
+struct BackdropSample {
+    width: u32,
+    height: u32,
+    origin: [f64; 2],
+    scale: f64,
+    pixels: Vec<u8>,
+}
+
+impl BackdropSample {
+    fn capture(host: &mut dyn CompileHost, abs_page: usize) -> Option<Self> {
+        let session = host.session_mut()?;
+        let active = session.active()?;
+        let (si, pi) = active.doc.page_loc(abs_page)?;
+        let pg = active.doc.spreads.get(si)?.pages.get(pi)?;
+        let bounds = pg.bounds();
+        let longest = bounds.width().max(bounds.height()).max(1.0);
+        let scale = (700.0 / longest).clamp(0.1, 0.75);
+        let mut renderer = designcraft_render::Renderer::new();
+        let img = renderer.render_page(&active.doc, &session.cache, abs_page, scale, false, &designcraft_render::RenderOptions::default())?;
+        Some(Self { width: img.width, height: img.height, origin: [bounds.x0, bounds.y0], scale, pixels: img.pixels })
+    }
+
+    fn luminances(&self, rect: [f64; 4]) -> Vec<f64> {
+        let px = |v: f64, origin: f64, max: u32| -> u32 {
+            let p = ((v - origin) * self.scale).floor();
+            if !p.is_finite() {
+                return 0;
+            }
+            (p.max(0.0) as u32).min(max.saturating_sub(1))
+        };
+        let (x0, x1) = {
+            let (a, b) = (px(rect[0], self.origin[0], self.width), px(rect[2], self.origin[0], self.width));
+            if a <= b { (a, b) } else { (b, a) }
+        };
+        let (y0, y1) = {
+            let (a, b) = (px(rect[1], self.origin[1], self.height), px(rect[3], self.origin[1], self.height));
+            if a <= b { (a, b) } else { (b, a) }
+        };
+        let area = (x1 - x0 + 1) as u64 * (y1 - y0 + 1) as u64;
+        let stride = ((area / 4_000).max(1) as f64).sqrt().ceil() as u32;
+        let mut lums = Vec::new();
+        let mut y = y0;
+        while y <= y1 {
+            let mut x = x0;
+            while x <= x1 {
+                let i = (y as usize * self.width as usize + x as usize) * 4;
+                if let Some(p) = self.pixels.get(i..i + 4) {
+                    lums.push(relative_luminance([p[0] as f64 / 255.0, p[1] as f64 / 255.0, p[2] as f64 / 255.0]));
+                }
+                x = x.saturating_add(stride);
+            }
+            y = y.saturating_add(stride);
+        }
+        lums.sort_by(f64::total_cmp);
+        lums
+    }
+}
+
+fn relative_luminance(rgb: [f64; 3]) -> f64 {
+    let lin = |c: f64| {
+        let c = c.clamp(0.0, 1.0);
+        if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
+}
+
+fn contrast_ratio(a: f64, b: f64) -> f64 {
+    let (hi, lo) = if a >= b { (a, b) } else { (b, a) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+fn worst_contrast(rgb: [f64; 3], backdrop: &[f64]) -> f64 {
+    if backdrop.is_empty() {
+        return 21.0;
+    }
+    let lum = relative_luminance(rgb);
+    let mut ratios: Vec<f64> = backdrop.iter().map(|b| contrast_ratio(lum, *b)).collect();
+    ratios.sort_by(f64::total_cmp);
+    let idx = (ratios.len() / 20).min(ratios.len().saturating_sub(1));
+    ratios.get(idx).copied().unwrap_or(1.0)
+}
+
+fn pick_readable_text_color(doc: &designcraft_doc::Document, brand_spec: &str, backdrop: &[f64]) -> String {
+    let clean = brand_spec.trim();
+    let brand = if clean.is_empty() {
+        "#00aeef".to_string()
+    } else if let Some(existing) = doc.swatches.iter().find(|s| s.name.eq_ignore_ascii_case(clean)).map(|s| s.name.clone()) {
+        existing
+    } else {
+        clean.to_string()
+    };
+    if backdrop.is_empty() {
+        return brand;
+    }
+    let Some(rgb) = doc.resolve_color(&brand, 1.0).map(|c| c.to_rgb()) else {
+        return brand;
+    };
+    let brand_f64 = [rgb[0] as f64, rgb[1] as f64, rgb[2] as f64];
+    const AA: f64 = 4.5;
+    if worst_contrast(brand_f64, backdrop) >= AA {
+        return brand;
+    }
+    let target = if worst_contrast([1.0; 3], backdrop) >= worst_contrast([0.0; 3], backdrop) { [1.0; 3] } else { [0.0; 3] };
+    let mix = |t: f64| [
+        brand_f64[0] + (target[0] - brand_f64[0]) * t,
+        brand_f64[1] + (target[1] - brand_f64[1]) * t,
+        brand_f64[2] + (target[2] - brand_f64[2]) * t,
+    ];
+    let mut best = target;
+    for step in 1..=20 {
+        let candidate = mix(step as f64 / 20.0);
+        if worst_contrast(candidate, backdrop) >= AA {
+            best = candidate;
+            break;
+        }
+    }
+    if worst_contrast(best, backdrop) < worst_contrast(target, backdrop) {
+        best = target;
+    }
+    let c = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{:02X}{:02X}{:02X}", c(best[0]), c(best[1]), c(best[2]))
+}
+
+fn mark_page_cover_blank(host: &mut dyn CompileHost, abs_page: usize) -> Result<(), String> {
+    let Some(session) = host.session_mut() else {
+        return Ok(());
+    };
+    session
+        .edit(|doc, _| {
+            if let Some((si, pi)) = doc.page_loc(abs_page)
+                && let Some(sp_arc) = doc.spreads.get_mut(si)
+            {
+                let sp = std::sync::Arc::make_mut(sp_arc);
+                if let Some(pg) = sp.pages.get_mut(pi) {
+                    pg.margins = designcraft_doc::Margins::uniform(0.0);
+                    pg.local_margins = true;
+                    pg.parent = None;
+                }
+                sp.relayout();
+            }
+            Ok(Value::Null)
+        })
+        .map(|_| ())
+        .map_err(|e| format!("mark_page_cover_blank: {e}"))
+}
+
+fn ensure_lone_left_back_cover(host: &mut dyn CompileHost) -> Result<(), String> {
+    for _ in 0..2 {
+        let info = host.doc().and_then(|s| {
+            let doc = &s.doc;
+            if !doc.settings.facing_pages {
+                return None;
+            }
+            let last = doc.page_count().checked_sub(1)?;
+            let side = doc.page(last)?.side;
+            let alone = doc.page_loc(last).is_some_and(|(si, _)| doc.spreads[si].pages.len() == 1);
+            Some((last, side, alone))
+        });
+        let Some((last, side, alone)) = info else {
+            return Ok(());
+        };
+        if (side == designcraft_doc::PageSide::Left && alone) || last == 0 {
+            return Ok(());
+        }
+        host.run("layout.pages.insert", json!({ "after": last - 1, "count": 1 }))?;
+        mark_page_cover_blank(host, last)?;
+    }
+    Ok(())
+}
+
+fn place_back_cover_locked_image(
+    host: &mut dyn CompileHost,
+    spread: usize,
+    rect: [f64; 4],
+    path: &str,
+    label: &str,
+) -> Result<Option<u64>, String> {
+    if !Path::new(path).is_file() {
+        return Ok(None);
+    }
+    let res = host.run(
+        "frame.create",
+        json!({ "spread": { "kind": "doc", "index": spread }, "rect": rect, "content": "graphic", "caret": false }),
+    )?;
+    let Some(fid) = res.get("id").and_then(Value::as_u64) else {
+        return Ok(None);
+    };
+    host.run("file.place", json!({ "path": path, "frame": fid }))?;
+    if let Err(err) = host.run("object.fit", json!({ "mode": "fitProportionally", "ids": [fid] })) {
+        return Err(format!("back_cover.fitProportionally ({label}): {err}"));
+    }
+    if let Err(err) = host.run("object.fit", json!({ "mode": "centerContent", "ids": [fid] })) {
+        return Err(format!("back_cover.centerContent ({label}): {err}"));
+    }
+    if let Some(session) = host.session_mut() {
+        session
+            .edit(|doc, _| {
+                if let Some(it) = doc.item_mut(designcraft_doc::ItemId(fid)) {
+                    it.stroke = designcraft_doc::Stroke::none();
+                    it.fill = designcraft_doc::Fill::none();
+                    it.locked = true;
+                    it.label = label.to_string();
+                }
+                Ok(Value::Null)
+            })
+            .map_err(|e| format!("back_cover.lock_image ({label}): {e}"))?;
+    }
+    Ok(Some(fid))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_back_cover_text(
+    host: &mut dyn CompileHost,
+    spread: usize,
+    rect: [f64; 4],
+    text: &str,
+    label: &str,
+    size: f64,
+    font_style: &str,
+    font_family: &str,
+    align: Option<designcraft_doc::Align>,
+    brand_color: &str,
+    backdrop_lums: &[f64],
+) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    let res = host.run(
+        "frame.create",
+        json!({ "spread": { "kind": "doc", "index": spread }, "rect": rect, "content": "text", "text": text, "caret": false }),
+    )?;
+    let Some(fid) = res.get("id").and_then(Value::as_u64) else {
+        return Ok(());
+    };
+    let target_color = host
+        .doc()
+        .map(|s| pick_readable_text_color(&s.doc, brand_color, backdrop_lums))
+        .unwrap_or_else(|| brand_color.to_string());
+    let Some(session) = host.session_mut() else {
+        return Ok(());
+    };
+    let swatch = pubgen_core::charts::emitter::ensure_swatch(session, &target_color)?;
+    let font_owned = font_family.to_string();
+    let style_owned = font_style.to_string();
+    let label_owned = label.to_string();
+    session
+        .edit(|doc, _| {
+            let mut story_id = None;
+            if let Some(it) = doc.item_mut(designcraft_doc::ItemId(fid)) {
+                it.fill = designcraft_doc::Fill::none();
+                it.stroke = designcraft_doc::Stroke::none();
+                it.locked = true;
+                it.label = label_owned;
+                if let designcraft_doc::Content::Text(tf) = &it.content {
+                    story_id = Some(tf.story);
+                }
+            }
+            if let Some(sid) = story_id
+                && let Some(story) = doc.story_mut(sid)
+            {
+                let len = story.text.len();
+                story.format_chars(0..len, |f| {
+                    f.over.size = Some(size);
+                    f.over.font_style = Some(style_owned.clone());
+                    f.over.fill = Some(swatch.clone());
+                    if !font_owned.trim().is_empty() {
+                        f.over.font_family = Some(font_owned.clone());
+                    }
+                });
+                if let Some(a) = align {
+                    story.format_paras(0..len, |p| p.para.align = Some(a));
+                }
+                story.rev += 1;
+            }
+            Ok(Value::Null)
+        })
+        .map(|_| ())
+        .map_err(|e| format!("back_cover.text ({label}): {e}"))
 }
 
 /// Draws the monochrome inside cover page right after page 1 by duplicating spread 0 and converting
@@ -1063,106 +1537,247 @@ pub(crate) fn draw_back_cover_with_addons(
         )?;
         apply_slot_images_and_sanitize_links(host, &back_res, &back_images)?;
         isolate_back_cover_spread(host, &back_res)?;
+        let last_page_idx = host.doc().map(|d| d.doc.page_count().saturating_sub(1)).unwrap_or(0);
+        mark_page_cover_blank(host, last_page_idx)?;
         host.run("selection.set", json!({"ids": []}))?;
         return Ok(());
     }
-    host.run("layout.pages.insert", json!({"count": 1}))?;
-    let (spread, rect) = crate::executor::page_rect_pub(host, true)?;
-    let (page_x, page_w, page_h) = host
+
+    let branding = host
         .doc()
-        .and_then(|d| d.doc.pages().last().map(|(_, _, p)| (p.x, p.width, p.height)))
-        .unwrap_or((0.0, 595.28, 841.89));
+        .map(|s| extract_back_cover_branding(&s.doc, metadata, cover_card))
+        .unwrap_or(BackCoverBranding {
+            agency_text: "BADAN PUSAT STATISTIK".to_string(),
+            agency_color: "#00aeef".to_string(),
+            agency_font: "BIZ UDPGothic".to_string(),
+            code_text: String::new(),
+        });
 
-    let primary = cover_card
-        .and_then(|c| setting_str(c, "cover_color_primary").or_else(|| setting_str(c, "primary")))
-        .unwrap_or("#0072bc");
-    let accent = cover_card
-        .and_then(|c| setting_str(c, "cover_color_accent").or_else(|| setting_str(c, "accent")))
-        .unwrap_or("#f5ab19");
-    let dark = cover_card
-        .and_then(|c| setting_str(c, "cover_color_dark").or_else(|| setting_str(c, "dark")))
-        .unwrap_or("#122647");
-    let agency = cover_card
-        .and_then(|c| setting_str(c, "agency").or_else(|| setting_str(c, "pub_office")))
-        .or_else(|| metadata.extra.get("agency").map(String::as_str))
-        .unwrap_or("BADAN PUSAT STATISTIK")
-        .replace('\r', "");
-    let issn = cover_card.and_then(|c| setting_str(c, "code")).unwrap_or("");
-    let year = cover_card.and_then(|c| setting_str(c, "year")).unwrap_or("2026");
+    let before_ids: std::collections::HashSet<designcraft_doc::ItemId> = host
+        .doc()
+        .map_or_else(std::collections::HashSet::new, |s| s.doc.spreads.iter().flat_map(|sp| sp.items.iter().map(|it| it.id)).collect());
 
-    // Vertical accent bands matching the front cover silhouette (in spread coords).
-    let bar_x = page_x + page_w * 0.62;
-    let band_y0 = page_h * 0.28;
-    let band_y1 = page_h * 0.50;
-    if let Some(session) = host.session_mut() {
-        let dark_sw = pubgen_core::charts::emitter::ensure_swatch(session, dark)?;
-        let primary_sw = pubgen_core::charts::emitter::ensure_swatch(session, primary)?;
-        let accent_sw = pubgen_core::charts::emitter::ensure_swatch(session, accent)?;
-        pubgen_core::charts::emitter::emit_rect(session, spread, [bar_x, 0.0, bar_x + 36.0, page_h], &accent_sw, "[None]", 0.0)?;
-        pubgen_core::charts::emitter::emit_rect(session, spread, [bar_x + 44.0, 0.0, bar_x + 62.0, page_h], &primary_sw, "[None]", 0.0)?;
-        pubgen_core::charts::emitter::emit_rect(session, spread, [page_x, band_y0, page_x + page_w * 0.78, band_y1], &dark_sw, "[None]", 0.0)?;
+    let (has_spread0, front_has_art) = host
+        .doc()
+        .and_then(|s| s.doc.spreads.first().map(|sp| (true, sp.items.iter().any(|it| keeps_on_back_cover(it)))))
+        .unwrap_or((false, false));
+
+    // In facing-pages documents, reserve a parity page before duplicating when the last page is
+    // already on the Left so the back cover never lands on the right half of a body spread.
+    let needs_parity = host.doc().is_some_and(|s| {
+        s.doc.settings.facing_pages && s.doc.spreads.last().and_then(|sp| sp.pages.last()).is_some_and(|p| p.side == designcraft_doc::PageSide::Left)
+    });
+    if needs_parity {
+        host.run("layout.pages.insert", json!({"count": 1}))?;
+        let parity_idx = host.doc().map(|d| d.doc.page_count().saturating_sub(1)).unwrap_or(0);
+        mark_page_cover_blank(host, parity_idx)?;
     }
-    let motto = if metadata.language == Language::IdEn {
-        "DATA\nMENCERDASKAN BANGSA\nEnlighten The Nation"
+
+    if has_spread0 && front_has_art {
+        host.run("layout.pages.duplicateSpread", json!({"spread": 0, "atEnd": true}))?;
     } else {
-        "DATA\nMENCERDASKAN BANGSA"
-    };
-    let res = host.run(
-        "frame.create",
-        json!({"spread": {"kind": "doc", "index": spread}, "rect": [rect[0], band_y0 + 36.0, page_x + page_w * 0.74, band_y1 - 24.0], "content": "text", "text": motto, "caret": false}),
-    )?;
-    if let Some(sid) = res.get("story").and_then(Value::as_u64)
-        && let Some(session) = host.session_mut()
-    {
-        session
-            .edit(|doc, _| {
-                if let Some(story) = doc.story_mut(designcraft_doc::StoryId(sid)) {
-                    let len = story.text.len();
-                    story.format_chars(0..len, |f| {
-                        f.over.fill = Some("[Paper]".into());
-                        f.over.size = Some(18.0);
-                        f.over.font_style = Some("Bold".into());
-                    });
-                    story.format_paras(0..len, |p| p.para.align = Some(designcraft_doc::Align::Center));
-                    story.rev += 1;
-                }
-                Ok(Value::Null)
-            })
-            .map_err(|e| format!("back_cover.motto: {e}"))?;
+        host.run("layout.pages.insert", json!({"count": 1}))?;
     }
 
-    // Bottom agency + title + ISSN/year strip.
-    let mut footer_text = agency;
-    if !metadata.title.trim().is_empty() {
-        footer_text.push('\n');
-        footer_text.push_str(metadata.title.trim());
-    }
-    if metadata.language == Language::IdEn
-        && let Some(en) = metadata.title_en.as_deref().map(str::trim).filter(|s| !s.is_empty())
-    {
-        footer_text.push('\n');
-        footer_text.push_str(en);
-    }
-    if !issn.is_empty() {
-        footer_text.push_str(&format!("\nISSN {issn}  |  {year}"));
-    }
-    let bot_res = host.run(
-        "frame.create",
-        json!({"spread": {"kind": "doc", "index": spread}, "rect": [rect[0], page_h - 140.0, rect[2], page_h - 36.0], "content": "text", "text": footer_text, "caret": false}),
-    )?;
-    if let Some(sid) = bot_res.get("story").and_then(Value::as_u64)
+    ensure_lone_left_back_cover(host)?;
+
+    let last_page_idx = host.doc().map(|d| d.doc.page_count().saturating_sub(1)).unwrap_or(0);
+    mark_page_cover_blank(host, last_page_idx)?;
+
+    let (back_si, page_x, page_w, page_h) = host
+        .doc()
+        .and_then(|s| {
+            let (si, pi) = s.doc.page_loc(last_page_idx)?;
+            let pg = s.doc.spreads.get(si)?.pages.get(pi)?;
+            Some((si, pg.x, pg.width, pg.height))
+        })
+        .unwrap_or((0, 0.0, 595.28, 841.89));
+
+    if has_spread0
+        && front_has_art
         && let Some(session) = host.session_mut()
     {
         session
             .edit(|doc, _| {
-                if let Some(story) = doc.story_mut(designcraft_doc::StoryId(sid)) {
-                    let len = story.text.len();
-                    story.format_chars(0..len, |f| f.over.size = Some(8.5));
-                    story.rev += 1;
+                let mut graphics = Vec::new();
+                if let Some(sp) = doc.spreads.get_mut(back_si) {
+                    let sp = std::sync::Arc::make_mut(sp);
+                    let mut kept = Vec::with_capacity(sp.items.len());
+                    for mut arc_it in sp.items.iter().cloned() {
+                        if before_ids.contains(&arc_it.id) {
+                            kept.push(arc_it);
+                            continue;
+                        }
+                        let it = std::sync::Arc::make_mut(&mut arc_it);
+                        if transform_back_cover_item(it, page_x, &mut graphics) {
+                            kept.push(arc_it);
+                        }
+                    }
+                    sp.items = kept.into();
+                    sp.relayout();
+                }
+                for (item_id, old_aid, is_ai_bg) in graphics {
+                    if let Some(new_aid) = asset_to_grayscale_mode(doc, old_aid, is_ai_bg)
+                        && let Some(item) = doc.item_mut(item_id)
+                        && let designcraft_doc::Content::Graphic(g) = &mut item.content
+                    {
+                        g.asset = new_aid;
+                    }
+                }
+                doc.drop_orphan_frames();
+                Ok(Value::Null)
+            })
+            .map_err(|e| format!("back_cover.transform: {e}"))?;
+    }
+
+    let logo_x = page_x + 36.0;
+    let logo_y = page_h - 100.0;
+    let logo_w = 45.0;
+    let logo_h = 40.0;
+    let logo_path = cover_card
+        .and_then(|c| {
+            ["image_logo", "office_logo", "logo"]
+                .into_iter()
+                .find_map(|k| setting_str(c, k))
+                .and_then(|s| resolve_asset_path(stage, s))
+        })
+        .or_else(|| resolve_template_path_with_addons("plan/pubgen/samples/images/bps_logo.png", addons_dir).map(|p| p.to_string_lossy().into_owned()));
+    if let Some(ref lp) = logo_path {
+        let _placed = place_back_cover_locked_image(host, back_si, [logo_x, logo_y, logo_x + logo_w, logo_y + logo_h], lp, "#slot:back_cover:logo")?;
+    }
+
+    let backdrop = BackdropSample::capture(host, last_page_idx);
+    let sample_lums = |rect: [f64; 4]| -> Vec<f64> { backdrop.as_ref().map_or_else(Vec::new, |b| b.luminances(rect)) };
+
+    let agency_rect = [logo_x + logo_w + 10.0, logo_y - 2.0, logo_x + logo_w + 270.0, logo_y + logo_h + 2.0];
+    let agency_lums = sample_lums(agency_rect);
+    place_back_cover_text(
+        host,
+        back_si,
+        agency_rect,
+        &branding.agency_text,
+        "#slot:back_cover:agency",
+        8.5,
+        "Bold",
+        &branding.agency_font,
+        None,
+        &branding.agency_color,
+        &agency_lums,
+    )?;
+
+    let address_text = cover_card
+        .and_then(|c| setting_str(c, "office_address"))
+        .unwrap_or(
+            "Jl. Cakradireja No.36 Karawang 41312\nJawa Barat Telp.: (0267) 402250; Fax.: (0267) 8452148; Email: kabkarawang@bps.go.id; pst3215@bps.go.id",
+        );
+    let addr_y = logo_y + logo_h + 4.0;
+    let addr_rect = [logo_x, addr_y, logo_x + 340.0, addr_y + 24.0];
+    let addr_lums = sample_lums(addr_rect);
+    place_back_cover_text(
+        host,
+        back_si,
+        addr_rect,
+        address_text,
+        "#slot:back_cover:address",
+        7.5,
+        "Regular",
+        &branding.agency_font,
+        None,
+        &branding.agency_color,
+        &addr_lums,
+    )?;
+
+    let issn_w = 140.0;
+    let issn_rect = [page_x + page_w - 36.0 - issn_w, addr_y, page_x + page_w - 36.0, addr_y + 24.0];
+    let issn_lums = sample_lums(issn_rect);
+    place_back_cover_text(
+        host,
+        back_si,
+        issn_rect,
+        &branding.code_text,
+        "#slot:back_cover:code",
+        7.5,
+        "Regular",
+        &branding.agency_font,
+        Some(designcraft_doc::Align::Right),
+        &branding.agency_color,
+        &issn_lums,
+    )?;
+
+    let tr_w = 85.0;
+    let tr_x = page_x + page_w - 36.0 - tr_w;
+    let event_theme_path = cover_card
+        .and_then(|c| {
+            ["event_theme", "themeevent", "backcover"]
+                .into_iter()
+                .find_map(|k| setting_str(c, k))
+                .and_then(|s| resolve_asset_path(stage, s))
+        })
+        .or_else(|| resolve_template_path_with_addons("plan/pubgen/samples/images/se2026.png", addons_dir).map(|p| p.to_string_lossy().into_owned()));
+    if let Some(ref p) = event_theme_path {
+        let _placed = place_back_cover_locked_image(host, back_si, [tr_x, 36.0, tr_x + tr_w, 72.0], p, "#slot:back_cover:top_right")?;
+    }
+    if let Some(p) = resolve_template_path_with_addons("plan/pubgen/samples/images/berakhlak.png", addons_dir) {
+        let p_str = p.to_string_lossy();
+        let _placed = place_back_cover_locked_image(host, back_si, [tr_x, 78.0, tr_x + tr_w, 112.0], &p_str, "#slot:back_cover:top_right")?;
+    }
+    if let Some(p) = resolve_template_path_with_addons("plan/pubgen/samples/images/bangga_melayani_bangsa.png", addons_dir) {
+        let p_str = p.to_string_lossy();
+        let _placed = place_back_cover_locked_image(host, back_si, [tr_x, 118.0, tr_x + tr_w, 154.0], &p_str, "#slot:back_cover:top_right")?;
+    }
+
+    let center_logo_w = 300.0;
+    let center_logo_h = 110.0;
+    let center_x = page_x + (page_w - center_logo_w) / 2.0;
+    let center_y = page_h * 0.36;
+    if let Some(p) = resolve_template_path_with_addons("plan/pubgen/samples/images/data_cerdas.png", addons_dir) {
+        let p_str = p.to_string_lossy();
+        let _placed = place_back_cover_locked_image(
+            host,
+            back_si,
+            [center_x, center_y, center_x + center_logo_w, center_y + center_logo_h],
+            &p_str,
+            "#slot:back_cover:center",
+        )?;
+    }
+
+    let cam_w = 140.0;
+    let cam_h = 100.0;
+    let cam_x = page_x + (page_w - cam_w) / 2.0;
+    let cam_y = page_h * 0.54;
+    let cam_res = host.run(
+        "frame.create",
+        json!({ "spread": { "kind": "doc", "index": back_si }, "rect": [cam_x, cam_y, cam_x + cam_w, cam_y + cam_h], "content": "graphic", "caret": false }),
+    )?;
+    if let Some(fid) = cam_res.get("id").and_then(Value::as_u64)
+        && let Some(session) = host.session_mut()
+    {
+        session
+            .edit(|doc, _| {
+                if let Some(it) = doc.item_mut(designcraft_doc::ItemId(fid)) {
+                    it.stroke = designcraft_doc::Stroke::none();
+                    it.fill = designcraft_doc::Fill::none();
+                    it.locked = true;
+                    it.label = "#slot:back_cover:camera".to_string();
                 }
                 Ok(Value::Null)
             })
-            .map_err(|e| format!("back_cover.footer: {e}"))?;
+            .map_err(|e| format!("back_cover.camera: {e}"))?;
+    }
+
+    if let Some(session) = host.session_mut() {
+        session
+            .edit(|doc, _| {
+                if let Some(sp) = doc.spreads.get_mut(back_si) {
+                    let sp = std::sync::Arc::make_mut(sp);
+                    for it in &mut sp.items {
+                        let it_mut = std::sync::Arc::make_mut(it);
+                        it_mut.locked = true;
+                    }
+                }
+                Ok(Value::Null)
+            })
+            .map_err(|e| format!("back_cover.lock_all: {e}"))?;
     }
 
     host.run("selection.set", json!({"ids": []}))?;

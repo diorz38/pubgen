@@ -361,6 +361,60 @@ fn expand_addon_hf_text(template: &str, title: &str, nopub: &str, dda_footer: &s
         .replace("{tab}", "\u{e006}")
 }
 
+fn clear_cover_and_spacer_parents(host: &mut dyn CompileHost, has_back_cover: bool, outcome: &mut ExecOutcome) {
+    let Some(session) = host.session_mut() else {
+        return;
+    };
+    if let Err(err) = session.edit(|doc, _| {
+        let total = doc.page_count();
+        if total == 0 {
+            return Ok(Value::Null);
+        }
+        let mut clear_pages = std::collections::BTreeSet::new();
+        clear_pages.insert(0usize);
+        for p in 0..total {
+            let is_zero_empty = doc.page(p).is_some_and(|pg| pg.margins.top == 0.0 && pg.margins.bottom == 0.0) && !doc.page_has_items(p);
+            if is_zero_empty {
+                clear_pages.insert(p);
+            }
+        }
+        if has_back_cover {
+            clear_pages.insert(total - 1);
+        }
+        for p in clear_pages {
+            if let Some((si, pi)) = doc.page_loc(p)
+                && let Some(sp_arc) = doc.spreads.get_mut(si)
+            {
+                let sp = std::sync::Arc::make_mut(sp_arc);
+                if let Some(pg) = sp.pages.get_mut(pi) {
+                    pg.parent = None;
+                }
+            }
+        }
+        Ok(Value::Null)
+    }) {
+        outcome.warnings.push(format!("headerFooter cover clear: {err}"));
+    }
+}
+
+fn body_end_excluding_back_cover(host: &dyn CompileHost, pages: usize, exclude_back: bool) -> usize {
+    if !exclude_back || pages <= 1 {
+        return pages;
+    }
+    let mut end = pages.saturating_sub(1);
+    // Also exclude an empty zero-margin parity spacer page immediately before the back cover.
+    if end >= 2
+        && let Some(state) = host.doc()
+        && let Some(pg) = state.doc.page(end - 1)
+        && pg.margins.top == 0.0
+        && pg.margins.bottom == 0.0
+        && !state.doc.page_has_items(end - 1)
+    {
+        end -= 1;
+    }
+    end
+}
+
 fn apply_back_cover_and_headers(
     host: &mut dyn CompileHost,
     metadata: &PublicationMetadata,
@@ -388,8 +442,8 @@ fn apply_back_cover_and_headers(
     if let Some(hf_spec) = addon_ext.and_then(|e| e.header_footer.as_ref())
         && pages >= 2
     {
-        let exclude_back = addon_ext.and_then(|e| e.page_numbering.as_ref()).is_none_or(|p| p.exclude_back_cover);
-        let body_end = if has_back_cover && exclude_back { pages.saturating_sub(1).max(2) } else { pages };
+        let exclude_back = has_back_cover && addon_ext.and_then(|e| e.page_numbering.as_ref()).is_none_or(|p| p.exclude_back_cover);
+        let body_end = body_end_excluding_back_cover(host, pages, exclude_back);
         let preset = hf_spec.style.trim();
         let is_brs = preset.eq_ignore_ascii_case("hf-brs") || preset.eq_ignore_ascii_case("brs");
         let is_dda = preset.eq_ignore_ascii_case("hf-dda") || preset.eq_ignore_ascii_case("dda") || preset.eq_ignore_ascii_case("bps-dda");
@@ -397,8 +451,9 @@ fn apply_back_cover_and_headers(
 
         let (title_line, nopub_line) = crate::cover::resolve_brs_footer_texts(metadata);
         let dda_footer = resolve_dda_footer_text(metadata);
-        if is_brs && let Some(session) = host.session_mut() {
-            let _ = session.edit(|doc, _| {
+        if is_brs
+            && let Some(session) = host.session_mut()
+            && let Err(err) = session.edit(|doc, _| {
                 if let Some(pos) = doc.text_variables.iter().position(|v| v.name == "Title") {
                     doc.text_variables[pos].kind = designcraft_doc::vars::VarKind::Custom { text: title_line.clone() };
                 } else {
@@ -416,7 +471,9 @@ fn apply_back_cover_and_headers(
                     ));
                 }
                 Ok(Value::Null)
-            });
+            })
+        {
+            outcome.warnings.push(format!("brs vars: {err}"));
         }
 
         let title_for_expand = if is_brs { title_line.as_str() } else { metadata.title.trim() };
@@ -436,59 +493,65 @@ fn apply_back_cover_and_headers(
             expand_addon_hf_text(&hf_spec.footer_right, title_for_expand, &nopub_line, &dda_footer)
         };
 
-        let mut params = json!({
-            "preset": preset,
-            "sided": if hf_spec.double_sided && facing_pages { "double" } else { "single" },
-            "scope": { "range": [hf_start, body_end.max(hf_start)] },
-            "objects": {
-                "headerRule": hf_spec.header_rule,
-                "footerRule": hf_spec.footer_rule,
-                "topAccentBar": hf_spec.top_accent_bar,
-            },
-            "footer": { "single": footer_single, "left": footer_left, "right": footer_right },
-        });
-        if !hf_spec.header_single.trim().is_empty() || !hf_spec.header_left.trim().is_empty() || !hf_spec.header_right.trim().is_empty() {
-            params["header"] = json!({
-                "single": expand_addon_hf_text(&hf_spec.header_single, title_for_expand, &nopub_line, &dda_footer),
-                "left": expand_addon_hf_text(&hf_spec.header_left, title_for_expand, &nopub_line, &dda_footer),
-                "right": expand_addon_hf_text(&hf_spec.header_right, title_for_expand, &nopub_line, &dda_footer),
+        if body_end >= hf_start {
+            let mut params = json!({
+                "preset": preset,
+                "sided": if hf_spec.double_sided && facing_pages { "double" } else { "single" },
+                "scope": { "range": [hf_start, body_end] },
+                "objects": {
+                    "headerRule": hf_spec.header_rule,
+                    "footerRule": hf_spec.footer_rule,
+                    "topAccentBar": hf_spec.top_accent_bar,
+                },
+                "footer": { "single": footer_single, "left": footer_left, "right": footer_right },
             });
+            if !hf_spec.header_single.trim().is_empty() || !hf_spec.header_left.trim().is_empty() || !hf_spec.header_right.trim().is_empty() {
+                params["header"] = json!({
+                    "single": expand_addon_hf_text(&hf_spec.header_single, title_for_expand, &nopub_line, &dda_footer),
+                    "left": expand_addon_hf_text(&hf_spec.header_left, title_for_expand, &nopub_line, &dda_footer),
+                    "right": expand_addon_hf_text(&hf_spec.header_right, title_for_expand, &nopub_line, &dda_footer),
+                });
+            }
+            if let Err(err) = run(host, "layout.headerFooter.apply", params) {
+                outcome.warnings.push(format!("headerFooter: {err}"));
+            }
         }
-        if let Err(err) = run(host, "layout.headerFooter.apply", params) {
-            outcome.warnings.push(format!("headerFooter: {err}"));
-        }
+        clear_cover_and_spacer_parents(host, has_back_cover, outcome);
         return pages;
     }
 
     if let Some(preset) = rich_profile.structure.header_footer_preset.as_deref()
         && pages >= 2
     {
-        let body_end = if has_back_cover { pages.saturating_sub(1).max(2) } else { pages };
+        let body_end = body_end_excluding_back_cover(host, pages, has_back_cover);
         let is_dda_preset = preset.eq_ignore_ascii_case("hf-dda");
         let hf_start = if is_dda_preset && pages > 3 { 4 } else { 2 };
-        let footer_text = resolve_dda_footer_text(metadata);
-        let mut params = json!({
-            "preset": preset,
-            "sided": if facing_pages { "double" } else { "single" },
-            "scope": { "range": [hf_start, body_end.max(hf_start)] },
-            "footer": { "single": footer_text, "left": footer_text, "right": footer_text },
-        });
-        if is_dda_preset {
-            params["header"] = json!({
-                "single": "{section}\u{e006}{page}",
-                "left": "{section}\u{e006}{page}",
-                "right": "{page}\u{e006}{section}",
+        if body_end >= hf_start {
+            let footer_text = resolve_dda_footer_text(metadata);
+            let mut params = json!({
+                "preset": preset,
+                "sided": if facing_pages { "double" } else { "single" },
+                "scope": { "range": [hf_start, body_end] },
+                "footer": { "single": footer_text, "left": footer_text, "right": footer_text },
             });
-            params["objects"] = json!({
-                "headerRule": false,
-                "footerRule": false,
-                "topAccentBar": false,
-            });
-        }
-        if let Err(err) = run(host, "layout.headerFooter.apply", params) {
-            outcome.warnings.push(format!("headerFooter: {err}"));
+            if is_dda_preset {
+                params["header"] = json!({
+                    "single": "{section}\u{e006}{page}",
+                    "left": "{section}\u{e006}{page}",
+                    "right": "{page}\u{e006}{section}",
+                });
+                params["objects"] = json!({
+                    "headerRule": false,
+                    "footerRule": false,
+                    "topAccentBar": false,
+                });
+            }
+            if let Err(err) = run(host, "layout.headerFooter.apply", params) {
+                outcome.warnings.push(format!("headerFooter: {err}"));
+            }
         }
     }
+    clear_cover_and_spacer_parents(host, has_back_cover, outcome);
     pages
 }
 

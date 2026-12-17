@@ -875,12 +875,20 @@ fn compute_hf_scope(app: &DesignApp, st: &PubgenState, is_brs: bool, is_dda: boo
             let start = st.hf_scope_start.max(1) as u64;
             let total = app.session.active().map(|s| s.doc.page_count()).unwrap_or(start as usize);
             let mut last = (total as u64).max(start);
-            if (is_brs || is_dda || is_general)
-                && let Some(active) = app.session.active()
+            if let Some(active) = app.session.active()
                 && let Some(b) = super::covers::find_existing_covers(&active.doc).2
                 && b > 0
             {
-                last = (b as u64).min(last);
+                let mut exclude_until = b;
+                if exclude_until >= 2
+                    && let Some(pg) = active.doc.page(exclude_until - 1)
+                    && pg.margins.top == 0.0
+                    && pg.margins.bottom == 0.0
+                    && !active.doc.page_has_items(exclude_until - 1)
+                {
+                    exclude_until -= 1;
+                }
+                last = (exclude_until as u64).min(last);
             }
             if start <= last { json!({ "range": [start, last] }) } else { json!({ "range": [start, start] }) }
         }
@@ -1122,6 +1130,18 @@ pub fn execute_apply_header_footer(app: &mut DesignApp, st: &PubgenState) -> Res
 
     if is_dda && st.hf_scope == 0 {
         clear_blank_dda_pages(app, &blank_markers);
+    } else if st.hf_scope == 0 || st.hf_scope == 4 {
+        app.session
+            .edit(|doc, _| {
+                if let Some(b) = super::covers::find_back_cover_page(doc)
+                    && let Some((si, pi)) = doc.page_loc(b)
+                {
+                    let sp = std::sync::Arc::make_mut(&mut doc.spreads[si]);
+                    sp.pages[pi].parent = None;
+                }
+                Ok(serde_json::Value::Null)
+            })
+            .map_err(|e| format!("Failed to clear back cover header/footer: {e}"))?;
     }
 
     let scope_desc = match &scope {
