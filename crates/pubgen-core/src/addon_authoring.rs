@@ -831,9 +831,62 @@ fn validate_designcraft_template(path: &Path, issues: &mut Vec<AddonCheckIssue>)
     }
 }
 
+/// Renders `previews/<id>-thumb.png` and `previews/<id>-preview.png` from the first
+/// cover template in `source_dir` using `designcraft-render`, and ensures `manifest.thumbs_dir`
+/// points to `"previews"`.
+pub fn generate_addon_thumbnails(source_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let addon = load_addon_dir(source_dir, true).map_err(|e| e.to_string())?;
+    let covers = addon.list_cover_templates();
+    let Some((_, tpl_path)) = covers.first() else {
+        return Err("add-on has no .designcraft cover templates to render thumbnails from".into());
+    };
+    let mut session = designcraft_engine::Session::new();
+    session
+        .execute("file.open", &serde_json::json!({ "path": tpl_path.to_string_lossy() }))
+        .map_err(|e| format!("open cover template {}: {e}", tpl_path.display()))?;
+    let active = session.active().ok_or_else(|| "opened cover template has no active document".to_string())?;
+    let page_h = active.doc.page(0).map(|pg| pg.bounds().height()).unwrap_or(841.89).max(1.0);
+
+    let previews_rel = addon.manifest.thumbs_dir.as_deref().unwrap_or("previews");
+    let previews_dir = source_dir.join(previews_rel);
+    fs::create_dir_all(&previews_dir).map_err(|e| format!("create previews dir {}: {e}", previews_dir.display()))?;
+
+    let mut renderer = designcraft_render::Renderer::new();
+    let mut written = Vec::new();
+    for (suffix, max_h) in [("thumb", 360.0_f64), ("preview", 800.0_f64)] {
+        let scale = (max_h / page_h).clamp(0.15, 2.0);
+        let rendered = renderer
+            .render_page(&active.doc, &session.cache, 0, scale, false, &designcraft_render::RenderOptions::default())
+            .ok_or_else(|| format!("render {suffix} image failed"))?;
+        let png = rendered.to_png();
+        if png.is_empty() {
+            return Err(format!("PNG encoding returned empty buffer for {suffix}"));
+        }
+        let dest = previews_dir.join(format!("{}-{suffix}.png", addon.manifest.id));
+        fs::write(&dest, png).map_err(|e| format!("write {}: {e}", dest.display()))?;
+        written.push(dest);
+    }
+
+    if addon.manifest.thumbs_dir.is_none() {
+        let mut updated = addon.manifest.clone();
+        updated.thumbs_dir = Some(previews_rel.to_string());
+        write_pretty_json(&source_dir.join("addon.json"), &updated)?;
+    }
+    Ok(written)
+}
+
 /// Packs an add-on directory into `<out_dir>/<id>.pgsaddon`, computing SHA-256 and generating a
 /// matching `registry.json` entry.
 pub fn pack_addon(source_dir: &Path, out_dir: &Path, market_base_url: Option<&str>) -> Result<AddonPackReport, String> {
+    if let Ok(addon) = load_addon_dir(source_dir, false)
+        && !addon.list_cover_templates().is_empty()
+    {
+        let previews_rel = addon.manifest.thumbs_dir.as_deref().unwrap_or("previews");
+        let thumb_file = source_dir.join(previews_rel).join(format!("{}-thumb.png", addon.manifest.id));
+        if !thumb_file.is_file() {
+            let _ = generate_addon_thumbnails(source_dir);
+        }
+    }
     let check = check_addon(source_dir)?;
     if !check.valid {
         let errs: Vec<String> = check
@@ -1101,6 +1154,10 @@ mod tests {
         assert!(packed.archive_path.is_file());
         assert_eq!(packed.sha256.len(), 64);
         assert_eq!(packed.registry_entry.provides, vec!["Publication".to_string()]);
+        let thumb_ok = fs::read(addon_dir.join("previews/test-pub-thumb.png")).is_ok_and(|b| b.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert!(thumb_ok, "thumb must be a valid PNG");
+        let prev_ok = fs::read(addon_dir.join("previews/test-pub-preview.png")).is_ok_and(|b| b.starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert!(prev_ok, "preview must be a valid PNG");
 
         let check_zip = check_addon(&packed.archive_path).unwrap();
         assert!(check_zip.valid, "packed .pgsaddon must pass check: {:?}", check_zip.issues);

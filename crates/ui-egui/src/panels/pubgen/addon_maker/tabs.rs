@@ -345,6 +345,23 @@ fn show_header_footer_section(ui: &mut Ui, draft: &mut AddonDraft) {
             draft.dirty = true;
         }
         ui.end_row();
+
+        ui.label("HF Font Family");
+        let mut hf_font = hf.font_family.clone().unwrap_or_default();
+        if ui.text_edit_singleline(&mut hf_font).changed() {
+            let trimmed = hf_font.trim().to_string();
+            hf.font_family = (!trimmed.is_empty()).then_some(trimmed);
+            draft.dirty = true;
+        }
+        ui.end_row();
+
+        ui.label("HF Font Size (pt, 0=preset)");
+        let mut hf_sz = hf.font_size_pt.unwrap_or(0.0);
+        if ui.add(egui::DragValue::new(&mut hf_sz).range(0.0..=18.0).speed(0.25)).changed() {
+            hf.font_size_pt = (hf_sz > 0.5).then_some(hf_sz);
+            draft.dirty = true;
+        }
+        ui.end_row();
     });
 
     ui.horizontal_wrapped(|ui| {
@@ -391,6 +408,11 @@ fn show_table_styling_section(ui: &mut Ui, draft: &mut AddonDraft) {
                     draft.dirty = true;
                 }
             }
+            for th in &draft.themes {
+                if ui.selectable_value(&mut ts.default_theme_palette, th.name.clone(), &th.name).changed() {
+                    draft.dirty = true;
+                }
+            }
         });
     });
 }
@@ -412,6 +434,9 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
             && ui.button("Refresh Templates").clicked()
         {
             draft.refresh_asset_lists(&dir);
+        }
+        if ui.button("Generate Thumbnails").clicked() {
+            draft.generate_cover_thumbnails_in_dir();
         }
         if ui.button("Import Cover .designcraft...").clicked() {
             let shared_ref = Arc::clone(shared);
@@ -657,6 +682,15 @@ pub fn show_content_glossary_tab(ui: &mut Ui, draft: &mut AddonDraft) {
         }
         ui.label("TOC Title");
         if ui.text_edit_singleline(&mut nom.toc_title).changed() {
+            draft.dirty = true;
+        }
+        ui.end_row();
+        ui.label("List of Tables Title");
+        if ui.text_edit_singleline(&mut nom.list_tables_title).changed() {
+            draft.dirty = true;
+        }
+        ui.label("List of Charts Title");
+        if ui.text_edit_singleline(&mut nom.list_charts_title).changed() {
             draft.dirty = true;
         }
         ui.end_row();

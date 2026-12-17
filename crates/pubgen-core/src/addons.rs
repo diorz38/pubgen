@@ -805,6 +805,46 @@ pub fn find_installed_addon(addons_dir: Option<&Path>, id_or_profile: &str) -> O
     })
 }
 
+/// Resolves a GeoJSON filename or stem against installed add-ons in `addons_dir`, preferring
+/// the active `profile_id` add-on's `maps/` folder before scanning other map add-ons.
+pub fn resolve_addon_geojson(addons_dir: Option<&Path>, profile_id: &str, raw: &str) -> Option<PathBuf> {
+    let dir = addons_dir?;
+    let clean = raw.trim().replace('\\', "/");
+    if clean.is_empty() || clean.contains("..") || Path::new(&clean).is_absolute() {
+        return None;
+    }
+    let stem = clean.strip_suffix(".geojson").unwrap_or(&clean);
+    let check_dir = |maps_dir: &Path| -> Option<PathBuf> {
+        for cand in [clean.as_str(), &format!("{stem}.geojson")] {
+            let p = maps_dir.join(cand);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        let entries = std::fs::read_dir(maps_dir).ok()?;
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file()
+                && p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("geojson"))
+                && p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case(stem))
+            {
+                return Some(p);
+            }
+        }
+        None
+    };
+    let installed = scan_addons_dir(dir);
+    if let Some(active) = installed.iter().find(|a| {
+        a.manifest.id.eq_ignore_ascii_case(profile_id.trim())
+            || a.profile.as_ref().is_some_and(|p| p.id.eq_ignore_ascii_case(profile_id.trim()))
+    }) && let Some(maps_dir) = active.maps_dir_path()
+        && let Some(found) = check_dir(&maps_dir)
+    {
+        return Some(found);
+    }
+    installed.iter().filter_map(InstalledAddon::maps_dir_path).find_map(|d| check_dir(&d))
+}
+
 /// Result of resolving a publication profile across installed add-ons, an embedded `.pubgen`
 /// snapshot, and built-in profiles.
 #[derive(Clone, Debug)]

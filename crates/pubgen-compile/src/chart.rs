@@ -10,12 +10,41 @@
 //!
 //! A card this module cannot draw stays a diagnostic; it is never dropped silently.
 
+use crate::stage::StagedProject;
 use designcraft_engine::Session;
 use designcraft_geom::Rect;
 use pubgen_core::ChartData;
 use pubgen_core::charts::spec::{col_letter_to_index, index_to_col_letter};
 use pubgen_core::charts::{ChartSpec, ChartType, SeriesSpec, ValueFormat, compute_layout, emit_chart, extract_chart_data, parse_chart_spec};
 use pubgen_core::excel::ExcelSheetData;
+use std::path::Path;
+
+/// Theme and GeoJSON resolution context passed into the chart/map compiler.
+pub(crate) struct ChartRenderOpts<'a> {
+    pub card: Option<&'a pubgen_core::PublicationCard>,
+    pub bilingual: bool,
+    pub font: &'a str,
+    pub palette: &'a [String],
+    pub stage: Option<&'a StagedProject>,
+    pub addons_dir: Option<&'a Path>,
+    pub profile_id: &'a str,
+    pub map_palette_idx: Option<usize>,
+}
+
+impl<'a> ChartRenderOpts<'a> {
+    pub(crate) fn plain(bilingual: bool, font: &'a str) -> Self {
+        Self {
+            card: None,
+            bilingual,
+            font,
+            palette: &[],
+            stage: None,
+            addons_dir: None,
+            profile_id: "",
+            map_palette_idx: None,
+        }
+    }
+}
 
 /// The archetype spellings `ChartType` accepts.
 ///
@@ -85,13 +114,11 @@ fn spec(data: &ChartData) -> Result<ChartSpec, String> {
 
 /// Draws `data` on `spread` over `rect` (page points, `[x0, y0, x1, y1]`), returning the
 /// number of frames created.
-///
-/// The palette is empty on purpose: no theme colours reach the compiler, and `series_color` then
-/// uses its standard BPS swatches, the same default the GUI falls back to.
-pub(crate) fn draw(session: &mut Session, spread: usize, rect: [f64; 4], data: &ChartData, bilingual: bool, font: &str) -> Result<usize, String> {
-    let spec = spec(data)?;
+pub(crate) fn draw(session: &mut Session, spread: usize, rect: [f64; 4], data: &ChartData, opts: &ChartRenderOpts<'_>) -> Result<usize, String> {
+    let mut spec = spec(data)?;
+    resolve_spec_map_options(&mut spec, opts);
     let series_values: Vec<Vec<f64>> = data.series.iter().map(|series| series.values.clone()).collect();
-    emit(session, spread, rect, &spec, Values { categories: &data.categories, series: &series_values }, bilingual, font)
+    emit(session, spread, rect, &spec, Values { categories: &data.categories, series: &series_values }, opts)
 }
 
 /// Why a sheet-backed chart card could not be drawn.
@@ -109,19 +136,17 @@ pub(crate) fn draw_sheet_for_card(
     spread: usize,
     rect: [f64; 4],
     sheet: &ExcelSheetData,
-    card: Option<&pubgen_core::PublicationCard>,
-    bilingual: bool,
-    font: &str,
+    opts: &ChartRenderOpts<'_>,
 ) -> Result<usize, SheetError> {
     let has_explicit_meta = sheet.grid.iter().any(|row| {
         row.first()
             .is_some_and(|cell| cell.trim().eq_ignore_ascii_case("chart_type") || cell.trim().eq_ignore_ascii_case("type"))
     });
-    let (spec, categories, series_values) = if has_explicit_meta {
+    let (mut spec, categories, series_values) = if has_explicit_meta {
         let spec = parse_chart_spec(sheet).ok_or(SheetError::NoDefinition)?;
         let (cats, vals) = extract_chart_data(sheet, &spec).map_err(SheetError::Failed)?;
         (spec, cats, vals)
-    } else if let Some(spec) = card.and_then(|c| spec_from_card_and_sheet(c, sheet)) {
+    } else if let Some(spec) = opts.card.and_then(|c| spec_from_card_and_sheet(c, sheet)) {
         let (cats, vals) = extract_direct_data(sheet, &spec).map_err(SheetError::Failed)?;
         (spec, cats, vals)
     } else {
@@ -129,7 +154,29 @@ pub(crate) fn draw_sheet_for_card(
         let (cats, vals) = extract_chart_data(sheet, &spec).map_err(SheetError::Failed)?;
         (spec, cats, vals)
     };
-    emit(session, spread, rect, &spec, Values { categories: &categories, series: &series_values }, bilingual, font).map_err(SheetError::Failed)
+    resolve_spec_map_options(&mut spec, opts);
+    emit(session, spread, rect, &spec, Values { categories: &categories, series: &series_values }, opts).map_err(SheetError::Failed)
+}
+
+fn resolve_spec_map_options(spec: &mut ChartSpec, opts: &ChartRenderOpts<'_>) {
+    if spec.geojson_path.as_deref().map(str::trim).unwrap_or("").is_empty()
+        && let Some(card) = opts.card
+        && let Some(from_card) = ["geojson", "geojson_path", "map", "map_file"]
+            .iter()
+            .find_map(|k| card.settings.get(*k).and_then(serde_json::Value::as_str))
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    {
+        spec.geojson_path = Some(from_card.to_string());
+    }
+    if let Some(raw) = spec.geojson_path.clone()
+        && let Some(resolved) = crate::executor::resolve_geojson_for_project(&raw, opts.stage, opts.profile_id, opts.addons_dir)
+    {
+        spec.geojson_path = Some(resolved);
+    }
+    if let Some(idx) = opts.map_palette_idx {
+        spec.map_palette_idx = idx;
+    }
 }
 
 fn extract_direct_data(sheet: &ExcelSheetData, spec: &ChartSpec) -> Result<(Vec<String>, Vec<Vec<f64>>), String> {
@@ -328,10 +375,9 @@ fn emit(
     rect: [f64; 4],
     spec: &ChartSpec,
     values: Values<'_>,
-    bilingual: bool,
-    font: &str,
+    opts: &ChartRenderOpts<'_>,
 ) -> Result<usize, String> {
     let margin = Rect { x0: rect[0], y0: rect[1], x1: rect[2], y1: rect[3] };
-    let layout = compute_layout(spec, values.categories, values.series, margin, bilingual)?;
-    emit_chart(session, spread, spec, &layout, &[], bilingual, font)
+    let layout = compute_layout(spec, values.categories, values.series, margin, opts.bilingual)?;
+    emit_chart(session, spread, spec, &layout, opts.palette, opts.bilingual, opts.font)
 }

@@ -1448,3 +1448,131 @@ fn non_bps_corporate_report_addon_acceptance_test() {
         "blank TOC title must fall back to nomenclature.toc_title"
     );
 }
+
+#[test]
+fn addon_chart_theme_and_bundled_geojson_map_compile() {
+    let scratch = tempfile::tempdir().expect("tempdir");
+    let work_root = scratch.path().join("work");
+    let addon_dir = pubgen_core::addon_authoring::scaffold_addon(&pubgen_core::addon_authoring::ScaffoldOptions {
+        id: "corp_visual".into(),
+        name: "Corporate Visuals".into(),
+        author: "Corp Studio".into(),
+        note: "Theme swatches + GeoJSON test".into(),
+        description: "Tests chart theme palette and bundled GeoJSON map".into(),
+        kind: pubgen_core::addon_authoring::AddonKind::Publication,
+        out_dir: work_root,
+    })
+    .expect("scaffold corp_visual");
+
+    // Set distinctive chart theme colors in themes.json (emerald primary #228833 + coral accent #EE6677)
+    // and bundle a regional GeoJSON map in maps/corp_zone.geojson.
+    let themes = vec![pubgen_core::addons::AddonThemePreset {
+        name: "Emerald Zone".into(),
+        primary: "#228833".into(),
+        accent: "#EE6677".into(),
+        dark: "#112233".into(),
+    }];
+    std::fs::write(addon_dir.join("themes.json"), serde_json::to_string_pretty(&themes).unwrap()).unwrap();
+
+    let maps_dir = addon_dir.join("maps");
+    std::fs::create_dir_all(&maps_dir).unwrap();
+    let sample_geo = serde_json::json!({
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": { "NAMOBJ": "Zone A" },
+                "geometry": { "type": "Polygon", "coordinates": [[[106.8, -6.2], [106.9, -6.2], [106.9, -6.1], [106.8, -6.1], [106.8, -6.2]]] }
+            },
+            {
+                "type": "Feature",
+                "properties": { "NAMOBJ": "Zone B" },
+                "geometry": { "type": "Polygon", "coordinates": [[[106.9, -6.2], [107.0, -6.2], [107.0, -6.1], [106.9, -6.1], [106.9, -6.2]]] }
+            }
+        ]
+    });
+    std::fs::write(maps_dir.join("corp_zone.geojson"), serde_json::to_string_pretty(&sample_geo).unwrap()).unwrap();
+    let mut man: pubgen_core::addons::AddonManifest =
+        serde_json::from_slice(&std::fs::read(addon_dir.join("addon.json")).unwrap()).unwrap();
+    man.maps_dir = Some("maps".into());
+    std::fs::write(addon_dir.join("addon.json"), serde_json::to_string_pretty(&man).unwrap()).unwrap();
+
+    let dist_dir = scratch.path().join("dist");
+    let packed = pubgen_core::addon_authoring::pack_addon(&addon_dir, &dist_dir, None).expect("pack");
+    let addons_dir = scratch.path().join("Addons");
+    std::fs::create_dir_all(&addons_dir).unwrap();
+    pubgen_core::addons::install_addon_zip(&packed.archive_path, &addons_dir).expect("install");
+
+    let cov = card("COV", CardKind::Cover, CardScope::NewPage, None, "Visual Report");
+    let ch1 = card("G01", CardKind::Chart, CardScope::NewPage, None, "Revenue vs Cost");
+    let m01 = card("M01", CardKind::MapChart, CardScope::NewPage, None, "Regional Zones");
+
+    let mut content = ProjectContent::default();
+    let chart_data = pubgen_core::ChartData {
+        archetype: "bar_clustered".into(),
+        title_id: "Revenue vs Cost".into(),
+        categories: vec!["Q1".into(), "Q2".into()],
+        series: vec![
+            pubgen_core::ChartSeries { name: "Revenue".into(), values: vec![10.0, 20.0] },
+            pubgen_core::ChartSeries { name: "Cost".into(), values: vec![5.0, 8.0] },
+        ],
+        ..Default::default()
+    };
+    content.charts.push(("G01.json".into(), serde_json::to_vec(&chart_data).unwrap()));
+
+    let map_data = pubgen_core::ChartData {
+        archetype: "map".into(),
+        title_id: "Regional Zones".into(),
+        categories: vec!["Zone A".into(), "Zone B".into()],
+        series: vec![pubgen_core::ChartSeries { name: "Score".into(), values: vec![40.0, 80.0] }],
+        map_geojson_id: Some("corp_zone".into()),
+        ..Default::default()
+    };
+    content.charts.push(("M01.json".into(), serde_json::to_vec(&map_data).unwrap()));
+
+    let metadata = PublicationMetadata {
+        profile_id: "corp_visual".into(),
+        layout: PageLayout::Single,
+        language: Language::En,
+        title: "Visual Report".into(),
+        title_en: None,
+        cards: vec![cov, ch1, m01],
+        extra: Default::default(),
+    };
+    let manifest = ProjectManifest {
+        format_version: PUBGEN_FORMAT_VERSION,
+        name: "corp-visual".into(),
+        template: false,
+        slots: Vec::new(),
+        catalog: None,
+    };
+    let proj_path = scratch.path().join("visual.pubgen");
+    save_pubgen(&proj_path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content).expect("save");
+
+    let report = build_project(
+        &proj_path,
+        &BuildOptions {
+            out_dir: scratch.path().join("out"),
+            export_pdf: true,
+            save_document: true,
+            addons_dir: Some(addons_dir),
+            fixed_now: Some(0),
+            ..Default::default()
+        },
+    )
+    .expect("build");
+
+    assert!(report.errors.is_empty(), "errors: {:?}", report.errors);
+    assert!(
+        !report.diagnostics.iter().any(|d| d.code.starts_with("engine.") || d.code == "card.failed"),
+        "chart and bundled geojson map must draw without warnings/diagnostics: {:?}",
+        report.diagnostics
+    );
+
+    let doc_path = report.outputs.document.expect("saved .designcraft");
+    let mut session = designcraft_engine::Session::new();
+    session.execute("file.open", &serde_json::json!({"path": doc_path})).expect("open .designcraft");
+    let doc = &session.doc().expect("opened doc").doc;
+    let has_theme_swatch = doc.swatches.iter().any(|s| s.name.to_ascii_uppercase().contains("228833"));
+    assert!(has_theme_swatch, "chart series must materialize add-on theme color #228833 swatch");
+}

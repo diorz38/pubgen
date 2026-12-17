@@ -1,6 +1,6 @@
 use pubgen_core::addon_authoring::{
-    AddonCheckReport, AddonKind, AddonPackReport, ScaffoldOptions, check_addon, default_publication_blueprint, pack_addon, scaffold_addon,
-    write_starter_cover_template, write_starter_divider_template, write_starter_inside_cover_template,
+    AddonCheckReport, AddonKind, AddonPackReport, ScaffoldOptions, check_addon, default_publication_blueprint, generate_addon_thumbnails,
+    pack_addon, scaffold_addon, write_starter_cover_template, write_starter_divider_template, write_starter_inside_cover_template,
 };
 use pubgen_core::addons::{
     ADDON_SCHEMA_VERSION, AddonAiCoverPreset, AddonBlueprint, AddonManifest, AddonProfileExtensions, AddonThemePreset, AiAuthType,
@@ -455,7 +455,7 @@ impl AddonDraft {
         }
     }
 
-    pub fn generate_starter_cover_in_dir(&mut self) {
+    fn generate_starter_template(&mut self, subdir: &str, filename: &str, label: &str, write: impl FnOnce(&Path) -> Result<(), String>) {
         self.last_error = None;
         let Ok(dir) = self.save_to_work_dir().map_err(|e| self.last_error = Some(e)) else {
             return;
@@ -463,55 +463,52 @@ impl AddonDraft {
         if self.manifest.templates_dir.is_none() {
             self.manifest.templates_dir = Some("templates".into());
         }
-        let covers_dir = dir.join(self.manifest.templates_dir.as_deref().unwrap_or("templates")).join("covers");
-        let dest = covers_dir.join("000_cover.designcraft");
-        let author = self.manifest.author.as_deref().unwrap_or("PGS Author");
-        match write_starter_cover_template(&dest, &self.manifest.name, author) {
+        let target_dir = dir.join(self.manifest.templates_dir.as_deref().unwrap_or("templates")).join(subdir);
+        let dest = target_dir.join(filename);
+        match write(&dest) {
             Ok(()) => {
                 self.refresh_asset_lists(&dir);
                 self.dirty = true;
-                self.status_message = format!("Created starter template at {}", dest.display());
+                self.status_message = format!("Created {label} at {}", dest.display());
             }
             Err(e) => self.last_error = Some(e),
         }
+    }
+
+    pub fn generate_starter_cover_in_dir(&mut self) {
+        let name = self.manifest.name.clone();
+        let author = self.manifest.author.clone().unwrap_or_else(|| "PGS Author".into());
+        self.generate_starter_template("covers", "000_cover.designcraft", "starter cover", move |dest| {
+            write_starter_cover_template(dest, &name, &author)
+        });
     }
 
     pub fn generate_starter_divider_in_dir(&mut self) {
-        self.last_error = None;
-        let Ok(dir) = self.save_to_work_dir().map_err(|e| self.last_error = Some(e)) else {
-            return;
-        };
-        if self.manifest.templates_dir.is_none() {
-            self.manifest.templates_dir = Some("templates".into());
-        }
-        let div_dir = dir.join(self.manifest.templates_dir.as_deref().unwrap_or("templates")).join("dividers");
-        let dest = div_dir.join("001_divider.designcraft");
-        match write_starter_divider_template(&dest, &self.profile.nomenclature.chapter_prefix) {
-            Ok(()) => {
-                self.refresh_asset_lists(&dir);
-                self.dirty = true;
-                self.status_message = format!("Created starter divider at {}", dest.display());
-            }
-            Err(e) => self.last_error = Some(e),
-        }
+        let prefix = self.profile.nomenclature.chapter_prefix.clone();
+        self.generate_starter_template("dividers", "001_divider.designcraft", "starter divider", move |dest| {
+            write_starter_divider_template(dest, &prefix)
+        });
     }
 
     pub fn generate_starter_inside_cover_in_dir(&mut self) {
+        let name = self.manifest.name.clone();
+        let author = self.manifest.author.clone().unwrap_or_else(|| "PGS Author".into());
+        self.generate_starter_template("front_matter", "inside_cover.designcraft", "starter inside cover", move |dest| {
+            write_starter_inside_cover_template(dest, &name, &author)
+        });
+    }
+
+    pub fn generate_cover_thumbnails_in_dir(&mut self) {
         self.last_error = None;
         let Ok(dir) = self.save_to_work_dir().map_err(|e| self.last_error = Some(e)) else {
             return;
         };
-        if self.manifest.templates_dir.is_none() {
-            self.manifest.templates_dir = Some("templates".into());
-        }
-        let fm_dir = dir.join(self.manifest.templates_dir.as_deref().unwrap_or("templates")).join("front_matter");
-        let dest = fm_dir.join("inside_cover.designcraft");
-        let author = self.manifest.author.as_deref().unwrap_or("PGS Author");
-        match write_starter_inside_cover_template(&dest, &self.manifest.name, author) {
-            Ok(()) => {
-                self.refresh_asset_lists(&dir);
-                self.dirty = true;
-                self.status_message = format!("Created starter inside cover at {}", dest.display());
+        match generate_addon_thumbnails(&dir) {
+            Ok(paths) => {
+                if self.manifest.thumbs_dir.is_none() {
+                    self.manifest.thumbs_dir = Some("previews".into());
+                }
+                self.status_message = format!("Generated {} preview image(s) in previews/", paths.len());
             }
             Err(e) => self.last_error = Some(e),
         }

@@ -848,10 +848,11 @@ pub fn execute_plan(host: &mut dyn CompileHost, plan: &pubgen_core::CommandPlan)
                 match serde_json::from_str::<ChartData>(spec_json) {
                     Ok(data) => {
                         let (spread, rect) = page_rect(host, true)?;
+                        let opts = crate::chart::ChartRenderOpts::plain(false, "Inter");
                         let drawn = host
                             .session_mut()
                             .ok_or_else(|| "host keeps no engine session".to_string())
-                            .and_then(|session| crate::chart::draw(session, spread, rect, &data, false, "Inter"));
+                            .and_then(|session| crate::chart::draw(session, spread, rect, &data, &opts));
                         if let Err(err) = drawn {
                             outcome.diagnostics.push(DiagnosticItem {
                                 severity: DiagnosticSeverity::Warning,
@@ -1057,7 +1058,7 @@ fn render_card(
             crate::table::emit_table_card_with_profile(host, project, card, &bytes, ctx.rich_profile, ctx.addon_ext, ctx.themes)
         }
         CardKind::Toc => Ok(()),
-        CardKind::Chart | CardKind::MapChart => chart(host, project, stage, card, ctx.rich_profile, ctx.addon_ext.is_some()),
+        CardKind::Chart | CardKind::MapChart => chart(host, project, stage, card, ctx),
     }
 }
 
@@ -1091,14 +1092,15 @@ fn chart(
     project: &OpenedProject,
     stage: &StagedProject,
     card: &PublicationCard,
-    rich_profile: &PubgenProfile,
-    stack_new_object: bool,
+    ctx: &RenderCtx<'_>,
 ) -> Result<(), Fault> {
+    let rich_profile = ctx.rich_profile;
+    let stack_new_object = ctx.addon_ext.is_some();
     let key = chart_key(card);
     let data: Option<ChartData> = project.content.get_chart(&key).map_err(|e| Fault::input(format!("charts/{key}.json cannot be read: {e}")))?;
-    // A project-carried map: the payload names the geojson, the emitter needs its staged path.
+    // A project-carried or add-on-carried map: stage or addons_dir resolves raw geojson ids.
     let mut data = data.map(|mut data| {
-        stage_geojson(&mut data, stage);
+        stage_geojson(&mut data, stage, &project.metadata.profile_id, ctx.addons_dir);
         data
     });
     let mut sheet = None;
@@ -1126,12 +1128,31 @@ fn chart(
     if data.is_none() && sheet.is_none() {
         return Err(Fault::engine(format!("the container holds no chart payload (charts/{key}.json) and the card names no csv sheet")));
     }
+    let is_builtin_bps = project.metadata.profile_id.eq_ignore_ascii_case("bps_brs")
+        || project.metadata.profile_id.eq_ignore_ascii_case("bps_dda");
+    let theme = (!is_builtin_bps)
+        .then(|| pubgen_core::addons::resolve_theme_preset(ctx.themes, &rich_profile.table_styling.default_theme_palette))
+        .flatten();
+    let palette: Vec<String> = theme
+        .map(|th| [th.primary.clone(), th.accent.clone(), th.dark.clone()].into_iter().filter(|s| !s.trim().is_empty()).collect())
+        .unwrap_or_default();
+    let map_palette_idx = theme.map(|th| pubgen_core::charts::palette::find_map_palette_idx(&th.name));
+    let opts = crate::chart::ChartRenderOpts {
+        card: Some(card),
+        bilingual,
+        font: &font,
+        palette: &palette,
+        stage: Some(stage),
+        addons_dir: ctx.addons_dir,
+        profile_id: &project.metadata.profile_id,
+        map_palette_idx,
+    };
     let chart_rect = reserve_chart_title_rect(rect, card, bilingual);
     let frames = {
         let session = host.session_mut().ok_or_else(|| Fault::from("this host keeps no engine session, so the chart cannot be drawn".to_string()))?;
         match (&data, &sheet) {
-            (Some(data), _) => crate::chart::draw(session, spread, chart_rect, data, bilingual, &font)?,
-            (None, Some(sheet)) => match crate::chart::draw_sheet_for_card(session, spread, chart_rect, sheet, Some(card), bilingual, &font) {
+            (Some(data), _) => crate::chart::draw(session, spread, chart_rect, data, &opts)?,
+            (None, Some(sheet)) => match crate::chart::draw_sheet_for_card(session, spread, chart_rect, sheet, &opts) {
                 Ok(frames) => frames,
                 Err(crate::chart::SheetError::NoDefinition) => {
                     return Err(Fault::engine(format!("the csv sheet of card {} carries no chart definition", card.id)));
@@ -1151,19 +1172,32 @@ fn chart(
     Ok(())
 }
 
-/// Points a map payload's `map_geojson_id` at the staged copy of the map the project carries.
-///
-/// No GeoJSON map ships in this repository (`assets/pubgen/maps` is gitignored), so a map card
-/// draws only from a file the container holds; the emitter resolves a raw path or one of its own
-/// stock-map ids, so an asset name has to become the staged path or the map cannot load at all.
-fn stage_geojson(data: &mut ChartData, stage: &StagedProject) {
-    let Some(id) = data.map_geojson_id.as_deref().map(str::trim).filter(|id| !id.is_empty()) else { return };
-    for candidate in [id.to_string(), format!("assets/{id}")] {
-        let path = stage.path(&candidate);
-        if path.is_file() {
-            data.map_geojson_id = Some(path.to_string_lossy().into_owned());
-            return;
+pub(crate) fn resolve_geojson_for_project(
+    raw: &str,
+    stage: Option<&StagedProject>,
+    profile_id: &str,
+    addons_dir: Option<&Path>,
+) -> Option<String> {
+    let id = raw.trim();
+    if id.is_empty() {
+        return None;
+    }
+    if let Some(stage) = stage {
+        for candidate in [id.to_string(), format!("assets/{id}")] {
+            let path = stage.path(&candidate);
+            if path.is_file() {
+                return Some(path.to_string_lossy().into_owned());
+            }
         }
+    }
+    pubgen_core::addons::resolve_addon_geojson(addons_dir, profile_id, id).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Points a map payload's `map_geojson_id` at the staged copy or installed add-on map path.
+fn stage_geojson(data: &mut ChartData, stage: &StagedProject, profile_id: &str, addons_dir: Option<&Path>) {
+    let Some(id) = data.map_geojson_id.as_deref().map(str::trim).filter(|id| !id.is_empty()) else { return };
+    if let Some(resolved) = resolve_geojson_for_project(id, Some(stage), profile_id, addons_dir) {
+        data.map_geojson_id = Some(resolved);
     }
 }
 
