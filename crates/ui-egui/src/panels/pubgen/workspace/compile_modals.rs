@@ -388,6 +388,10 @@ fn apply_per_card_header_footer_overrides(app: &mut DesignApp, state: &Orchestra
 fn start_compile_job(app: &mut DesignApp, ctx: &egui::Context, state: &mut OrchestratorWorkspaceState, publish: bool, lang: &str) {
     let now = format_now();
     let pages_count = state.cards.len();
+    // Ensure the project-relative outputs folder exists up front (or a writable fallback on read-only Store installs).
+    if let Err(err) = resolve_project_outputs_dir(app, state) {
+        state.execution_log.push(format!("[{now}] Warning: {err}"));
+    }
     state.execution_log.push(format!(
         "[{now}] {}",
         crate::i18n::tr(lang, "Generating {n} publication page structures from the active worksheet…").replace("{n}", &pages_count.to_string())
@@ -534,9 +538,13 @@ pub(super) fn render_compile_progress_modal(
                 } else {
                     // All pages pre-warmed!
                     if prog.is_publish {
-                        let pdf_path = format!("outputs/{}.pdf", sanitize_file_stem(&state.meta_title));
-                        match app.run("file.exportPdf", serde_json::json!({ "path": pdf_path })) {
-                            Ok(_) => {
+                        let export_res = resolve_project_outputs_dir(app, state).and_then(|dir| {
+                            let pdf_path = dir.join(format!("{}.pdf", sanitize_file_stem(&state.meta_title)));
+                            let pdf_str = pdf_path.to_string_lossy().into_owned();
+                            app.run("file.exportPdf", serde_json::json!({ "path": pdf_str })).map(|_| pdf_str)
+                        });
+                        match export_res {
+                            Ok(pdf_path) => {
                                 let now = format_now();
                                 state
                                     .execution_log
@@ -579,6 +587,74 @@ pub(super) fn render_compile_progress_modal(
 
 pub(super) fn execute_compile(app: &mut DesignApp, ctx: &egui::Context, state: &mut OrchestratorWorkspaceState, publish: bool, lang: &str) {
     start_compile_job(app, ctx, state, publish, lang);
+}
+
+/// Writable fallback `outputs` directories used when no writable project folder is open
+/// (for example, a blank workspace or a bundled sample inside a read-only Store install folder).
+pub(crate) fn user_pubgen_outputs_fallback_dirs() -> Vec<std::path::PathBuf> {
+    let mut fallbacks = Vec::new();
+    if let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        fallbacks.push(std::path::PathBuf::from(home).join("Documents").join("PubGen").join("outputs"));
+    }
+    if let Some(data) = designcraft_engine::profile::config_dir() {
+        fallbacks.push(data.join("outputs"));
+    }
+    fallbacks.push(std::env::temp_dir().join("pgs-outputs"));
+    fallbacks
+}
+
+/// Resolves and creates the `outputs` folder relative to the first writable candidate file path,
+/// skipping paths located inside the read-only application binary directory (`exe_dir`) and
+/// falling back to `fallback_dirs` when no project folder is available or writable.
+pub(super) fn resolve_outputs_dir_from_candidates(
+    candidates: &[&str],
+    exe_dir: Option<&std::path::Path>,
+    fallback_dirs: &[std::path::PathBuf],
+) -> Result<std::path::PathBuf, String> {
+    for raw in candidates {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Some(parent) = std::path::Path::new(trimmed).parent().filter(|p| !p.as_os_str().is_empty()) else {
+            continue;
+        };
+        if exe_dir.is_some_and(|ed| parent.starts_with(ed)) {
+            continue;
+        }
+        let out = parent.join("outputs");
+        if std::fs::create_dir_all(&out).is_ok() {
+            return Ok(out);
+        }
+    }
+    for dir in fallback_dirs {
+        if std::fs::create_dir_all(dir).is_ok() {
+            return Ok(dir.clone());
+        }
+    }
+    Err("Could not create a writable outputs directory".to_string())
+}
+
+/// Resolves and ensures the `outputs` directory relative to where the user opened their initial
+/// `.xlsx`, `.pubgen`, or `.designcraft` file, with a writable user-folder fallback for Store builds.
+pub(crate) fn resolve_project_outputs_dir(app: &DesignApp, state: &OrchestratorWorkspaceState) -> Result<std::path::PathBuf, String> {
+    let mut candidates: Vec<&str> = Vec::new();
+    if let Some(src) = state.source_file_path.as_deref() {
+        candidates.push(src);
+    }
+    if let Some(recent) = state.recent_documents.first() {
+        candidates.push(recent.as_str());
+    }
+    let remembered = app.session.prefs.pubgen_project_path.trim();
+    if !remembered.is_empty() {
+        candidates.push(remembered);
+    }
+    if let Some(doc_path) = app.session.active().and_then(|d| d.path.as_deref()) {
+        candidates.push(doc_path);
+    }
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+    let fallbacks = user_pubgen_outputs_fallback_dirs();
+    resolve_outputs_dir_from_candidates(&candidates, exe_dir.as_deref(), &fallbacks)
 }
 
 /// File-stem-safe version of a title for the output PDF name.
@@ -732,7 +808,14 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
         let stem = sanitize_file_stem(&state.meta_title);
         if act == 1 {
             // Save the current manual layout as v2, then regenerate fresh pages in a new document.
-            let v2 = format!("outputs/{stem}_v2.designcraft");
+            let v2 = match resolve_project_outputs_dir(app, state) {
+                Ok(dir) => dir.join(format!("{stem}_v2.designcraft")).to_string_lossy().into_owned(),
+                Err(err) => {
+                    state.execution_log.push(format!("[{now}] Error: {err}"));
+                    state.status_message = Some((err, false));
+                    return;
+                }
+            };
             state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Saving old layout to: {path}").replace("{path}", &v2)));
             if let Err(err) = app.run("file.saveAs", serde_json::json!({ "path": v2 })) {
                 state.execution_log.push(format!("[{now}] Error: {err}"));

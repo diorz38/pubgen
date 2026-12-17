@@ -609,10 +609,25 @@ pub fn apply_cover_map_overlay(app: &mut DesignApp, st: &PubgenState) -> Result<
     Ok(())
 }
 
-/// Directory holding generated cover images.
+/// Directory holding generated cover images; uses `<cwd>/outputs/ai_covers` when writable and
+/// outside the application install folder, otherwise falls back to a writable user `PubGen/outputs` folder.
 pub(crate) fn ai_cover_output_dir() -> std::path::PathBuf {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    cwd.join("outputs").join("ai_covers")
+    let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+    if let Ok(cwd) = std::env::current_dir()
+        && !exe_dir.as_deref().is_some_and(|ed| cwd.starts_with(ed))
+    {
+        let dir = cwd.join("outputs").join("ai_covers");
+        if std::fs::create_dir_all(&dir).is_ok() {
+            return dir;
+        }
+    }
+    for base in super::super::workspace::user_pubgen_outputs_fallback_dirs() {
+        let dir = base.join("ai_covers");
+        if std::fs::create_dir_all(&dir).is_ok() {
+            return dir;
+        }
+    }
+    std::env::temp_dir().join("pgs-outputs").join("ai_covers")
 }
 
 /// Resolve generated cover output once so later placement never depends on process CWD.

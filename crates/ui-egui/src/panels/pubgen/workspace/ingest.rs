@@ -416,6 +416,10 @@ pub fn apply_ingest_report_to_state_with_lang(
     lang: &str,
 ) {
     state.recent_documents = vec![source_name.to_owned()];
+    state.source_file_path = std::path::Path::new(source_name)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|_| source_name.to_owned());
     state.meta_title = report.metadata.title.clone();
     state.meta_subtitle = report.metadata.title_en.clone().unwrap_or_default();
     // The BPS General Report profile is an explicit user choice for BRS-shaped worksheets, so an

@@ -2293,3 +2293,156 @@ fn the_guard_keyboard_moves_wrap_around_its_actions() {
     assert_eq!(next_guard_action(&actions, Some(actions[0]), -1), Some(actions[2]), "backward from the first action wraps to the last");
     assert_eq!(next_guard_action(&[], None, 1), None, "a guard with no actions has nothing to focus");
 }
+
+/// On a short viewport, 6 rows of cards exceed the center panel's height; the card grid must
+/// scroll internally while keeping both page navigation (Previous / Next) and the Add Card bar
+/// inside the visible viewport so they remain clickable.
+#[test]
+fn small_viewport_keeps_page_navigation_and_action_bar_accessible() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let viewport_h = 460.0f32;
+    let mut state = OrchestratorWorkspaceState::default();
+    state.page_layout_facing = true;
+    while state.cards.len() < 37 {
+        let page = state.cards.len() + 1;
+        state.cards.push(PublicationCard::new_with(
+            CardKind::Narrative,
+            &format!("Narrative Section {page}"),
+            "Body",
+            &format!("rtf/sec_{page}.rtf"),
+            page,
+            true,
+        ));
+    }
+    let app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    let mut ready = false;
+
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(820.0, viewport_h)).with_accessibility_check(false).build_ui_state(
+        move |ui, (app, state): &mut (DesignApp, OrchestratorWorkspaceState)| {
+            let t = Tokens::for_brightness(crate::theme::Brightness::MediumDark);
+            if !ready {
+                crate::theme::install_fonts(ui.ctx(), "en");
+                crate::theme::apply(ui.ctx(), &t);
+                ready = true;
+            }
+            render_center_panel(app, ui, state, &t, "en");
+        },
+        (app, state),
+    );
+    h.run();
+
+    let prev_rect = h.get_by_label("Previous").rect();
+    let next_rect = h.get_by_label("Next").rect();
+    let add_page_rect = h.get_by_label("+ Add New Page").rect();
+    assert!(prev_rect.max.y <= viewport_h, "Previous button must fit inside short viewport: {prev_rect:?}");
+    assert!(next_rect.max.y <= viewport_h, "Next button must fit inside short viewport: {next_rect:?}");
+    assert!(add_page_rect.max.y <= viewport_h, "Add New Page button must fit inside short viewport: {add_page_rect:?}");
+
+    h.get_by_label("Next").click();
+    h.run();
+    assert_eq!(h.state().1.card_page, 1, "clicking Next advances to the second card page");
+
+    h.get_by_label("Previous").click();
+    h.run();
+    assert_eq!(h.state().1.card_page, 0, "clicking Previous returns to the first card page");
+}
+
+/// Even when the centre panel holds many cards on a small screen, the right dock must start at
+/// the top of the workspace (not vertically centred below a blank gap) and span the full height.
+#[test]
+fn small_viewport_right_dock_aligns_to_top_and_spans_full_height() {
+    use egui_kittest::kittest::Queryable as _;
+
+    let viewport_h = 560.0f32;
+    let mut state = OrchestratorWorkspaceState::default();
+    state.view = OrchestratorView::Studio;
+    state.right_dock_expanded = true;
+    state.right_dock_tab = OrchestratorRightTab::ProfilEksekusi;
+    state.page_layout_facing = true;
+    while state.cards.len() < 37 {
+        let page = state.cards.len() + 1;
+        state.cards.push(PublicationCard::new_with(
+            CardKind::Narrative,
+            &format!("Narrative Section {page}"),
+            "Body",
+            &format!("rtf/sec_{page}.rtf"),
+            page,
+            true,
+        ));
+    }
+
+    let app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    let mut ready = false;
+
+    let mut h = egui_kittest::Harness::builder().with_size(vec2(1024.0, viewport_h)).with_accessibility_check(false).build_ui_state(
+        move |ui, (app, initial_state): &mut (DesignApp, Option<OrchestratorWorkspaceState>)| {
+            let t = Tokens::for_brightness(crate::theme::Brightness::MediumDark);
+            if !ready {
+                crate::theme::install_fonts(ui.ctx(), "en");
+                crate::theme::apply(ui.ctx(), &t);
+                if let Some(st) = initial_state.take() {
+                    set_state(ui.ctx(), st);
+                }
+                ready = true;
+            }
+            show(app, ui);
+        },
+        (app, Some(state)),
+    );
+    h.run();
+
+    let center_hdr_rect = h.get_by_label("Execution & Verification").rect();
+    let dock_tab_rect = h.get_by_label("Sources & Content").rect();
+    let next_rect = h.get_by_label("Next").rect();
+    let add_page_rect = h.get_by_label("+ Add New Page").rect();
+
+    assert!(
+        (dock_tab_rect.min.y - center_hdr_rect.min.y).abs() <= 16.0,
+        "right dock tabs must align with top of workspace, not sit below a blank gap: dock={dock_tab_rect:?}, center={center_hdr_rect:?}"
+    );
+    assert!(next_rect.max.y <= viewport_h, "Next button must remain inside viewport: {next_rect:?}");
+    assert!(add_page_rect.max.y <= viewport_h, "Add New Page must remain inside viewport: {add_page_rect:?}");
+}
+
+#[test]
+fn project_outputs_dir_is_created_relative_to_loaded_source_file_with_store_fallback() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let proj_dir = tmp.path().join("my_pub");
+    std::fs::create_dir_all(&proj_dir).expect("create proj dir");
+    let xlsx_file = proj_dir.join("data.xlsx");
+
+    let mut state = OrchestratorWorkspaceState::default();
+    state.source_file_path = Some(xlsx_file.to_string_lossy().into_owned());
+    let app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+
+    let out = resolve_project_outputs_dir(&app, &state).expect("resolve outputs dir");
+    assert_eq!(out, proj_dir.join("outputs"));
+    assert!(out.is_dir(), "outputs folder must be created relative to loaded .xlsx");
+
+    // When the source file is inside the read-only application install folder (e.g. Store MSIX
+    // bundled samples inside WindowsApps), skip exe_dir and create a writable fallback folder.
+    let exe_dir = tmp.path().join("WindowsApps");
+    let sample_in_exe = exe_dir.join("samples").join("brs").join("ntp.xlsx");
+    let fallback = tmp.path().join("Documents").join("PubGen").join("outputs");
+    let out_fallback = resolve_outputs_dir_from_candidates(
+        &[sample_in_exe.to_string_lossy().as_ref()],
+        Some(&exe_dir),
+        std::slice::from_ref(&fallback),
+    )
+    .expect("fallback outputs dir");
+    assert_eq!(out_fallback, fallback);
+    assert!(out_fallback.is_dir(), "fallback outputs folder must be created");
+
+    // A loaded .designcraft document in DesignApp::session also provides the base folder.
+    let dc_dir = tmp.path().join("designcraft_doc");
+    std::fs::create_dir_all(&dc_dir).expect("create dc dir");
+    let dc_file = dc_dir.join("layout.designcraft");
+    let mut app_with_doc = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    app_with_doc.run("file.new", serde_json::json!({})).expect("new doc");
+    app_with_doc.run("file.saveAs", serde_json::json!({ "path": dc_file.to_string_lossy() })).expect("save doc");
+    let state_no_src = OrchestratorWorkspaceState { source_file_path: None, recent_documents: Vec::new(), ..Default::default() };
+    let out_dc = resolve_project_outputs_dir(&app_with_doc, &state_no_src).expect("resolve outputs from .designcraft");
+    assert_eq!(out_dc, dc_dir.join("outputs"));
+    assert!(out_dc.is_dir(), "outputs folder must be created relative to loaded .designcraft");
+}

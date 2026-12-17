@@ -16,12 +16,24 @@ use crate::{Error, Result};
 pub const SETTINGS_FILE: &str = "appsettings.json";
 
 /// The configured project URL (no trailing slash) and publishable key.
+///
+/// Priority: runtime `appsettings.json` (beside exe or CWD) -> runtime env / `.env` ->
+/// compile-time embedded config baked in by `build.rs` (for Store/MSIX builds).
 pub fn endpoints() -> Result<(String, String)> {
-    let (mut url, mut key) = from_settings_files().unwrap_or_default();
+    resolve_endpoints(from_settings_files(), from_env(), from_embedded())
+}
+
+fn resolve_endpoints(file_cfg: Option<(String, String)>, env_cfg: (String, String), embedded_cfg: (String, String)) -> Result<(String, String)> {
+    let (mut url, mut key) = file_cfg.unwrap_or_default();
     if url.is_empty() || key.is_empty() {
-        let (env_url, env_key) = from_env();
+        let (env_url, env_key) = env_cfg;
         url = if url.is_empty() { env_url } else { url };
         key = if key.is_empty() { env_key } else { key };
+    }
+    if url.is_empty() || key.is_empty() {
+        let (emb_url, emb_key) = embedded_cfg;
+        url = if url.is_empty() { emb_url } else { url };
+        key = if key.is_empty() { emb_key } else { key };
     }
     if url.is_empty() || key.is_empty() {
         return Err(Error::NotConfigured);
@@ -33,6 +45,12 @@ pub fn endpoints() -> Result<(String, String)> {
         return Err(Error::NotConfigured);
     }
     Ok((url, key))
+}
+
+fn from_embedded() -> (String, String) {
+    let url = option_env!("SIMENTOR_EMBED_URL").unwrap_or_default().trim().to_string();
+    let key = option_env!("SIMENTOR_EMBED_KEY").unwrap_or_default().trim().to_string();
+    (url, key)
 }
 
 /// `appsettings.json` from the executable's folder, then the working directory.
@@ -143,5 +161,28 @@ mod tests {
             return;
         }
         assert!(matches!(endpoints(), Err(Error::NotConfigured)));
+    }
+
+    #[test]
+    fn resolve_endpoints_falls_back_to_embedded_and_prefers_runtime_overrides() {
+        let embedded = ("https://embedded.supabase.co/".to_string(), "sb_publishable_emb".to_string());
+        let (u, k) = resolve_endpoints(None, (String::new(), String::new()), embedded.clone()).unwrap();
+        assert_eq!(u, "https://embedded.supabase.co");
+        assert_eq!(k, "sb_publishable_emb");
+
+        let env = ("https://env.supabase.co".to_string(), "sb_publishable_env".to_string());
+        let (u, k) = resolve_endpoints(None, env.clone(), embedded.clone()).unwrap();
+        assert_eq!(u, "https://env.supabase.co");
+        assert_eq!(k, "sb_publishable_env");
+
+        let file = Some(("https://file.supabase.co".to_string(), "sb_publishable_file".to_string()));
+        let (u, k) = resolve_endpoints(file, env, embedded).unwrap();
+        assert_eq!(u, "https://file.supabase.co");
+        assert_eq!(k, "sb_publishable_file");
+
+        assert!(matches!(
+            resolve_endpoints(None, (String::new(), String::new()), (String::new(), "only_key".into())),
+            Err(Error::NotConfigured)
+        ));
     }
 }

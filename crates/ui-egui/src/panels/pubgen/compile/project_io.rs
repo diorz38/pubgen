@@ -437,6 +437,7 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
     if !orch.recent_documents.contains(&path_str) {
         orch.recent_documents.insert(0, path_str.clone());
     }
+    orch.source_file_path = Some(path_str.clone());
     crate::dock::pubgen::workspace::set_state(&ctx, orch);
     ctx.request_repaint();
 

@@ -513,6 +513,10 @@ pub struct OrchestratorWorkspaceState {
     pub view: OrchestratorView,
     pub is_dirty: bool,
     pub recent_documents: Vec<String>,
+    /// Full path of the initial file loaded into this workspace (`.xlsx`, `.pubgen`, or `.designcraft`)
+    /// so generated `outputs/` are created relative to the user's project directory.
+    #[serde(default)]
+    pub source_file_path: Option<String>,
     pub center_tab: OrchestratorTab,
     pub selected_profile: String,
     // Right panel dock state
@@ -746,6 +750,7 @@ impl Default for OrchestratorWorkspaceState {
             view: OrchestratorView::Home,
             is_dirty: false,
             recent_documents: Vec::new(),
+            source_file_path: None,
             center_tab: OrchestratorTab::StrukturHalaman,
             selected_profile: "bps_brs".into(),
             right_dock_tab: OrchestratorRightTab::SumberKonten,
@@ -1096,6 +1101,7 @@ pub use home::{
 pub use ingest::{apply_ingest_report_to_state, apply_ingest_report_to_state_with_lang};
 pub use panels::{detect_translation_rule_units, refresh_detected_slots};
 
+pub(crate) use compile_modals::user_pubgen_outputs_fallback_dirs;
 pub(crate) use home::sync_card_to_pubgen_state;
 
 use card_modal::{
@@ -1105,9 +1111,7 @@ use card_modal::{
 #[cfg(test)]
 use card_modal::{auto_detect_chart_columns, build_chart_sheet_csv, chart_linked_source, resolve_chart_catalog_file, sync_native_narrative_to_cache, sync_native_table_to_cache};
 #[cfg(test)]
-use compile_modals::generate_from_workspace;
-#[cfg(test)]
-use compile_modals::next_guard_action;
+use compile_modals::{generate_from_workspace, next_guard_action, resolve_outputs_dir_from_candidates, resolve_project_outputs_dir};
 use compile_modals::{
     custom_styled_button, execute_compile, poll_translate_job, render_compile_progress_modal, render_guard_dialog, render_translate_guard_dialog,
     start_translate_stage,

@@ -91,10 +91,9 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                 if ext == "xlsx" || ext == "xlsm" {
                     if let Ok(report) = pubgen_core::excel::ingest_workbook(p) {
                         let mut st = get_state(&ctx);
-                        let name = p.file_name().and_then(|s| s.to_str()).unwrap_or(&path);
                         let lang_ui = app.ui.language.clone();
                         let pairs = crate::dock::pubgen::ai::BpsGlossary::load(&app.session.prefs.pubgen_glossary_path).prompt_pairs();
-                        apply_ingest_report_to_state_with_lang(&mut st, name, &report, &pairs, &lang_ui);
+                        apply_ingest_report_to_state_with_lang(&mut st, &path, &report, &pairs, &lang_ui);
                         crate::dock::pubgen::with_state(&ctx, |pubgen_st| {
                             if let Some(cov_card) = st.cards.iter().find(|c| c.kind == CardKind::Cover) {
                                 sync_card_to_pubgen_state(cov_card, &st, pubgen_st);
@@ -148,10 +147,9 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
                 let p = std::path::Path::new(&path);
                 if let Ok(report) = pubgen_core::excel::ingest_workbook(p) {
                     let mut st = get_state(&ctx);
-                    let name = p.file_name().and_then(|s| s.to_str()).unwrap_or(&path);
                     let lang_ui = lang_owned.as_str();
                     let pairs = crate::dock::pubgen::ai::BpsGlossary::load(&app.session.prefs.pubgen_glossary_path).prompt_pairs();
-                    apply_ingest_report_to_state_with_lang(&mut st, name, &report, &pairs, lang_ui);
+                    apply_ingest_report_to_state_with_lang(&mut st, &path, &report, &pairs, lang_ui);
                     crate::dock::pubgen::with_state(&ctx, |pubgen_st| {
                         if let Some(cov_card) = st.cards.iter().find(|c| c.kind == CardKind::Cover) {
                             sync_card_to_pubgen_state(cov_card, &st, pubgen_st);
@@ -444,71 +442,20 @@ fn render_margin_stepper(ui: &mut Ui, label: &str, val: &mut u32, t: &Tokens, la
 pub(super) fn render_center_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t: &Tokens, lang: &str) {
     ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
 
-    // Section title & QA Preflight Row (clean, compact, no huge header/footer preview block)
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(crate::i18n::tr(lang, "Execution & Verification")).font(semibold(12.0)).color(t.text_strong));
-        ui.add_space(16.0);
-        ui.label(RichText::new(crate::i18n::tr(lang, "QA Preflight Checklist")).font(semibold(11.0)).color(t.text_strong));
-
-        if ui
-            .add(
-                egui::Button::new(RichText::new(crate::i18n::tr(lang, "Run QA Audit")).font(FontId::proportional(11.0)).color(t.text))
-                    .corner_radius(CornerRadius::same(t.radius)),
-            )
-            .on_hover_text(crate::i18n::tr(lang, "Run QA Audit"))
-            .clicked()
-        {
-            let now = format_now();
-            let issues = run_workspace_qa_audit(state);
-            state.last_qa_clean = issues.is_empty();
-            if issues.is_empty() {
-                state
-                    .execution_log
-                    .push(format!("[{now}] {}", crate::i18n::tr(lang, "QA audit finished: 0 errors, 0 warnings. Print standard passed.")));
-                state.status_message = Some((crate::i18n::tr(lang, "QA audit passed (0 issues)").to_string(), true));
-            } else {
-                let count = issues.len();
-                state.execution_log.push(format!("[{now}] QA audit found {count} issue(s):"));
-                for issue in issues.iter().take(10) {
-                    state.execution_log.push(format!("  • {issue}"));
-                }
-                if count > 10 {
-                    state.execution_log.push(format!("  … and {} more issue(s).", count - 10));
-                }
-                state.status_message = Some((format!("QA audit found {count} issue(s) — see Execution Log"), false));
-            }
-        }
-
-        if let Some(pdf) = state.last_output_pdf.clone()
-            && ui
-                .add(
-                    egui::Button::new(RichText::new(crate::i18n::tr(lang, "View Latest PDF")).font(FontId::proportional(11.0)).color(t.accent))
-                        .corner_radius(CornerRadius::same(t.radius)),
-                )
-                .on_hover_text(crate::i18n::tr(lang, "Open {path}").replace("{path}", &pdf))
-                .clicked()
-        {
-            let now = format_now();
-            match open_local_pdf(&pdf) {
-                Ok(()) => {
-                    state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Opening release file: {path}").replace("{path}", &pdf)));
-                    state.status_message = Some((crate::i18n::tr(lang, "Opened PDF file").to_string(), true));
-                }
-                Err(err) => {
-                    state.execution_log.push(format!("[{now}] {err}"));
-                    state.status_message = Some((err, false));
-                }
-            }
-        }
-
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if state.last_qa_clean {
-                ui.label(RichText::new(format!("● {}", crate::i18n::tr(lang, "Clean (QA Fit 100%)"))).font(semibold(11.0)).color(t.success));
-            } else {
-                ui.label(RichText::new(format!("● {}", crate::i18n::tr(lang, "Issues Detected"))).font(semibold(11.0)).color(t.danger));
-            }
+    // Section title & QA Preflight Row (wraps gracefully on narrower screens so QA status stays visible)
+    if ui.available_width() >= 680.0 {
+        ui.horizontal(|ui| {
+            render_center_header_actions(ui, state, t, lang);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                render_qa_status_badge(ui, state.last_qa_clean, t, lang);
+            });
         });
-    });
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            render_center_header_actions(ui, state, t, lang);
+            render_qa_status_badge(ui, state.last_qa_clean, t, lang);
+        });
+    }
 
     // 3. Tab Selector Bar
     ui.horizontal(|ui| {
@@ -536,10 +483,6 @@ pub(super) fn render_center_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut 
     // 4. Tab Content Area
     match state.center_tab {
         OrchestratorTab::StrukturHalaman => {
-            let count_str = state.cards.len().to_string();
-            let content_list_label = crate::i18n::tr(lang, "Publication Content List ({count} items)").replace("{count}", &count_str);
-            ui.label(RichText::new(content_list_label).font(semibold(11.5)).color(t.text_dim));
-
             render_card_grid(app, ui, state, t, lang);
         }
         OrchestratorTab::VisualLivePreview => {
@@ -547,6 +490,71 @@ pub(super) fn render_center_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut 
         }
         OrchestratorTab::LogEksekusi => {
             render_log_eksekusi(app, ui, state, t);
+        }
+    }
+}
+
+fn render_qa_status_badge(ui: &mut Ui, last_qa_clean: bool, t: &Tokens, lang: &str) {
+    if last_qa_clean {
+        ui.label(RichText::new(format!("● {}", crate::i18n::tr(lang, "Clean (QA Fit 100%)"))).font(semibold(11.0)).color(t.success));
+    } else {
+        ui.label(RichText::new(format!("● {}", crate::i18n::tr(lang, "Issues Detected"))).font(semibold(11.0)).color(t.danger));
+    }
+}
+
+fn render_center_header_actions(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t: &Tokens, lang: &str) {
+    ui.label(RichText::new(crate::i18n::tr(lang, "Execution & Verification")).font(semibold(12.0)).color(t.text_strong));
+    ui.add_space(16.0);
+    ui.label(RichText::new(crate::i18n::tr(lang, "QA Preflight Checklist")).font(semibold(11.0)).color(t.text_strong));
+
+    if ui
+        .add(
+            egui::Button::new(RichText::new(crate::i18n::tr(lang, "Run QA Audit")).font(FontId::proportional(11.0)).color(t.text))
+                .corner_radius(CornerRadius::same(t.radius)),
+        )
+        .on_hover_text(crate::i18n::tr(lang, "Run QA Audit"))
+        .clicked()
+    {
+        let now = format_now();
+        let issues = run_workspace_qa_audit(state);
+        state.last_qa_clean = issues.is_empty();
+        if issues.is_empty() {
+            state
+                .execution_log
+                .push(format!("[{now}] {}", crate::i18n::tr(lang, "QA audit finished: 0 errors, 0 warnings. Print standard passed.")));
+            state.status_message = Some((crate::i18n::tr(lang, "QA audit passed (0 issues)").to_string(), true));
+        } else {
+            let count = issues.len();
+            state.execution_log.push(format!("[{now}] QA audit found {count} issue(s):"));
+            for issue in issues.iter().take(10) {
+                state.execution_log.push(format!("  • {issue}"));
+            }
+            if count > 10 {
+                state.execution_log.push(format!("  … and {} more issue(s).", count - 10));
+            }
+            state.status_message = Some((format!("QA audit found {count} issue(s) — see Execution Log"), false));
+        }
+    }
+
+    if let Some(pdf) = state.last_output_pdf.clone()
+        && ui
+            .add(
+                egui::Button::new(RichText::new(crate::i18n::tr(lang, "View Latest PDF")).font(FontId::proportional(11.0)).color(t.accent))
+                    .corner_radius(CornerRadius::same(t.radius)),
+            )
+            .on_hover_text(crate::i18n::tr(lang, "Open {path}").replace("{path}", &pdf))
+            .clicked()
+    {
+        let now = format_now();
+        match open_local_pdf(&pdf) {
+            Ok(()) => {
+                state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Opening release file: {path}").replace("{path}", &pdf)));
+                state.status_message = Some((crate::i18n::tr(lang, "Opened PDF file").to_string(), true));
+            }
+            Err(err) => {
+                state.execution_log.push(format!("[{now}] {err}"));
+                state.status_message = Some((err, false));
+            }
         }
     }
 }
@@ -711,7 +719,7 @@ fn render_card_pagination(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
     }
     let mut page_input = state.card_page + 1;
     ui.horizontal(|ui| {
-        if ui.button(crate::i18n::tr(lang, "Previous")).clicked() {
+        if ui.add_enabled(state.card_page > 0, egui::Button::new(crate::i18n::tr(lang, "Previous"))).clicked() {
             state.card_page = state.card_page.saturating_sub(1);
         }
         ui.label(crate::i18n::tr(lang, "Page"));
@@ -720,24 +728,74 @@ fn render_card_pagination(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
             state.card_page = page_input.saturating_sub(1).min(total_pages - 1);
         }
         ui.label(crate::i18n::tr(lang, "of {total}").replace("{total}", &total_pages.to_string()));
-        if ui.button(crate::i18n::tr(lang, "Next")).clicked() {
+        if ui.add_enabled(state.card_page + 1 < total_pages, egui::Button::new(crate::i18n::tr(lang, "Next"))).clicked() {
             state.card_page = (state.card_page + 1).min(total_pages - 1);
         }
     });
 }
 
 pub(super) fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t: &Tokens, lang: &str) {
+    let outer_w = ui.available_width();
+    let col_count = if state.page_layout_facing || outer_w > 520.0 { 2 } else { 1 };
+    let total_rows = card_grid_total_rows(state.cards.len(), state.page_layout_facing, col_count);
+    let total_pages = total_rows.div_ceil(CARD_PAGE_ROWS).max(1);
+    state.card_page = state.card_page.min(total_pages - 1);
+    let prev_page = state.card_page;
+
+    // Pinned header: content list count + page navigation stay accessible on short screens without scrolling.
+    ui.horizontal_wrapped(|ui| {
+        let count_str = state.cards.len().to_string();
+        let content_list_label = crate::i18n::tr(lang, "Publication Content List ({count} items)").replace("{count}", &count_str);
+        ui.label(RichText::new(content_list_label).font(semibold(11.5)).color(t.text_dim));
+        if total_pages > 1 {
+            ui.add_space(12.0);
+            render_card_pagination(ui, state, total_pages, lang);
+        }
+    });
+
+    let page_changed = state.card_page != prev_page;
+    let (start_row, end_row) = card_grid_page_rows(total_rows, state.card_page);
+
+    // Reserve space for the bottom action bar so it remains visible even when the viewport is short.
+    let footer_reserve = if outer_w < 460.0 { 76.0 } else { 46.0 };
+    let scroll_max_h = (ui.available_height() - footer_reserve).max(80.0);
+    let mut clicked_edit_idx = None;
+
+    let mut scroll = ScrollArea::vertical().id_salt("pubgen_center_cards_scroll").max_height(scroll_max_h).auto_shrink([false, true]);
+    if page_changed {
+        scroll = scroll.vertical_scroll_offset(0.0);
+    }
+    scroll.show(ui, |ui| {
+        clicked_edit_idx = render_card_grid_rows(ui, state, t, lang, col_count, start_row, end_row);
+    });
+
+    // Bottom Action Bar pinned outside the scroll area:
+    // Add Card: [Paragraph v] [+ Add New Page] [+ Add New Object]
+    ui.add_space(4.0);
+    ui.separator();
+    ui.add_space(2.0);
+    render_card_action_bar(ui, state, t, lang);
+
+    if let Some(idx) = clicked_edit_idx {
+        state.editing_card_idx = Some(idx);
+    }
+}
+
+fn render_card_grid_rows(
+    ui: &mut Ui,
+    state: &OrchestratorWorkspaceState,
+    t: &Tokens,
+    lang: &str,
+    col_count: usize,
+    start_row: usize,
+    end_row: usize,
+) -> Option<usize> {
     let avail_w = ui.available_width();
     let gap = 8.0f32;
     let mut clicked_edit_idx = None;
     let visible_window = ui.clip_rect().expand2(vec2(0.0, 100.0));
     let cover_quota = crate::dock::pubgen::with_state(ui.ctx(), |st| st.cover_quota_covers);
     let editing_idx = state.editing_card_idx;
-    let col_count = if state.page_layout_facing || avail_w > 520.0 { 2 } else { 1 };
-    let total_rows = card_grid_total_rows(state.cards.len(), state.page_layout_facing, col_count);
-    let total_pages = total_rows.div_ceil(CARD_PAGE_ROWS).max(1);
-    state.card_page = state.card_page.min(total_pages - 1);
-    let (start_row, end_row) = card_grid_page_rows(total_rows, state.card_page);
 
     if state.page_layout_facing {
         // FACING PAGES SPREADS LAYOUT (InDesign parity - Image #3)
@@ -858,18 +916,7 @@ pub(super) fn render_card_grid(_app: &mut DesignApp, ui: &mut Ui, state: &mut Or
         }
     }
 
-    render_card_pagination(ui, state, total_pages, lang);
-
-    // Bottom Action Bar from Image #3:
-    // Tambah Kartu: [Paragraf v] [+ Tambah Halaman Baru] [+ Tambah Objek Baru]
-    ui.add_space(6.0);
-    ui.separator();
-    ui.add_space(4.0);
-    render_card_action_bar(ui, state, t, lang);
-
-    if let Some(idx) = clicked_edit_idx {
-        state.editing_card_idx = Some(idx);
-    }
+    clicked_edit_idx
 }
 
 /// Horizontal text width inside a page card, beside the 34px thumbnail
@@ -1028,8 +1075,8 @@ fn render_facing_card(ui: &mut Ui, ctx: &FacingCardCtx<'_>, t: &Tokens) -> Optio
 }
 
 fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t: &Tokens, lang: &str) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
 
         ui.label(RichText::new(crate::i18n::tr(lang, "Add Card:")).font(semibold(11.0)).color(t.text_dim));
 
@@ -1665,7 +1712,23 @@ pub fn refresh_detected_slots(state: &mut OrchestratorWorkspaceState) {
 
 pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t: &Tokens, lang: &str) {
     ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
+    if ui.available_height() < 420.0 {
+        ScrollArea::vertical().id_salt("pubgen_right_panel_outer_scroll").auto_shrink([false, false]).show(ui, |ui| {
+            render_right_panel_body(app, ui, state, t, lang, Some(180.0));
+        });
+    } else {
+        render_right_panel_body(app, ui, state, t, lang, None);
+    }
+}
 
+fn render_right_panel_body(
+    app: &mut DesignApp,
+    ui: &mut Ui,
+    state: &mut OrchestratorWorkspaceState,
+    t: &Tokens,
+    lang: &str,
+    slots_max_h: Option<f32>,
+) {
     // Section title
     ui.label(RichText::new(crate::i18n::tr(lang, "Profile & Execution")).font(semibold(12.0)).color(t.text_strong));
 
@@ -1919,7 +1982,11 @@ pub(super) fn render_right_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut O
         refresh_detected_slots(state);
     }
 
-    ScrollArea::vertical().id_salt("pubgen_right_slots_scroll").auto_shrink([false, false]).show(ui, |ui| {
+    let mut slots_scroll = ScrollArea::vertical().id_salt("pubgen_right_slots_scroll").auto_shrink([false, false]);
+    if let Some(max_h) = slots_max_h {
+        slots_scroll = slots_scroll.max_height(max_h);
+    }
+    slots_scroll.show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
 
         if state.slots.is_empty() {

@@ -781,50 +781,52 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     let (right_w, divider_w) = dock_width(total_width, state.right_dock_expanded, state.right_dock_w);
     let center_w = (total_width - right_w - divider_w).max(100.0);
 
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    let (full_rect, _) = ui.allocate_exact_size(vec2(total_width, total_height), Sense::hover());
+    let center_rect = Rect::from_min_size(full_rect.min, vec2(center_w, total_height));
+    let divider_rect = Rect::from_min_size(pos2(center_rect.max.x, full_rect.min.y), vec2(divider_w, total_height));
+    let right_rect = Rect::from_min_size(pos2(divider_rect.max.x, full_rect.min.y), vec2(right_w, total_height));
 
-        // 1. CENTER PANEL: "Eksekusi & Verifikasi" (occupies the main canvas area)
-        ui.allocate_ui_with_layout(vec2(center_w, total_height), Layout::top_down(Align::Min), |ui| {
-            ui.set_clip_rect(Rect::from_min_size(avail_rect.min, vec2(center_w, total_height)));
-            egui::Frame::NONE.fill(t.pasteboard).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
-                let inner_w = (center_w - 28.0).max(100.0);
-                let inner_h = (total_height - 20.0).max(100.0);
-                ui.set_width(inner_w);
-                ui.set_max_width(inner_w);
-                ui.set_height(inner_h);
-                ui.vertical(|ui| {
-                    render_center_panel(app, ui, &mut state, &t, &lang);
-                });
+    // 1. CENTER PANEL: "Eksekusi & Verifikasi" (occupies the main canvas area)
+    ui.scope_builder(egui::UiBuilder::new().max_rect(center_rect).layout(Layout::top_down(Align::Min)), |ui| {
+        ui.set_clip_rect(center_rect.intersect(ui.clip_rect()));
+        egui::Frame::NONE.fill(t.pasteboard).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
+            let inner_w = (center_w - 28.0).max(100.0);
+            let inner_h = (total_height - 20.0).max(100.0);
+            ui.set_width(inner_w);
+            ui.set_max_width(inner_w);
+            ui.set_height(inner_h);
+            ui.set_max_height(inner_h);
+            ui.vertical(|ui| {
+                render_center_panel(app, ui, &mut state, &t, &lang);
             });
         });
+    });
 
-        // 2. RIGHT DOCK PANEL: Tab 1 (Sumber & Konten) + Tab 2 (Profil, Slot & Eksekusi)
-        let right_pos = pos2(avail_rect.min.x + center_w + divider_w, avail_rect.min.y);
-
-        // Divider: drag to resize the dock, like DesignCraft's panel splitter.
-        if state.right_dock_expanded && divider_w > 0.0 {
-            let (divider_rect, divider_resp) = ui.allocate_exact_size(vec2(divider_w, total_height), Sense::drag());
-            divider_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(&lang, "Resize panels")));
-            let active = divider_resp.hovered() || divider_resp.dragged();
-            ui.painter().rect_filled(divider_rect, CornerRadius::ZERO, if active { t.accent } else { t.border });
-            if divider_resp.dragged() {
-                state.right_dock_w = dock_width(total_width, true, state.right_dock_w - divider_resp.drag_delta().x).0;
-            }
-            divider_resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+    // 2. Divider: drag to resize the dock, like DesignCraft's panel splitter.
+    if state.right_dock_expanded && divider_w > 0.0 {
+        let divider_resp = ui.interact(divider_rect, ui.scope_id().with("orch_right_dock_divider"), Sense::drag());
+        divider_resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(&lang, "Resize panels")));
+        let active = divider_resp.hovered() || divider_resp.dragged();
+        ui.painter().rect_filled(divider_rect, CornerRadius::ZERO, if active { t.accent } else { t.border });
+        if divider_resp.dragged() {
+            state.right_dock_w = dock_width(total_width, true, state.right_dock_w - divider_resp.drag_delta().x).0;
         }
-        ui.allocate_ui_with_layout(vec2(right_w, total_height), Layout::top_down(Align::Min), |ui| {
-            ui.set_clip_rect(Rect::from_min_size(right_pos, vec2(right_w, total_height)));
-            egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)).show(ui, |ui| {
-                ui.set_width(right_w);
-                ui.set_max_width(right_w);
-                ui.set_height(total_height);
-                if !state.right_dock_expanded {
-                    render_collapsed_dock(app, ui, &mut state, &t, right_w, total_height, &lang);
-                } else {
-                    render_expanded_dock(app, ui, &mut state, &t, right_w, total_height, &lang);
-                }
-            });
+        divider_resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+    }
+
+    // 3. RIGHT DOCK PANEL: Tab 1 (Sumber & Konten) + Tab 2 (Profil, Slot & Eksekusi)
+    ui.scope_builder(egui::UiBuilder::new().max_rect(right_rect).layout(Layout::top_down(Align::Min)), |ui| {
+        ui.set_clip_rect(right_rect.intersect(ui.clip_rect()));
+        egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)).show(ui, |ui| {
+            ui.set_width(right_w);
+            ui.set_max_width(right_w);
+            ui.set_height(total_height);
+            ui.set_max_height(total_height);
+            if !state.right_dock_expanded {
+                render_collapsed_dock(app, ui, &mut state, &t, right_w, total_height, &lang);
+            } else {
+                render_expanded_dock(app, ui, &mut state, &t, right_w, total_height, &lang);
+            }
         });
     });
 
@@ -1077,6 +1079,7 @@ fn render_expanded_dock(
         ui.set_width(body_w);
         ui.set_max_width(body_w);
         ui.set_height(body_h);
+        ui.set_max_height(body_h);
         match state.right_dock_tab {
             OrchestratorRightTab::SumberKonten => {
                 render_left_panel(app, ui, state, t, lang);
