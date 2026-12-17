@@ -345,8 +345,11 @@ pub fn write_starter_cover_template(dest: &Path, title: &str, agency: &str) -> R
     Ok(())
 }
 
-/// Creates a minimal valid `.designcraft` chapter divider template with `#slot:text:*` tags.
-pub fn write_starter_divider_template(dest: &Path, prefix: &str) -> Result<(), String> {
+fn write_starter_slotted_page(
+    dest: &Path,
+    title: &str,
+    frames: &[([f64; 4], &str, &str, f64)],
+) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create template dir {}: {e}", parent.display()))?;
     }
@@ -360,60 +363,35 @@ pub fn write_starter_divider_template(dest: &Path, prefix: &str) -> Result<(), S
                 "pages": 1,
                 "facingPages": false,
                 "margins": {"top": 54.0, "bottom": 54.0, "left": 54.0, "right": 54.0},
-                "title": "Starter Divider",
+                "title": title,
             }),
         )
-        .map_err(|e| format!("starter divider file.new: {e}"))?;
+        .map_err(|e| format!("starter {title} file.new: {e}"))?;
 
-    let prefix_text = if prefix.trim().is_empty() { "Chapter" } else { prefix.trim() };
-    let word_frame = session
-        .execute(
-            "frame.create",
-            &serde_json::json!({
-                "spread": {"kind": "doc", "index": 0},
-                "rect": [54.0, 200.0, 280.0, 240.0],
-                "content": "text",
-                "text": prefix_text,
-                "caret": false,
-            }),
-        )
-        .map_err(|e| format!("starter divider prefix: {e}"))?;
-    let num_frame = session
-        .execute(
-            "frame.create",
-            &serde_json::json!({
-                "spread": {"kind": "doc", "index": 0},
-                "rect": [54.0, 244.0, 280.0, 310.0],
-                "content": "text",
-                "text": "01",
-                "caret": false,
-            }),
-        )
-        .map_err(|e| format!("starter divider number: {e}"))?;
-    let title_frame = session
-        .execute(
-            "frame.create",
-            &serde_json::json!({
-                "spread": {"kind": "doc", "index": 0},
-                "rect": [54.0, 320.0, 540.0, 440.0],
-                "content": "text",
-                "text": "Chapter Title",
-                "caret": false,
-            }),
-        )
-        .map_err(|e| format!("starter divider title: {e}"))?;
+    let mut created = Vec::with_capacity(frames.len());
+    for &(rect, text, tag, size) in frames {
+        let val = session
+            .execute(
+                "frame.create",
+                &serde_json::json!({
+                    "spread": {"kind": "doc", "index": 0},
+                    "rect": rect,
+                    "content": "text",
+                    "text": text,
+                    "caret": false,
+                }),
+            )
+            .map_err(|e| format!("starter {title} slot {tag}: {e}"))?;
+        created.push((val, tag, size));
+    }
 
     session
         .edit(|doc, _| {
-            for (val, tag, sz) in [
-                (&word_frame, "#slot:text:first_word", 16.0),
-                (&num_frame, "#slot:text:chapter_num", 42.0),
-                (&title_frame, "#slot:text:chapter_title", 24.0),
-            ] {
+            for (val, tag, sz) in &created {
                 if let Some(id) = val.get("id").and_then(serde_json::Value::as_u64)
                     && let Some(it) = doc.item_mut(designcraft_doc::ItemId(id))
                 {
-                    it.label = tag.to_string();
+                    it.label = (*tag).to_string();
                 }
                 if let Some(sid) = val.get("story").and_then(serde_json::Value::as_u64)
                     && let Some(st) = doc.story_mut(designcraft_doc::StoryId(sid))
@@ -421,18 +399,48 @@ pub fn write_starter_divider_template(dest: &Path, prefix: &str) -> Result<(), S
                     let len = st.text.len();
                     st.format_chars(0..len, |f| {
                         f.over.font_style = Some("Bold".into());
-                        f.over.size = Some(sz);
+                        f.over.size = Some(*sz);
                     });
                 }
             }
             Ok(serde_json::Value::Null)
         })
-        .map_err(|e| format!("tag starter divider slots: {e}"))?;
+        .map_err(|e| format!("tag starter {title} slots: {e}"))?;
 
     session
         .execute("file.saveAs", &serde_json::json!({"path": dest.to_string_lossy()}))
-        .map_err(|e| format!("save starter divider {}: {e}", dest.display()))?;
+        .map_err(|e| format!("save starter {title} {}: {e}", dest.display()))?;
     Ok(())
+}
+
+/// Creates a minimal valid `.designcraft` chapter divider template with `#slot:text:*` tags.
+pub fn write_starter_divider_template(dest: &Path, prefix: &str) -> Result<(), String> {
+    let prefix_text = if prefix.trim().is_empty() { "Chapter" } else { prefix.trim() };
+    write_starter_slotted_page(
+        dest,
+        "Starter Divider",
+        &[
+            ([54.0, 200.0, 280.0, 240.0], prefix_text, "#slot:text:first_word", 16.0),
+            ([54.0, 244.0, 280.0, 310.0], "01", "#slot:text:chapter_num", 42.0),
+            ([54.0, 320.0, 540.0, 440.0], "Chapter Title", "#slot:text:chapter_title", 24.0),
+        ],
+    )
+}
+
+/// Creates a minimal valid `.designcraft` inside cover template with `#slot:text:*` tags.
+pub fn write_starter_inside_cover_template(dest: &Path, default_title: &str, author: &str) -> Result<(), String> {
+    let title_text = if default_title.trim().is_empty() { "Publication Title" } else { default_title.trim() };
+    let agency_text = if author.trim().is_empty() { "Institution" } else { author.trim() };
+    write_starter_slotted_page(
+        dest,
+        "Starter Inside Cover",
+        &[
+            ([54.0, 260.0, 540.0, 370.0], title_text, "#slot:text:title", 22.0),
+            ([54.0, 385.0, 540.0, 440.0], "Subtitle / English Title", "#slot:text:subtitle", 13.0),
+            ([54.0, 690.0, 540.0, 725.0], agency_text, "#slot:text:agency", 12.0),
+            ([54.0, 730.0, 540.0, 760.0], "2026", "#slot:text:year", 11.0),
+        ],
+    )
 }
 
 /// Scaffolds a fresh valid add-on directory ready for customization, checking, preview, and packing.

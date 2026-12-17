@@ -180,6 +180,17 @@ pub struct AddonThemePreset {
     pub dark: String,
 }
 
+/// Picks the theme preset matching `preferred` (case-insensitive name), or falls back to the first entry.
+pub fn resolve_theme_preset<'a>(themes: &'a [AddonThemePreset], preferred: &str) -> Option<&'a AddonThemePreset> {
+    let pref = preferred.trim();
+    if !pref.is_empty()
+        && let Some(matched) = themes.iter().find(|t| t.name.trim().eq_ignore_ascii_case(pref))
+    {
+        return Some(matched);
+    }
+    themes.first()
+}
+
 /// One AI cover style preset contributed by an add-on's `ai_cover_presets.json`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AddonAiCoverPreset {
@@ -328,6 +339,8 @@ pub struct AddonContainerSnapshot {
     pub extensions: AddonProfileExtensions,
     #[serde(default)]
     pub blueprint: Option<AddonBlueprint>,
+    #[serde(default)]
+    pub themes: Vec<AddonThemePreset>,
 }
 
 /// A validated add-on loaded from disk (`config_dir/Addons/<id>/`).
@@ -798,6 +811,7 @@ pub fn find_installed_addon(addons_dir: Option<&Path>, id_or_profile: &str) -> O
 pub struct ProfileResolution {
     pub profile: PubgenProfile,
     pub extensions: Option<AddonProfileExtensions>,
+    pub themes: Vec<AddonThemePreset>,
     pub from_installed_addon: bool,
     pub from_snapshot: bool,
     pub fallback_warning: Option<String>,
@@ -824,6 +838,7 @@ pub fn snapshot_from_addon(addon: &InstalledAddon) -> (AddonContainerSnapshot, V
         profile: addon.profile.clone(),
         extensions: addon.extensions.clone(),
         blueprint: addon.blueprint.clone(),
+        themes: addon.themes.clone(),
     };
     let mut templates = Vec::new();
     if let Some(dir_rel) = addon.manifest.templates_dir.as_deref()
@@ -871,6 +886,7 @@ pub fn resolve_profile_with_snapshot(
             return ProfileResolution {
                 profile,
                 extensions: ext,
+                themes: addon.themes,
                 from_installed_addon: true,
                 from_snapshot: false,
                 fallback_warning: None,
@@ -885,6 +901,7 @@ pub fn resolve_profile_with_snapshot(
         return ProfileResolution {
             profile: profile.clone(),
             extensions: non_empty_extensions(&snap.extensions).or_else(|| builtin_addon_extensions(clean)),
+            themes: snap.themes.clone(),
             from_installed_addon: false,
             from_snapshot: true,
             fallback_warning: None,
@@ -895,6 +912,7 @@ pub fn resolve_profile_with_snapshot(
             return ProfileResolution {
                 profile: p,
                 extensions: builtin_addon_extensions(clean),
+                themes: Vec::new(),
                 from_installed_addon: false,
                 from_snapshot: false,
                 fallback_warning: None,
@@ -905,6 +923,7 @@ pub fn resolve_profile_with_snapshot(
         return ProfileResolution {
             profile: crate::profiles::ProfileManager::default_profile(),
             extensions: builtin_addon_extensions(clean),
+            themes: Vec::new(),
             from_installed_addon: false,
             from_snapshot: false,
             fallback_warning: None,
@@ -913,6 +932,7 @@ pub fn resolve_profile_with_snapshot(
     ProfileResolution {
         profile: crate::profiles::ProfileManager::default_profile(),
         extensions: builtin_addon_extensions("bps_dda"),
+        themes: Vec::new(),
         from_installed_addon: false,
         from_snapshot: false,
         fallback_warning: Some(format!(

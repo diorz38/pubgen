@@ -1363,6 +1363,17 @@ fn emit_bilingual_notes(
 }
 
 /// Renders a table card using an explicit `PubgenProfile` and optional add-on extensions.
+fn is_dark_hex(hex: &str) -> bool {
+    let s = hex.trim().trim_start_matches('#');
+    if s.len() != 6 {
+        return true;
+    }
+    let Ok(r) = u8::from_str_radix(&s[0..2], 16) else { return true };
+    let Ok(g) = u8::from_str_radix(&s[2..4], 16) else { return true };
+    let Ok(b) = u8::from_str_radix(&s[4..6], 16) else { return true };
+    (0.2126 * f64::from(r) + 0.7152 * f64::from(g) + 0.0722 * f64::from(b)) / 255.0 < 0.55
+}
+
 pub(crate) fn emit_table_card_with_profile(
     host: &mut dyn CompileHost,
     project: &OpenedProject,
@@ -1370,6 +1381,7 @@ pub(crate) fn emit_table_card_with_profile(
     bytes: &[u8],
     rich_profile: &pubgen_core::profiles::PubgenProfile,
     addon_ext: Option<&pubgen_core::addons::AddonProfileExtensions>,
+    themes: &[pubgen_core::addons::AddonThemePreset],
 ) -> Result<(), Fault> {
     let profile_id = project.metadata.profile_id.as_str();
     let is_brs = profile_id == "bps_brs";
@@ -1485,11 +1497,18 @@ pub(crate) fn emit_table_card_with_profile(
             .and_then(parse_table_color_theme);
         let has_explicit_theme = explicit_theme.is_some();
         let horizontal_rules_only = !has_explicit_theme && !is_brs && rich_profile.table_styling.horizontal_rules_only;
+        let pal = rich_profile.table_styling.default_theme_palette.trim();
         let theme = explicit_theme
+            .or_else(|| (!pal.is_empty()).then_some(pal).and_then(parse_table_color_theme))
             .or_else(|| {
-                (!rich_profile.table_styling.default_theme_palette.trim().is_empty())
-                    .then_some(rich_profile.table_styling.default_theme_palette.as_str())
-                    .and_then(parse_table_color_theme)
+                pubgen_core::addons::resolve_theme_preset(themes, pal).map(|preset| TableColorTheme {
+                    header_footer: preset.primary.clone(),
+                    row_number: preset.accent.clone(),
+                    header_text_color: Some(if is_dark_hex(&preset.primary) { "[Paper]" } else { "[Black]" }.into()),
+                    data_odd_fill: None,
+                    data_even_fill: None,
+                    font_size_delta: None,
+                })
             })
             .unwrap_or_else(|| if is_brs { TableColorTheme::brs6() } else { TableColorTheme::new("#FFCB56", "#FFE9A9") });
 

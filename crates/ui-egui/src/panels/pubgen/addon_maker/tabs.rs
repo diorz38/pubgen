@@ -405,6 +405,9 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
         if ui.button("Generate Starter Divider").clicked() {
             draft.generate_starter_divider_in_dir();
         }
+        if ui.button("Generate Starter Inside Cover").clicked() {
+            draft.generate_starter_inside_cover_in_dir();
+        }
         if let Some(dir) = draft.work_dir.clone()
             && ui.button("Refresh Templates").clicked()
         {
@@ -424,6 +427,15 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
             let _ = app.ask_open("designcraft", Bound::App, move |_app, path| {
                 if let Ok(mut guard) = shared_ref.lock() {
                     guard.import_divider_template(&PathBuf::from(path));
+                }
+                Ok(serde_json::Value::Null)
+            });
+        }
+        if ui.button("Import Inside Cover .designcraft...").clicked() {
+            let shared_ref = Arc::clone(shared);
+            let _ = app.ask_open("designcraft", Bound::App, move |_app, path| {
+                if let Ok(mut guard) = shared_ref.lock() {
+                    guard.import_front_matter_template(&PathBuf::from(path));
                 }
                 Ok(serde_json::Value::Null)
             });
@@ -466,7 +478,20 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
             });
         }
     }
+    if !draft.front_templates.is_empty() {
+        ui.add_space(4.0);
+        for (name, path) in &draft.front_templates {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("Front Matter: {name}")).strong());
+                ui.label(RichText::new(path.display().to_string()).color(t.text_dim));
+                if ui.button("Edit in DesignCraft").clicked() {
+                    edit_in_dc = Some(path.clone());
+                }
+            });
+        }
+    }
     if let Some(tpl_path) = edit_in_dc {
+        draft.was_editing_in_dc = true;
         let _ = app.open_file("file.open", serde_json::json!({ "path": tpl_path.to_string_lossy() }));
         crate::menus::pubgen_bar::set_studio_mode(ui.ctx(), crate::menus::pubgen_bar::StudioMode::DesignCraft);
     }

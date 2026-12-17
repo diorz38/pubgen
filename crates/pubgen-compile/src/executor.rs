@@ -107,6 +107,7 @@ pub fn execute_project_with_addons(
     let resolution = resolve_profile_with_snapshot(addons_dir, project.content.addon_snapshot.as_ref(), &metadata.profile_id);
     let rich_profile = resolution.profile;
     let addon_ext = resolution.extensions;
+    let addon_themes = resolution.themes;
     let has_addon_profile = resolution.from_installed_addon || resolution.from_snapshot;
 
     let legacy_profile = ProfileService::resolve(&metadata.profile_id).unwrap_or_else(|| ProfileService::for_id(ProfileId::BpsBrs));
@@ -236,6 +237,7 @@ pub fn execute_project_with_addons(
             addons_dir,
             rich_profile: &rich_profile,
             addon_ext: addon_ext.as_ref(),
+            themes: &addon_themes,
             brs_point_applied: &mut brs_point_applied,
             h2_counter: &mut brs_h2_counter,
         };
@@ -270,6 +272,7 @@ pub fn execute_project_with_addons(
     let hf_targets = HeaderFooterTargets {
         rich_profile: &rich_profile,
         addon_ext: addon_ext.as_ref(),
+        themes: &addon_themes,
         addons_dir,
         stage,
         facing_pages,
@@ -286,6 +289,7 @@ struct RenderCtx<'a> {
     addons_dir: Option<&'a Path>,
     rich_profile: &'a PubgenProfile,
     addon_ext: Option<&'a AddonProfileExtensions>,
+    themes: &'a [pubgen_core::addons::AddonThemePreset],
     brs_point_applied: &'a mut bool,
     h2_counter: &'a mut usize,
 }
@@ -339,7 +343,7 @@ fn apply_sections_and_tocs(
     for (toc_page, toc_card) in pending_tocs {
         let target_page = toc_page + toc_page_shift;
         resolved_toc_pages.push((target_page, toc_card));
-        match toc(host, project, toc_card, target_page, !multi_toc) {
+        match toc(host, project, &rich_profile.nomenclature, toc_card, target_page, !multi_toc) {
             Ok(pages_added) if pages_added > 0 => {
                 toc_page_shift += pages_added;
                 for (_, start) in chapter_starts.iter_mut() {
@@ -366,7 +370,7 @@ fn apply_sections_and_tocs(
         let mut pass2_shift = 0usize;
         for (target_page, toc_card) in resolved_toc_pages {
             let shifted_page = target_page + pass2_shift;
-            match toc(host, project, toc_card, shifted_page, true) {
+            match toc(host, project, &rich_profile.nomenclature, toc_card, shifted_page, true) {
                 Ok(added2) if added2 > 0 => {
                     pass2_shift += added2;
                     for (_, start) in chapter_starts.iter_mut() {
@@ -388,6 +392,7 @@ fn apply_sections_and_tocs(
 struct HeaderFooterTargets<'a> {
     rich_profile: &'a PubgenProfile,
     addon_ext: Option<&'a AddonProfileExtensions>,
+    themes: &'a [pubgen_core::addons::AddonThemePreset],
     addons_dir: Option<&'a Path>,
     stage: &'a StagedProject,
     facing_pages: bool,
@@ -526,7 +531,7 @@ fn apply_back_cover_and_headers(
     mut pages: usize,
     outcome: &mut ExecOutcome,
 ) -> usize {
-    let HeaderFooterTargets { rich_profile, addon_ext, addons_dir, stage, facing_pages, multiple_chapters, first_body_page } = targets;
+    let HeaderFooterTargets { rich_profile, addon_ext, themes, addons_dir, stage, facing_pages, multiple_chapters, first_body_page } = targets;
     let has_explicit_back_cover = metadata.cards.iter().any(|c| {
         c.id.eq_ignore_ascii_case("BCV")
             || c.settings.get("role").and_then(Value::as_str).is_some_and(|r| r.eq_ignore_ascii_case("back_cover"))
@@ -635,8 +640,16 @@ fn apply_back_cover_and_headers(
                     "right": expand_addon_hf_text(&hf_spec.header_right, title_for_expand, title_en_str, &year_str, &nopub_line, &dda_footer),
                 });
             }
+            if !is_dda
+                && !is_brs
+                && !preset.eq_ignore_ascii_case("hf-bps-general")
+            {
+                attach_addon_hf_colors(&mut params, themes, &rich_profile.table_styling.default_theme_palette);
+            }
             if let Err(err) = run(host, "layout.headerFooter.apply", params) {
                 outcome.warnings.push(format!("headerFooter: {err}"));
+            } else if !is_brs && !is_dda {
+                apply_hf_typography(host, hf_spec);
             }
         }
         clear_cover_and_spacer_parents(host, has_back_cover, hf_start, outcome);
@@ -668,6 +681,12 @@ fn apply_back_cover_and_headers(
                     "footerRule": false,
                     "topAccentBar": false,
                 });
+            }
+            if !is_dda_preset
+                && !preset.eq_ignore_ascii_case("hf-brs")
+                && !preset.eq_ignore_ascii_case("hf-bps-general")
+            {
+                attach_addon_hf_colors(&mut params, themes, &rich_profile.table_styling.default_theme_palette);
             }
             if let Err(err) = run(host, "layout.headerFooter.apply", params) {
                 outcome.warnings.push(format!("headerFooter: {err}"));
@@ -921,7 +940,17 @@ fn render_card(
                     .map_err(Fault::from)?;
                 return Ok(());
             }
-            if crate::cover::draw_cover_with_addons(host, &project.metadata, card, stage, outcome, ctx.addons_dir)? {
+            let fallback_theme =
+                pubgen_core::addons::resolve_theme_preset(ctx.themes, &ctx.rich_profile.table_styling.default_theme_palette);
+            if crate::cover::draw_cover_with_addons(
+                host,
+                &project.metadata,
+                card,
+                stage,
+                outcome,
+                ctx.addons_dir,
+                fallback_theme,
+            )? {
                 *ctx.brs_point_applied = true;
             }
             let is_multi_chapter = project.metadata.cards.iter().filter(|c| c.kind == CardKind::Divider).count() > 1;
@@ -965,14 +994,15 @@ fn render_card(
                         apply_addon_narrative_typography(host, en_sid, ctx.addon_ext, ctx.h2_counter)?;
                     }
                 } else {
-                    place_bilingual_chapter_narrative(host, project, card, &bytes, &name, &en_bytes, &en_name)
+                    place_bilingual_chapter_narrative(host, project, card, (&bytes, &name), (&en_bytes, &en_name), ctx.addon_ext, ctx.h2_counter)
                         .map_err(|e| format!("{name}: {e}"))?;
                 }
             } else if card.id.eq_ignore_ascii_case("B01") {
                 place_b01_page(host, stage, &bytes, &name, "KATA PENGANTAR")
                     .map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))?;
             } else if !chapter_starts.is_empty() {
-                place_single_chapter_narrative(host, project, card, &bytes, &name, ctx.addon_ext).map_err(|e| format!("{name}: {e}"))?;
+                place_single_chapter_narrative(host, project, card, &bytes, &name, ctx.addon_ext, ctx.h2_counter)
+                    .map_err(|e| format!("{name}: {e}"))?;
             } else if *ctx.brs_point_applied || (card.scope == CardScope::NewObject && ctx.addon_ext.is_some()) {
                 place_flowing_narrative(host, project, card, &bytes, &name, ctx.addon_ext, ctx.h2_counter)
                     .map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))?;
@@ -1024,7 +1054,7 @@ fn render_card(
         }
         CardKind::Table => {
             let bytes = table_csv(project, stage, card).map_err(Fault::input)?;
-            crate::table::emit_table_card_with_profile(host, project, card, &bytes, ctx.rich_profile, ctx.addon_ext)
+            crate::table::emit_table_card_with_profile(host, project, card, &bytes, ctx.rich_profile, ctx.addon_ext, ctx.themes)
         }
         CardKind::Toc => Ok(()),
         CardKind::Chart | CardKind::MapChart => chart(host, project, stage, card, ctx.rich_profile, ctx.addon_ext.is_some()),
@@ -1711,7 +1741,14 @@ fn wrap_paragraph_toc_title(clean_title: &str, max_line_w: f64) -> String {
     lines.join("\u{2028}")
 }
 
-fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCard, page: usize, add_cont_headers: bool) -> Result<usize, String> {
+fn toc(
+    host: &mut dyn CompileHost,
+    project: &OpenedProject,
+    nomenclature: &pubgen_core::profiles::ProfileNomenclature,
+    card: &PublicationCard,
+    page: usize,
+    add_cont_headers: bool,
+) -> Result<usize, String> {
     let toc_style = card.settings.get("toc_style").and_then(Value::as_str).unwrap_or("");
     let title_lower = card.title.to_ascii_lowercase();
     let is_table_toc = card.id.eq_ignore_ascii_case("TCT")
@@ -1724,7 +1761,22 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
         || title_lower.contains("daftar grafik")
         || title_lower.contains("list of figure")
         || title_lower.contains("list of chart");
-    let title = if card.title.trim().is_empty() { "Daftar Isi".to_string() } else { card.title.clone() };
+    let title = if card.title.trim().is_empty() {
+        let fallback = if is_table_toc {
+            &nomenclature.list_tables_title
+        } else if is_chart_toc {
+            &nomenclature.list_charts_title
+        } else {
+            &nomenclature.toc_title
+        };
+        if fallback.trim().is_empty() {
+            "Daftar Isi".to_string()
+        } else {
+            fallback.trim().to_string()
+        }
+    } else {
+        card.title.clone()
+    };
     let bilingual = project.metadata.language == Language::IdEn;
     let include_self = card.settings.get("toc_include_self").and_then(Value::as_bool).unwrap_or(false);
     let toc_params = if is_table_toc {
@@ -2391,10 +2443,14 @@ fn place_single_chapter_narrative(
     bytes: &[u8],
     name: &str,
     addon_ext: Option<&AddonProfileExtensions>,
+    h2_counter: &mut usize,
 ) -> Result<(), String> {
     let rect = emit_chapter_heading_block(host, card)?;
     let id_sid = place_bytes_in_rect_returning_story(host, bytes, name, rect, false)?;
     apply_fragment_para_styles(host, project, id_sid, &card.id, false)?;
+    if !project.metadata.profile_id.eq_ignore_ascii_case("bps_dda") {
+        apply_addon_narrative_typography(host, id_sid, addon_ext, h2_counter)?;
+    }
     let cols = story_columns(addon_ext);
     apply_story_columns(host, id_sid, cols)?;
     flow_story_overset(host, id_sid, cols, false)?;
@@ -2405,11 +2461,13 @@ fn place_bilingual_chapter_narrative(
     host: &mut dyn CompileHost,
     project: &OpenedProject,
     card: &PublicationCard,
-    id_bytes: &[u8],
-    id_name: &str,
-    en_bytes: &[u8],
-    en_name: &str,
+    id_doc: (&[u8], &str),
+    en_doc: (&[u8], &str),
+    addon_ext: Option<&AddonProfileExtensions>,
+    h2_counter: &mut usize,
 ) -> Result<(), String> {
+    let (id_bytes, id_name) = id_doc;
+    let (en_bytes, en_name) = en_doc;
     let rect = emit_chapter_heading_block(host, card)?;
     let mid = (rect[0] + rect[2]) * 0.5;
     let left_rect = [rect[0], rect[1], (mid - 6.0).max(rect[0] + 40.0), rect[3]];
@@ -2418,6 +2476,10 @@ fn place_bilingual_chapter_narrative(
     apply_fragment_para_styles(host, project, id_sid, &card.id, false)?;
     let en_sid = place_bytes_in_rect_returning_story(host, en_bytes, en_name, right_rect, true)?;
     apply_fragment_para_styles(host, project, en_sid, &card.id, true)?;
+    if !project.metadata.profile_id.eq_ignore_ascii_case("bps_dda") {
+        apply_addon_narrative_typography(host, id_sid, addon_ext, h2_counter)?;
+        apply_addon_narrative_typography(host, en_sid, addon_ext, h2_counter)?;
+    }
 
     for _ in 0..16 {
         let (id_over, en_over) = host
@@ -3003,6 +3065,70 @@ pub(crate) fn resolve_available_font(scope: u32, preferred: &str) -> String {
         }
     }
     designcraft_fonts::DEFAULT_FAMILY.to_string()
+}
+
+fn attach_addon_hf_colors(params: &mut Value, themes: &[pubgen_core::addons::AddonThemePreset], default_palette: &str) {
+    if let Some(th) = pubgen_core::addons::resolve_theme_preset(themes, default_palette) {
+        params["colors"] = json!({
+            "primary": th.primary,
+            "accent": th.accent,
+            "dark": th.dark,
+            "ruleColor": th.primary,
+            "textColor": th.dark,
+        });
+    }
+}
+
+fn apply_hf_typography(host: &mut dyn CompileHost, hf_spec: &pubgen_core::addons::HeaderFooterSpec) {
+    let resolved_font = hf_spec
+        .font_family
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|f| resolve_font_for_host(host, f));
+    let font_size = hf_spec.font_size_pt.filter(|sz| *sz > 1.0);
+    if resolved_font.is_none() && font_size.is_none() {
+        return;
+    }
+    let Some(session) = host.session_mut() else {
+        return;
+    };
+    let _ = session.edit(|doc, _| {
+        let Some(parent_idx) = doc.header_footer.as_ref().and_then(|hf| hf.parent).and_then(|pid| doc.parent_index(pid)) else {
+            return Ok(Value::Null);
+        };
+        let story_ids: Vec<designcraft_doc::StoryId> = doc
+            .parents
+            .get(parent_idx)
+            .map(|sp| {
+                sp.items
+                    .iter()
+                    .filter_map(|it| match &it.content {
+                        designcraft_doc::Content::Text(tf) => Some(tf.story),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for sid in story_ids {
+            if let Some(story) = doc.story_mut(sid) {
+                let len = story.text.len();
+                if len == 0 {
+                    continue;
+                }
+                story.format_chars(0..len, |f| {
+                    if let Some(ref fam) = resolved_font {
+                        f.over.font_family = Some(fam.clone());
+                    }
+                    if let Some(sz) = font_size {
+                        f.over.size = Some(sz);
+                    }
+                });
+                story.rev = story.rev.wrapping_add(1);
+            }
+        }
+        Ok(Value::Null)
+    });
 }
 
 pub(crate) fn resolve_font_for_host(host: &dyn CompileHost, preferred: &str) -> String {

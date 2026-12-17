@@ -35,6 +35,13 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
         return;
     };
 
+    if draft.was_editing_in_dc {
+        draft.was_editing_in_dc = false;
+        if let Some(dir) = draft.work_dir.clone() {
+            draft.refresh_asset_lists(&dir);
+        }
+    }
+
     if runner.is_running() {
         ui.ctx().request_repaint();
         if let Some(res) = runner.poll() {

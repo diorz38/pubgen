@@ -1329,7 +1329,11 @@ fn non_bps_corporate_report_addon_acceptance_test() {
     hf.footer_single = "Annual Report {year}".into();
     hf.footer_left = "Annual Report {year}".into();
     hf.footer_right = "Annual Report {year}".into();
+    hf.font_size_pt = Some(7.5);
     hf.blank_before_markers = vec!["Chapter 1".into()];
+    if let Some(pl) = ext.paragraph_layout.as_mut() {
+        pl.body_size_pt = Some(10.5);
+    }
     std::fs::write(&ext_path, serde_json::to_string_pretty(&ext).expect("ser ext")).expect("write ext");
 
     // Add a custom back-cover template (`templates/covers/000_back.designcraft`).
@@ -1353,7 +1357,7 @@ fn non_bps_corporate_report_addon_acceptance_test() {
     let mut cov = card("COV", CardKind::Cover, CardScope::NewPage, None, "Annual Cover");
     cov.settings.insert("title".into(), serde_json::json!("Annual Report 2026"));
     cov.settings.insert("year".into(), serde_json::json!("2026"));
-    let toc_card = card("TOC", CardKind::Toc, CardScope::NewPage, None, "Table of Contents");
+    let toc_card = card("TOC", CardKind::Toc, CardScope::NewPage, None, "");
     let mut div = card("DIV_01", CardKind::Divider, CardScope::NewPage, None, "Chapter 1 Financial Overview");
     div.settings.insert("chapter".into(), serde_json::json!("01"));
     let mut r01 = card("R01", CardKind::Narrative, CardScope::NewPage, Some("text/R01.rtf"), "Executive Summary");
@@ -1422,4 +1426,25 @@ fn non_bps_corporate_report_addon_acceptance_test() {
     // Body chapter page (after `Chapter 1` marker, before back cover) must have a running HF master.
     let body_has_master = (2..doc.page_count().saturating_sub(1)).any(|idx| doc.page(idx).is_some_and(|pg| pg.parent.is_some()));
     assert!(body_has_master, "body pages matching `Chapter 1` must receive running header/footer master");
+    // Verify themes.json colors & HF font_size_pt (7.5pt) reached the HF master.
+    let hf_spec = doc.header_footer.as_ref().expect("header_footer");
+    assert_eq!(hf_spec.colors.primary, "#003B73", "HF primary must come from themes.json");
+    let parent_idx = doc.parent_index(hf_spec.parent.expect("hf parent")).expect("parent spread");
+    let hf_has_size = doc.parents[parent_idx].items.iter().any(|it| match &it.content {
+        designcraft_doc::Content::Text(tf) => doc
+            .story(tf.story)
+            .is_some_and(|st| st.chars.iter().any(|r| r.format.over.size.is_some_and(|sz| (sz - 7.5).abs() < 0.05))),
+        _ => false,
+    });
+    assert!(hf_has_size, "HF master story must use hf.font_size_pt = 7.5");
+    // Verify chapter narrative received paragraph_layout.body_size_pt (10.5pt) and TOC used nomenclature.toc_title.
+    let narrative_has_10_5 = doc.stories.values().any(|st| {
+        st.text.contains("Chapter 1 narrative overview")
+            && st.chars.iter().any(|r| r.format.over.size.is_some_and(|sz| (sz - 10.5).abs() < 0.05))
+    });
+    assert!(narrative_has_10_5, "chapter narrative story must apply paragraph_layout.body_size_pt = 10.5");
+    assert!(
+        doc.stories.values().any(|st| st.text.contains("Table of Contents")),
+        "blank TOC title must fall back to nomenclature.toc_title"
+    );
 }

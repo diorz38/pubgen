@@ -252,7 +252,7 @@ pub(crate) fn draw_cover(
     stage: &StagedProject,
     outcome: &mut ExecOutcome,
 ) -> Result<(), String> {
-    let _ = draw_cover_with_addons(host, metadata, card, stage, outcome, None)?;
+    let _ = draw_cover_with_addons(host, metadata, card, stage, outcome, None, None)?;
     Ok(())
 }
 
@@ -326,6 +326,7 @@ pub(crate) fn draw_cover_with_addons(
     stage: &StagedProject,
     outcome: &mut ExecOutcome,
     addons_dir: Option<&Path>,
+    fallback_theme: Option<&pubgen_core::addons::AddonThemePreset>,
 ) -> Result<bool, String> {
     if card.settings.is_empty() {
         draw_plain_cover(host, metadata)?;
@@ -377,9 +378,18 @@ pub(crate) fn draw_cover_with_addons(
         return draw_brs_front_and_point(host, metadata, card, stage, &tpl_file, outcome);
     }
 
-    let primary = setting_str(card, "cover_color_primary").or_else(|| setting_str(card, "primary")).unwrap_or("#0072bc");
-    let accent = setting_str(card, "cover_color_accent").or_else(|| setting_str(card, "accent")).unwrap_or("#f5ab19");
-    let dark = setting_str(card, "cover_color_dark").or_else(|| setting_str(card, "dark")).unwrap_or("#122647");
+    let primary = setting_str(card, "cover_color_primary")
+        .or_else(|| setting_str(card, "primary"))
+        .or_else(|| fallback_theme.map(|t| t.primary.as_str()).filter(|s| !s.trim().is_empty()))
+        .unwrap_or("#0072bc");
+    let accent = setting_str(card, "cover_color_accent")
+        .or_else(|| setting_str(card, "accent"))
+        .or_else(|| fallback_theme.map(|t| t.accent.as_str()).filter(|s| !s.trim().is_empty()))
+        .unwrap_or("#f5ab19");
+    let dark = setting_str(card, "cover_color_dark")
+        .or_else(|| setting_str(card, "dark"))
+        .or_else(|| fallback_theme.map(|t| t.dark.as_str()).filter(|s| !s.trim().is_empty()))
+        .unwrap_or("#122647");
 
     let title = setting_str(card, "title").unwrap_or(metadata.title.as_str());
     let title2 = setting_str(card, "title2")
