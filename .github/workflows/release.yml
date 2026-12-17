@@ -98,8 +98,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { arch: x86_64, runner: ubuntu-22.04, deb: amd64 }
-          - { arch: aarch64, runner: ubuntu-22.04-arm, deb: arm64 }
+          - { arch: x86_64, runner: ubuntu-24.04, deb: amd64 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, deb: arm64 }
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: 0
