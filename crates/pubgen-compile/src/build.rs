@@ -168,7 +168,7 @@ pub fn build_project(container: &Path, opts: &BuildOptions) -> Result<CompileRep
     // refuses before anything is written, so a strict build leaves no half-made output behind.
     if opts.strict && (!errors.is_empty() || !warnings.is_empty()) {
         let mut all = errors;
-        all.extend(warnings);
+        all.extend(warnings.into_iter().map(|warning| format!("warning: {warning}")));
         return Err(BuildError::Preflight(format!("strict: {}", all.join("; "))));
     }
 

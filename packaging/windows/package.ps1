@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Build, sign and package DesignCraft for Windows.
 
@@ -183,8 +183,8 @@ $SettingsReal = @((Join-Path $PSScriptRoot 'appsettings.json'), (Join-Path $Root
 if ($SettingsReal) {
   Copy-Item $SettingsReal (Join-Path $Portable 'appsettings.json')
 } else {
-  $supabaseUrl = if ($env:SIMENTOR_URL) { $env:SIMENTOR_URL } else { $env:VITE_SUPABASE_URL }
-  $publishableKey = if ($env:SIMENTOR_ANON_KEY) { $env:SIMENTOR_ANON_KEY } else { $env:VITE_SUPABASE_ANON_KEY }
+  $supabaseUrl = if ($env:SIMENTOR_URL) { $env:SIMENTOR_URL } elseif ($env:VITE_SUPABASE_URL) { $env:VITE_SUPABASE_URL } else { $env:SUPABASE_URL }
+  $publishableKey = if ($env:SIMENTOR_ANON_KEY) { $env:SIMENTOR_ANON_KEY } elseif ($env:VITE_SUPABASE_ANON_KEY) { $env:VITE_SUPABASE_ANON_KEY } else { $env:SUPABASE_ANON_KEY }
   $dotEnv = Join-Path $Root '.env'
   if ((-not $supabaseUrl -or -not $publishableKey) -and (Test-Path $dotEnv)) {
     $envVals = @{}
@@ -199,10 +199,10 @@ if ($SettingsReal) {
       }
     }
     if (-not $supabaseUrl) {
-      $supabaseUrl = if ($envVals['SIMENTOR_URL']) { $envVals['SIMENTOR_URL'] } else { $envVals['VITE_SUPABASE_URL'] }
+      $supabaseUrl = if ($envVals['SIMENTOR_URL']) { $envVals['SIMENTOR_URL'] } elseif ($envVals['VITE_SUPABASE_URL']) { $envVals['VITE_SUPABASE_URL'] } else { $envVals['SUPABASE_URL'] }
     }
     if (-not $publishableKey) {
-      $publishableKey = if ($envVals['SIMENTOR_ANON_KEY']) { $envVals['SIMENTOR_ANON_KEY'] } else { $envVals['VITE_SUPABASE_ANON_KEY'] }
+      $publishableKey = if ($envVals['SIMENTOR_ANON_KEY']) { $envVals['SIMENTOR_ANON_KEY'] } elseif ($envVals['VITE_SUPABASE_ANON_KEY']) { $envVals['VITE_SUPABASE_ANON_KEY'] } else { $envVals['SUPABASE_ANON_KEY'] }
     }
   }
   if ($supabaseUrl -and $publishableKey) {

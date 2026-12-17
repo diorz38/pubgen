@@ -25,6 +25,8 @@ fn parse_dotenv(text: &str) -> (String, String) {
     let mut key = String::new();
     let mut vite_url = String::new();
     let mut vite_key = String::new();
+    let mut supa_url = String::new();
+    let mut supa_key = String::new();
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('#') || line.is_empty() {
@@ -41,14 +43,18 @@ fn parse_dotenv(text: &str) -> (String, String) {
                 vite_url = v.to_string();
             } else if vite_key.is_empty() && k.eq_ignore_ascii_case("VITE_SUPABASE_ANON_KEY") {
                 vite_key = v.to_string();
+            } else if supa_url.is_empty() && k.eq_ignore_ascii_case("SUPABASE_URL") {
+                supa_url = v.to_string();
+            } else if supa_key.is_empty() && k.eq_ignore_ascii_case("SUPABASE_ANON_KEY") {
+                supa_key = v.to_string();
             }
         }
     }
     if url.is_empty() {
-        url = vite_url;
+        url = if vite_url.is_empty() { supa_url } else { vite_url };
     }
     if key.is_empty() {
-        key = vite_key;
+        key = if vite_key.is_empty() { supa_key } else { vite_key };
     }
     (url, key)
 }
@@ -86,15 +92,21 @@ fn resolve_from_files(root: &Path) -> Option<(String, String)> {
 }
 
 fn main() {
-    for var in ["SIMENTOR_URL", "SIMENTOR_ANON_KEY", "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY"] {
+    for var in ["SIMENTOR_URL", "SIMENTOR_ANON_KEY", "VITE_SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "SUPABASE_URL", "SUPABASE_ANON_KEY"] {
         println!("cargo:rerun-if-env-changed={var}");
     }
 
     let manifest_dir = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     let root = manifest_dir.join("../..");
 
-    let mut url = non_empty_env("SIMENTOR_URL").or_else(|| non_empty_env("VITE_SUPABASE_URL")).unwrap_or_default();
-    let mut key = non_empty_env("SIMENTOR_ANON_KEY").or_else(|| non_empty_env("VITE_SUPABASE_ANON_KEY")).unwrap_or_default();
+    let mut url = non_empty_env("SIMENTOR_URL")
+        .or_else(|| non_empty_env("VITE_SUPABASE_URL"))
+        .or_else(|| non_empty_env("SUPABASE_URL"))
+        .unwrap_or_default();
+    let mut key = non_empty_env("SIMENTOR_ANON_KEY")
+        .or_else(|| non_empty_env("VITE_SUPABASE_ANON_KEY"))
+        .or_else(|| non_empty_env("SUPABASE_ANON_KEY"))
+        .unwrap_or_default();
 
     if (url.is_empty() || key.is_empty())
         && let Some((f_url, f_key)) = resolve_from_files(&root)

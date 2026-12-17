@@ -192,9 +192,30 @@ fn a_build_missing_its_asset_exits_2_and_writes_no_pdf() {
 
 // ---- M3 W3.4: the catalog mapping is imported once, from the CSV that names the columns ----
 
-/// The catalog CSV that ships beside the BRS sample.
-fn catalog_csv() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plan/pubgen/samples/brs/ntp202610_catalog.csv")
+/// The catalog CSV fixture written into the test's scratch folder.
+fn catalog_csv(dir: &Path) -> PathBuf {
+    let path = dir.join("ntp202610_catalog.csv");
+    std::fs::write(
+        &path,
+        concat!(
+            "type,number,title,file\n",
+            "Ulasan,01,,U1.rtf\n",
+            "Gambar,1,\"Gambar 1 Perkembangan Indeks Harga di Terima, Indeks Harga di Bayar dan Nilai Tukar Petani\",C1.csv\n",
+            "Ulasan,02,,U2.rtf\n",
+            "Tabel,1,\"Indeks Harga Diterima Petani, Indeks Harga Dibayar Petani per Subkelompok \n",
+            "Pengeluaran serta Perubahannya (2018=100)\",T1\n",
+            "Ulasan,04,,U4.rtf\n",
+            "Tabel,2,Nilai Tukar Petani (NTP) Provinsi Jawa Barat per Subsektor Pertanian serta Perubahannya (2018=100),T2\n",
+            "Ulasan,45,,U4.5.rtf\n",
+            "Tabel,3,Perbandingan NTP Enam Provinsi di Pulau Jawa dan Nasional (2018=100),T3\n",
+            "Ulasan,05,,U5.rtf\n",
+            "Tabel,4,Nilai Tukar Usaha Petani per Subsektor dan Persentase Perubahannya (2018=100),T4\n",
+            "Ulasan,06,,U6.rtf\n",
+            "Image,01,,G1.png",
+        ),
+    )
+    .expect("write catalog csv fixture");
+    path
 }
 
 /// A writable copy of the BRS container, so a test can import into it.
@@ -219,7 +240,7 @@ fn catalog_derives_the_mapping_writes_it_and_keeps_every_entry() {
         .arg("catalog")
         .arg(&project)
         .arg("--catalog")
-        .arg(catalog_csv())
+        .arg(catalog_csv(&dir))
         .arg("--write")
         .arg("--force")
         .arg("--json")
@@ -272,7 +293,7 @@ fn catalog_without_write_leaves_the_container_untouched() {
         .arg("catalog")
         .arg(&project)
         .arg("--catalog")
-        .arg(catalog_csv())
+        .arg(catalog_csv(&dir))
         .output()
         .expect("run pubgen-cli");
     assert_eq!(output.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&output.stderr));
@@ -305,7 +326,7 @@ fn catalog_write_refuses_to_drop_entries_the_writer_does_not_model() {
         .arg("catalog")
         .arg(&project)
         .arg("--catalog")
-        .arg(catalog_csv())
+        .arg(catalog_csv(&dir))
         .arg("--write")
         .output()
         .expect("run pubgen-cli");

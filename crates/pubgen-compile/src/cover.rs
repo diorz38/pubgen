@@ -1631,7 +1631,7 @@ pub(crate) fn draw_back_cover_with_addons(
     }
 
     let logo_x = page_x + 36.0;
-    let logo_y = page_h - 100.0;
+    let logo_y = page_h - 108.0;
     let logo_w = 45.0;
     let logo_h = 40.0;
     let logo_path = cover_card
@@ -1671,7 +1671,7 @@ pub(crate) fn draw_back_cover_with_addons(
             "Jl. Cakradireja No.36 Karawang 41312\nJawa Barat Telp.: (0267) 402250; Fax.: (0267) 8452148; Email: kabkarawang@bps.go.id; pst3215@bps.go.id",
         );
     let addr_y = logo_y + logo_h + 4.0;
-    let addr_rect = [logo_x, addr_y, logo_x + 340.0, addr_y + 24.0];
+    let addr_rect = [logo_x, addr_y, logo_x + 340.0, addr_y + 36.0];
     let addr_lums = sample_lums(addr_rect);
     place_back_cover_text(
         host,

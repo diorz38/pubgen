@@ -64,8 +64,8 @@ function Invoke-Native([string] $What, [scriptblock] $Block) {
 # embeds it directly into pgs.exe for Microsoft Store MSIX installs.
 $SettingsReal = @((Join-Path $PSScriptRoot 'appsettings.json'), (Join-Path $Root 'appsettings.json')) |
   Where-Object { Test-Path $_ } | Select-Object -First 1
-$supabaseUrl = if ($env:SIMENTOR_URL) { $env:SIMENTOR_URL } else { $env:VITE_SUPABASE_URL }
-$publishableKey = if ($env:SIMENTOR_ANON_KEY) { $env:SIMENTOR_ANON_KEY } else { $env:VITE_SUPABASE_ANON_KEY }
+$supabaseUrl = if ($env:SIMENTOR_URL) { $env:SIMENTOR_URL } elseif ($env:VITE_SUPABASE_URL) { $env:VITE_SUPABASE_URL } else { $env:SUPABASE_URL }
+$publishableKey = if ($env:SIMENTOR_ANON_KEY) { $env:SIMENTOR_ANON_KEY } elseif ($env:VITE_SUPABASE_ANON_KEY) { $env:VITE_SUPABASE_ANON_KEY } else { $env:SUPABASE_ANON_KEY }
 if ((-not $supabaseUrl -or -not $publishableKey) -and $SettingsReal) {
   try {
     $parsedSettings = Get-Content -Raw $SettingsReal | ConvertFrom-Json
@@ -90,10 +90,10 @@ if ((-not $supabaseUrl -or -not $publishableKey) -and (Test-Path $dotEnv)) {
     }
   }
   if (-not $supabaseUrl) {
-    $supabaseUrl = if ($envVals['SIMENTOR_URL']) { $envVals['SIMENTOR_URL'] } else { $envVals['VITE_SUPABASE_URL'] }
+    $supabaseUrl = if ($envVals['SIMENTOR_URL']) { $envVals['SIMENTOR_URL'] } elseif ($envVals['VITE_SUPABASE_URL']) { $envVals['VITE_SUPABASE_URL'] } else { $envVals['SUPABASE_URL'] }
   }
   if (-not $publishableKey) {
-    $publishableKey = if ($envVals['SIMENTOR_ANON_KEY']) { $envVals['SIMENTOR_ANON_KEY'] } else { $envVals['VITE_SUPABASE_ANON_KEY'] }
+    $publishableKey = if ($envVals['SIMENTOR_ANON_KEY']) { $envVals['SIMENTOR_ANON_KEY'] } elseif ($envVals['VITE_SUPABASE_ANON_KEY']) { $envVals['VITE_SUPABASE_ANON_KEY'] } else { $envVals['SUPABASE_ANON_KEY'] }
   }
 }
 if ($supabaseUrl -and $publishableKey) {
