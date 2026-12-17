@@ -371,10 +371,21 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Compiles a synthetic sample publication using the add-on at `target` (either an unpacked
-/// add-on directory or a `.pgsaddon` archive) and writes the preview `.pubgen`, `.designcraft`,
-/// and `.pdf` into `out_dir`.
+/// Compiles a synthetic sample publication (or an optional custom `.pubgen` container override)
+/// using the add-on at `target` (either an unpacked add-on directory or a `.pgsaddon` archive)
+/// and writes the preview `.pubgen`, `.designcraft`, and `.pdf` into `out_dir`.
 pub fn preview_addon_project(target: &Path, out_dir: &Path, language: Language) -> Result<CompileReport, String> {
+    preview_addon_project_with_sample(target, out_dir, language, None)
+}
+
+/// Same as [`preview_addon_project`], optionally overriding the synthetic sample with a
+/// user-supplied `.pubgen` project file whose `profile_id` is pointed at the add-on.
+pub fn preview_addon_project_with_sample(
+    target: &Path,
+    out_dir: &Path,
+    language: Language,
+    custom_pubgen: Option<&Path>,
+) -> Result<CompileReport, String> {
     let tmp_addons = crate::stage::create_staging_temp_dir().map_err(|e| format!("create temp addons dir: {e}"))?;
     let addon = if target.is_file() {
         pubgen_core::addons::install_addon_zip(target, tmp_addons.path()).map_err(|e| format!("unpack add-on archive: {e}"))?
@@ -393,7 +404,16 @@ pub fn preview_addon_project(target: &Path, out_dir: &Path, language: Language) 
 
     std::fs::create_dir_all(out_dir).map_err(|e| format!("create preview output dir {}: {e}", out_dir.display()))?;
     let sample_path = out_dir.join(format!("{}_preview.pubgen", addon.manifest.id));
-    pubgen_core::addon_authoring::write_synthetic_sample_pubgen(profile, Some(&addon.extensions), language, &sample_path)?;
+    if let Some(custom) = custom_pubgen {
+        let mut opened = pubgen_core::open_pubgen(custom).map_err(|e| format!("open sample {}: {e}", custom.display()))?;
+        opened.metadata.profile_id = addon.manifest.id.clone();
+        opened.metadata.language = language;
+        opened.content.attach_addon_snapshot(Some(tmp_addons.path()), &addon.manifest.id);
+        pubgen_core::save_pubgen(&sample_path, &opened.manifest, &opened.metadata, &opened.glossary, &opened.tm, &opened.content)
+            .map_err(|e| format!("stage custom sample {}: {e}", sample_path.display()))?;
+    } else {
+        pubgen_core::addon_authoring::write_synthetic_sample_pubgen(profile, Some(&addon.extensions), language, &sample_path)?;
+    }
 
     let opts = BuildOptions {
         out_dir: out_dir.to_path_buf(),

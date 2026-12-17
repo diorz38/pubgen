@@ -107,6 +107,10 @@ impl StagedProject {
             let bare = name.strip_prefix("fragments/").unwrap_or(name);
             staged.write(&format!("fragments/{bare}"), bytes)?;
         }
+        for (name, bytes) in &content.addon_templates {
+            let bare = name.strip_prefix("addon_templates/").unwrap_or(name);
+            staged.write(&format!("addon_templates/{bare}"), bytes)?;
+        }
         if let Some(workbook) = &content.workbook {
             let bytes = serde_json::to_vec_pretty(workbook).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
             staged.write("workbook.json", &bytes)?;
@@ -126,6 +130,44 @@ impl StagedProject {
     /// The temporary directory holding the staged content.
     pub fn dir(&self) -> &Path {
         self.dir.path()
+    }
+
+    /// Lists staged add-on cover templates (`addon_templates/covers/*.designcraft`) sorted by stem.
+    pub fn list_addon_cover_templates(&self) -> Vec<(String, PathBuf)> {
+        let covers_dir = self.path("addon_templates/covers");
+        let Ok(entries) = fs::read_dir(covers_dir) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file()
+                && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("designcraft"))
+                && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+            {
+                out.push((stem.to_string(), path));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
+    /// Resolves a relative template path (`covers/...`, `dividers/...`, or `assets/templates/...`)
+    /// inside staged `addon_templates/`.
+    pub fn resolve_addon_template(&self, rel: &str) -> Option<PathBuf> {
+        let normalized = rel.trim().replace('\\', "/");
+        let stripped = normalized.strip_prefix("assets/templates/").unwrap_or(&normalized);
+        let candidate = self.path(&format!("addon_templates/{stripped}"));
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        if !stripped.ends_with(".designcraft") {
+            let with_ext = self.path(&format!("addon_templates/{stripped}.designcraft"));
+            if with_ext.is_file() {
+                return Some(with_ext);
+            }
+        }
+        None
     }
 
     /// The staged path for a container-relative name.

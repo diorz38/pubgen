@@ -1,6 +1,7 @@
 //! Portable `.pubgen` ZIP container.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+use crate::addons::{AddonContainerSnapshot, find_installed_addon, snapshot_from_addon};
 use crate::native_docs::{ChartData, FragmentDoc, NarrativeDoc, TableData};
 use crate::translation::TranslationMemory;
 use crate::workbook::Workbook;
@@ -43,6 +44,10 @@ pub struct ProjectContent {
     /// Native v3 project-level Content Workbook (`workbook.json`).
     pub workbook: Option<Workbook>,
     pub template: Option<Vec<u8>>,
+    /// Embedded add-on profile/extension snapshot (`addon_snapshot.json`) for portable compiles.
+    pub addon_snapshot: Option<AddonContainerSnapshot>,
+    /// Embedded add-on `.designcraft` template files (`addon_templates/<rel>`).
+    pub addon_templates: Vec<(String, Vec<u8>)>,
 }
 
 impl ProjectContent {
@@ -76,6 +81,22 @@ impl ProjectContent {
 
     pub fn get_fragment(&self, card_id: &str) -> Result<Option<FragmentDoc>, ContainerError> {
         get_json_entry(&self.fragments, &format!("{card_id}.json"))
+    }
+
+    /// Snapshots the installed add-on matching `profile_id` into this container so headless and
+    /// cross-machine compiles reproduce the add-on's layout without requiring global installation.
+    pub fn attach_addon_snapshot(&mut self, addons_dir: Option<&Path>, profile_id: &str) {
+        if let Some(addon) = find_installed_addon(addons_dir, profile_id) {
+            let (snapshot, templates) = snapshot_from_addon(&addon);
+            self.addon_snapshot = Some(snapshot);
+            for (rel, bytes) in templates {
+                if let Some(existing) = self.addon_templates.iter_mut().find(|(k, _)| k == &rel) {
+                    existing.1 = bytes;
+                } else {
+                    self.addon_templates.push((rel, bytes));
+                }
+            }
+        }
     }
 }
 
@@ -136,6 +157,7 @@ pub fn save_pubgen(
         ("tables", &content.tables),
         ("charts", &content.charts),
         ("fragments", &content.fragments),
+        ("addon_templates", &content.addon_templates),
     ] {
         for (name, bytes) in entries {
             let path = internal_path(prefix, name)?;
@@ -150,6 +172,10 @@ pub fn save_pubgen(
     if let Some(wb) = &content.workbook {
         reserve_name(&mut names, "workbook.json")?;
         write_json(&mut writer, "workbook.json", wb, options)?;
+    }
+    if let Some(snapshot) = &content.addon_snapshot {
+        reserve_name(&mut names, "addon_snapshot.json")?;
+        write_json(&mut writer, "addon_snapshot.json", snapshot, options)?;
     }
     if let Some(bytes) = &content.template {
         reserve_name(&mut names, "template.designcraft")?;
@@ -179,7 +205,11 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
     tm.truncate_to_cap();
     manifest.validate().map_err(ContainerError::Invalid)?;
     metadata.validate().map_err(ContainerError::Invalid)?;
-    let mut content = ProjectContent { workbook: read_json_opt(&mut archive, "workbook.json")?, ..Default::default() };
+    let mut content = ProjectContent {
+        workbook: read_json_opt(&mut archive, "workbook.json")?,
+        addon_snapshot: read_json_opt(&mut archive, "addon_snapshot.json")?,
+        ..Default::default()
+    };
     let mut names = HashSet::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index)?;
@@ -190,6 +220,7 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
             || name == "glossary.json"
             || name == "translation_memory.json"
             || name == "workbook.json"
+            || name == "addon_snapshot.json"
             || name == "template.designcraft"
         {
             continue;
@@ -219,6 +250,8 @@ pub fn open_pubgen(path: &Path) -> Result<OpenedProject, ContainerError> {
             content.charts.push((name.to_string(), bytes));
         } else if let Some(name) = name.strip_prefix("fragments/") {
             content.fragments.push((name.to_string(), bytes));
+        } else if let Some(name) = name.strip_prefix("addon_templates/") {
+            content.addon_templates.push((name.to_string(), bytes));
         }
     }
     heal_stylesheetless_rtfs_from_fragments(&mut content);

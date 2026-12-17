@@ -36,14 +36,31 @@ pub fn show_preview_export_tab(
                 ui.selectable_value(&mut draft.preview_language, Language::IdEn, "Bilingual (ID / EN)");
             });
 
+        if ui.button("Pick .pubgen Sample...").clicked() {
+            let shared_ref = Arc::clone(shared);
+            let _ = app.ask_open("pubgenPackage", Bound::App, move |_app, path| {
+                if let Ok(mut guard) = shared_ref.lock() {
+                    guard.custom_sample_path = Some(PathBuf::from(path));
+                }
+                Ok(serde_json::Value::Null)
+            });
+        }
+        if let Some(ref custom) = draft.custom_sample_path.clone() {
+            let name = custom.file_name().and_then(|s| s.to_str()).unwrap_or("sample.pubgen");
+            ui.label(RichText::new(format!("Sample: {name}")).small());
+            if ui.button("Use Built-in").clicked() {
+                draft.custom_sample_path = None;
+            }
+        }
+
         let running = runner.is_running();
         if ui.add_enabled(!running, egui::Button::new(if running { "Compiling Preview..." } else { "Test Compile Sample" })).clicked() {
             match draft.save_to_work_dir() {
                 Ok(dir) => {
-                    if let Err(err) = runner.start(ctx.clone(), dir, draft.preview_language) {
+                    if let Err(err) = runner.start(ctx.clone(), dir, draft.preview_language, draft.custom_sample_path.clone()) {
                         draft.last_error = Some(err);
                     } else {
-                        draft.status_message = "Compiling synthetic sample PDF via pubgen-compile...".into();
+                        draft.status_message = "Compiling sample PDF via pubgen-compile...".into();
                     }
                 }
                 Err(err) => draft.last_error = Some(err),

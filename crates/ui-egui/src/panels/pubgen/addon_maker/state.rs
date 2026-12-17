@@ -1,11 +1,11 @@
 use pubgen_core::addon_authoring::{
-    AddonCheckReport, AddonKind, AddonPackReport, ScaffoldOptions, check_addon, pack_addon,
-    scaffold_addon, write_starter_cover_template,
+    AddonCheckReport, AddonKind, AddonPackReport, ScaffoldOptions, check_addon, default_publication_blueprint, pack_addon, scaffold_addon,
+    write_starter_cover_template,
 };
 use pubgen_core::addons::{
-    ADDON_SCHEMA_VERSION, AddonAiCoverPreset, AddonManifest, AddonProfileExtensions,
-    AddonThemePreset, AiAuthType, AiProviderKind, AiProviderPreset, AiProvidersFile,
-    HeaderFooterSpec, PageNumberingSpec, ParagraphLayoutSpec, SlotSpec, load_addon_dir,
+    ADDON_SCHEMA_VERSION, AddonAiCoverPreset, AddonBlueprint, AddonManifest, AddonProfileExtensions, AddonThemePreset, AiAuthType,
+    AiProviderKind, AiProviderPreset, AiProvidersFile, BlueprintCardSpec, HeaderFooterSpec, PageNumberingSpec, ParagraphLayoutSpec, SlotSpec,
+    load_addon_dir,
 };
 use pubgen_core::profiles::{ProfileSector, PubgenProfile};
 use pubgen_core::workspace::{GlossaryEntry, Language};
@@ -59,6 +59,7 @@ pub struct AddonDraft {
     pub has_profile: bool,
     pub profile: PubgenProfile,
     pub extensions: AddonProfileExtensions,
+    pub blueprint: AddonBlueprint,
     pub blank_markers_csv: String,
     pub source_labels_csv: String,
     pub note_labels_csv: String,
@@ -77,6 +78,7 @@ pub struct AddonDraft {
     pub slot_map: BTreeMap<String, String>,
     pub test_sheet_name: String,
     pub preview_language: Language,
+    pub custom_sample_path: Option<PathBuf>,
     pub market_base_url: String,
     pub check_report: Option<AddonCheckReport>,
     pub preview_result: Option<PreviewBuildResult>,
@@ -132,11 +134,12 @@ impl Default for AddonDraft {
             ai_providers: None,
             ai_cover_presets: None,
             samples_dir: None,
+            blueprint: Some("blueprint.json".into()),
         };
 
         let extensions = AddonProfileExtensions {
             header_footer: Some(HeaderFooterSpec {
-                style: "hf-custom".into(),
+                style: "custom".into(),
                 double_sided: true,
                 header_single: "{title}".into(),
                 header_left: "{title}".into(),
@@ -196,6 +199,7 @@ impl Default for AddonDraft {
             has_profile: true,
             profile,
             extensions,
+            blueprint: default_publication_blueprint(),
             blank_markers_csv: "Bab 1, Pendahuluan".into(),
             source_labels_csv: String::new(),
             note_labels_csv: String::new(),
@@ -214,6 +218,7 @@ impl Default for AddonDraft {
             slot_map: BTreeMap::new(),
             test_sheet_name: "1.1.1".into(),
             preview_language: Language::IdEn,
+            custom_sample_path: None,
             market_base_url: "https://raw.githubusercontent.com/storytold/pgs-addons-market/main".into(),
             check_report: None,
             preview_result: None,
@@ -298,6 +303,9 @@ impl AddonDraft {
                 self.has_profile = installed.profile.is_some();
                 self.profile = installed.profile.clone().unwrap_or_default();
                 self.extensions = installed.extensions.clone();
+                self.blueprint = installed.blueprint.clone().unwrap_or_else(|| {
+                    if self.has_profile { default_publication_blueprint() } else { AddonBlueprint::default() }
+                });
                 if self.extensions.header_footer.is_none() && self.has_profile {
                     self.extensions.header_footer = Some(HeaderFooterSpec::default());
                 }
@@ -352,6 +360,10 @@ impl AddonDraft {
 
             let ext_json = serde_json::to_string_pretty(&self.extensions).map_err(|e| e.to_string())?;
             fs::write(dir.join("extensions.json"), ext_json).map_err(|e| format!("write extensions.json: {e}"))?;
+
+            let bp_rel = self.manifest.blueprint.as_deref().unwrap_or("blueprint.json");
+            let bp_json = serde_json::to_string_pretty(&self.blueprint).map_err(|e| e.to_string())?;
+            fs::write(dir.join(bp_rel), bp_json).map_err(|e| format!("write {bp_rel}: {e}"))?;
         }
 
         if let Some(ref themes_rel) = self.manifest.themes {
@@ -527,6 +539,21 @@ impl AddonDraft {
             }
         }
         Ok("Unmatched (ignored or manual)")
+    }
+
+    pub fn add_default_blueprint_card(&mut self) {
+        let next = self.blueprint.cards.len() + 1;
+        self.blueprint.cards.push(BlueprintCardSpec {
+            id: format!("R{next:02}"),
+            kind: "narrative".into(),
+            title: format!("Bagian {next}"),
+            new_page: Some(true),
+            settings: BTreeMap::new(),
+        });
+        if self.manifest.blueprint.is_none() {
+            self.manifest.blueprint = Some("blueprint.json".into());
+        }
+        self.dirty = true;
     }
 
     pub fn add_default_ai_provider(&mut self) {

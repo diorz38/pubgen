@@ -517,7 +517,7 @@ pub fn seed_workspace_from_profile(state: &mut OrchestratorWorkspaceState, profi
         return;
     }
     state.cards.clear();
-    let seeded = pubgen_core::ProfileService::seed_cards(profile_id);
+    let seeded = pubgen_core::ProfileService::seed_cards_with_addons(profile_id, pubgen_core::addons::default_addons_dir().as_deref());
     for (idx, core_card) in seeded.into_iter().enumerate() {
         let kind = match core_card.kind {
             pubgen_core::CardKind::Cover => CardKind::Cover,

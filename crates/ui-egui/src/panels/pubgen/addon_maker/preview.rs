@@ -19,10 +19,10 @@ impl PreviewRunner {
         self.rx.is_some()
     }
 
-    pub fn start(&mut self, ctx: egui::Context, addon_dir: PathBuf, language: Language) -> Result<(), String> {
+    pub fn start(&mut self, ctx: egui::Context, addon_dir: PathBuf, language: Language, custom_sample: Option<PathBuf>) -> Result<(), String> {
         #[cfg(target_arch = "wasm32")]
         {
-            let _ = (ctx, addon_dir, language);
+            let _ = (ctx, addon_dir, language, custom_sample);
             return Err("Add-on test compile requires the desktop application.".into());
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -38,7 +38,7 @@ impl PreviewRunner {
             self.rx = Some(rx);
 
             thread::spawn(move || {
-                let res = run_compile_and_raster(&addon_dir, &out_path, language);
+                let res = run_compile_and_raster(&addon_dir, &out_path, language, custom_sample.as_deref());
                 let _ = tx.send(res);
                 ctx.request_repaint();
             });
@@ -71,8 +71,8 @@ impl Drop for PreviewRunner {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn run_compile_and_raster(addon_dir: &Path, out_dir: &Path, language: Language) -> Result<PreviewBuildResult, String> {
-    let report = pubgen_compile::preview_addon_project(addon_dir, out_dir, language)?;
+fn run_compile_and_raster(addon_dir: &Path, out_dir: &Path, language: Language, custom_sample: Option<&Path>) -> Result<PreviewBuildResult, String> {
+    let report = pubgen_compile::preview_addon_project_with_sample(addon_dir, out_dir, language, custom_sample)?;
     let pdf_path = report.outputs.pdf.as_deref().map(PathBuf::from);
     let mut pages = Vec::new();
 

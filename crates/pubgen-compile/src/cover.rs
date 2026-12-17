@@ -50,8 +50,15 @@ pub fn resolve_template_path(path: &str) -> Option<PathBuf> {
 }
 
 pub fn resolve_template_path_with_addons(path: &str, addons_dir: Option<&Path>) -> Option<PathBuf> {
+    resolve_template_path_with_stage(path, addons_dir, None)
+}
+
+pub(crate) fn resolve_template_path_with_stage(path: &str, addons_dir: Option<&Path>, stage: Option<&StagedProject>) -> Option<PathBuf> {
     if let Some(addon_hit) = pubgen_core::addons::resolve_template_in_addons(addons_dir, path) {
         return Some(addon_hit);
+    }
+    if let Some(staged_hit) = stage.and_then(|s| s.resolve_addon_template(path)) {
+        return Some(staged_hit);
     }
     let mut candidates = vec![path.to_string()];
     if let Some(rel) = path.strip_prefix("assets/templates/") {
@@ -255,13 +262,18 @@ fn resolve_profile_addon_cover_template(
     profile_id: &str,
     card: &PublicationCard,
     addons_dir: Option<&Path>,
+    stage: &StagedProject,
 ) -> Option<PathBuf> {
-    let addon_dir = addons_dir?.join(profile_id);
-    if !addon_dir.is_dir() {
-        return None;
-    }
-    let installed = pubgen_core::addons::load_addon_dir(&addon_dir, true).ok()?;
-    let templates = installed.list_cover_templates();
+    let templates = addons_dir
+        .and_then(|dir| {
+            let addon_dir = dir.join(profile_id);
+            if !addon_dir.is_dir() {
+                return None;
+            }
+            let list = pubgen_core::addons::load_addon_dir(&addon_dir, true).ok()?.list_cover_templates();
+            (!list.is_empty()).then_some(list)
+        })
+        .unwrap_or_else(|| stage.list_addon_cover_templates());
     if templates.is_empty() {
         return None;
     }
@@ -320,7 +332,7 @@ pub(crate) fn draw_cover_with_addons(
         return Ok(false);
     }
 
-    let addon_tpl = resolve_profile_addon_cover_template(&metadata.profile_id, card, addons_dir);
+    let addon_tpl = resolve_profile_addon_cover_template(&metadata.profile_id, card, addons_dir, stage);
     let style = match resolve_style(metadata, card) {
         Ok(style) => style,
         Err(reason) => {

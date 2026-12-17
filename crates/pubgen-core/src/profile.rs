@@ -165,6 +165,58 @@ impl ProfileService {
         }
     }
 
+    /// Converts an add-on's `blueprint.json` cards into workspace [`PublicationCard`] items.
+    pub fn cards_from_blueprint(blueprint: &crate::addons::AddonBlueprint) -> Vec<crate::workspace::PublicationCard> {
+        use crate::workspace::{CardKind, CardScope, PublicationCard};
+        use std::collections::BTreeMap;
+
+        blueprint
+            .cards
+            .iter()
+            .filter_map(|spec| {
+                let kind = match spec.kind.trim().to_ascii_lowercase().replace('-', "_").as_str() {
+                    "cover" => CardKind::Cover,
+                    "toc" => CardKind::Toc,
+                    "divider" => CardKind::Divider,
+                    "narrative" => CardKind::Narrative,
+                    "table" => CardKind::Table,
+                    "chart" => CardKind::Chart,
+                    "map" | "map_chart" | "mapchart" => CardKind::MapChart,
+                    "image" => CardKind::Image,
+                    _ => return None,
+                };
+                let mut settings = BTreeMap::new();
+                for (k, v) in &spec.settings {
+                    settings.insert(k.clone(), serde_json::Value::String(v.clone()));
+                }
+                let scope = if spec.new_page.unwrap_or(true) { CardScope::NewPage } else { CardScope::NewObject };
+                Some(PublicationCard {
+                    id: spec.id.clone(),
+                    kind,
+                    scope,
+                    source: None,
+                    card_source: None,
+                    title: spec.title.clone(),
+                    settings,
+                })
+            })
+            .collect()
+    }
+
+    /// Generates an initial set of publication cards for `profile_id`, checking installed add-on
+    /// `blueprint.json` definitions first before falling back to built-in starter stacks.
+    pub fn seed_cards_with_addons(profile_id: &str, addons_dir: Option<&std::path::Path>) -> Vec<crate::workspace::PublicationCard> {
+        if let Some(addon) = crate::addons::find_installed_addon(addons_dir, profile_id)
+            && let Some(ref bp) = addon.blueprint
+        {
+            let cards = Self::cards_from_blueprint(bp);
+            if !cards.is_empty() {
+                return cards;
+            }
+        }
+        Self::seed_cards(profile_id)
+    }
+
     /// Generates an initial set of publication cards for a blank project using the given profile id,
     /// allowing users to author publications without an external `.xlsx` catalog.
     pub fn seed_cards(profile_id: &str) -> Vec<crate::workspace::PublicationCard> {

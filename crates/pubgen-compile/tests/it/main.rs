@@ -1185,3 +1185,104 @@ fn numeric_cover_style_overrides_stale_template_in_headless_build() {
     assert!(!rep_11.diagnostics.iter().any(|d| d.code == "cover.plain" || d.code == "template.unknown"));
     assert_eq!(rep_3.pages, rep_11.pages);
 }
+
+#[test]
+fn embedded_addon_snapshot_compiles_without_addons_dir_and_honors_two_columns() {
+    let scratch = tempfile::tempdir().expect("tempdir");
+    let addons_dir = scratch.path().join("Addons");
+    let addon_dir = pubgen_core::addon_authoring::scaffold_addon(&pubgen_core::addon_authoring::ScaffoldOptions {
+        id: "corp_two_col".into(),
+        name: "Corporate Two-Column Report".into(),
+        author: "QA".into(),
+        note: "Test snapshot portability".into(),
+        description: "Two-column corporate report".into(),
+        kind: pubgen_core::addon_authoring::AddonKind::Publication,
+        out_dir: addons_dir.clone(),
+    })
+    .expect("scaffold add-on");
+
+    // Flip paragraph_layout.columns to 2 in extensions.json and reload.
+    let ext_path = addon_dir.join("extensions.json");
+    let mut ext: pubgen_core::addons::AddonProfileExtensions =
+        serde_json::from_slice(&std::fs::read(&ext_path).expect("read ext")).expect("parse ext");
+    ext.paragraph_layout.as_mut().expect("paragraph_layout").columns = 2;
+    std::fs::write(&ext_path, serde_json::to_string_pretty(&ext).expect("serialize ext")).expect("write ext");
+
+    let mut cov = card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul Laporan");
+    cov.settings.insert("title".into(), serde_json::json!("Laporan Uji Dua Kolom"));
+    let mut r1 = card("R01", CardKind::Narrative, CardScope::NewPage, Some("text/R01.rtf"), "Pendahuluan");
+    r1.settings.insert("chapter_id".into(), serde_json::json!("01"));
+
+    let mut content = ProjectContent::default();
+    content.text.push((
+        "R01.rtf".into(),
+        br"{\rtf1\ansi\deff0{\fonttbl{\f0 Lato;}} \f0\fs20 Paragraf pertama pada narasi dua kolom yang cukup panjang untuk menguji pembagian frame.}".to_vec(),
+    ));
+    content.attach_addon_snapshot(Some(&addons_dir), "corp_two_col");
+    assert!(content.addon_snapshot.is_some(), "snapshot must be captured");
+    assert!(!content.addon_templates.is_empty(), "cover template must be captured in snapshot");
+
+    let metadata = PublicationMetadata {
+        profile_id: "corp_two_col".into(),
+        layout: PageLayout::Double,
+        language: Language::Id,
+        title: "Laporan Uji Dua Kolom".into(),
+        title_en: None,
+        cards: vec![cov, r1],
+        extra: Default::default(),
+    };
+    let manifest =
+        ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "snapshot-portability".into(), template: false, slots: Vec::new(), catalog: None };
+    let path = scratch.path().join("portable_addon.pubgen");
+    save_pubgen(&path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &content).expect("save_pubgen");
+
+    // Compile with addons_dir = None so the compiler MUST rely on the embedded .pubgen snapshot.
+    let options = BuildOptions {
+        out_dir: scratch.path().join("out"),
+        save_document: true,
+        addons_dir: None,
+        fixed_now: Some(0),
+        ..Default::default()
+    };
+    let report = build_project(&path, &options).expect("build with snapshot");
+    assert!(!report.diagnostics.iter().any(|d| d.code == "profile.missing"), "snapshot must prevent profile.missing: {:?}", report.diagnostics);
+    assert!(!report.diagnostics.iter().any(|d| d.code == "cover.plain"), "staged snapshot cover template must apply: {:?}", report.diagnostics);
+
+    let doc_path = report.outputs.document.expect("saved .designcraft");
+    let mut session = designcraft_engine::Session::new();
+    session.execute("file.open", &serde_json::json!({"path": doc_path})).expect("open .designcraft");
+    let has_two_col_frame = session.doc().expect("opened doc").doc.spreads.iter().any(|sp| {
+        sp.items.iter().any(|it| match &it.content {
+            designcraft_doc::Content::Text(tf) => tf.options.columns == 2,
+            _ => false,
+        })
+    });
+    assert!(has_two_col_frame, "paragraph_layout.columns = 2 must create a 2-column text frame");
+}
+
+#[test]
+fn unknown_external_profile_emits_profile_missing_diagnostic() {
+    let scratch = tempfile::tempdir().expect("tempdir");
+    let cov = card("COV", CardKind::Cover, CardScope::NewPage, None, "Sampul");
+    let metadata = PublicationMetadata {
+        profile_id: "nonexistent_external_addon".into(),
+        layout: PageLayout::Single,
+        language: Language::Id,
+        title: "Missing Addon Test".into(),
+        title_en: None,
+        cards: vec![cov],
+        extra: Default::default(),
+    };
+    let manifest =
+        ProjectManifest { format_version: PUBGEN_FORMAT_VERSION, name: "missing-profile".into(), template: false, slots: Vec::new(), catalog: None };
+    let path = scratch.path().join("missing_profile.pubgen");
+    save_pubgen(&path, &manifest, &metadata, &Glossary::default(), &TranslationMemory::default(), &ProjectContent::default()).expect("save_pubgen");
+
+    let report = build_project(&path, &BuildOptions { out_dir: scratch.path().join("out"), addons_dir: None, fixed_now: Some(0), ..Default::default() })
+        .expect("build should still finish with warning");
+    assert!(
+        report.diagnostics.iter().any(|d| d.code == "profile.missing"),
+        "missing external profile must emit profile.missing diagnostic: {:?}",
+        report.diagnostics
+    );
+}

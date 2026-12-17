@@ -18,7 +18,9 @@ pub mod host;
 pub mod stage;
 mod table;
 
-pub use build::{BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, preview_addon_project, report_to_json};
+pub use build::{
+    BuildError, BuildOptions, PdfStandard, PrintOptions, build_project, preview_addon_project, preview_addon_project_with_sample, report_to_json,
+};
 pub use executor::{ExecOutcome, execute_plan, execute_project, execute_project_with_addons};
 pub use host::{CompileHost, HeadlessHost};
 pub use stage::StagedProject;

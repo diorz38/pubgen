@@ -7,10 +7,10 @@
 
 use crate::host::CompileHost;
 use crate::stage::StagedProject;
-use pubgen_core::addons::{AddonProfileExtensions, resolve_addon_extensions};
+use pubgen_core::addons::{AddonProfileExtensions, resolve_profile_with_snapshot};
 use pubgen_core::csv_matrix::{detect_delimiter, parse_csv_content_with_delim};
 use pubgen_core::excel::ExcelSheetData;
-use pubgen_core::profiles::{ProfileManager, PubgenProfile};
+use pubgen_core::profiles::PubgenProfile;
 use pubgen_core::{
     CardKind, CardScope, CardSource, ChapterReport, ChartData, DiagnosticItem, DiagnosticSeverity, Language, OpenedProject, ProfileId,
     ProfileService, PublicationCard, PublicationMetadata, TableData,
@@ -83,10 +83,10 @@ pub fn execute_project_with_addons(
     addons_dir: Option<&Path>,
 ) -> Result<ExecOutcome, String> {
     let metadata = &project.metadata;
-    let installed_addon = pubgen_core::addons::find_installed_addon(addons_dir, &metadata.profile_id);
-    let rich_profile = ProfileManager::get_profile_with_addons(&metadata.profile_id, addons_dir);
-    let addon_ext = resolve_addon_extensions(addons_dir, &metadata.profile_id);
-    let has_addon_profile = installed_addon.as_ref().is_some_and(|a| a.profile.is_some());
+    let resolution = resolve_profile_with_snapshot(addons_dir, project.content.addon_snapshot.as_ref(), &metadata.profile_id);
+    let rich_profile = resolution.profile;
+    let addon_ext = resolution.extensions;
+    let has_addon_profile = resolution.from_installed_addon || resolution.from_snapshot;
 
     let legacy_profile = ProfileService::resolve(&metadata.profile_id).unwrap_or_else(|| ProfileService::for_id(ProfileId::BpsBrs));
     let (width_pt, height_pt, facing_pages, margins) = if has_addon_profile {
@@ -172,6 +172,16 @@ pub fn execute_project_with_addons(
     }
 
     let mut outcome = ExecOutcome::default();
+    if let Some(msg) = resolution.fallback_warning {
+        outcome.diagnostics.push(DiagnosticItem {
+            severity: DiagnosticSeverity::Warning,
+            stage: "profile".into(),
+            message: msg.clone(),
+            code: "profile.missing".into(),
+            card: None,
+        });
+        outcome.warnings.push(msg);
+    }
     validate_catalog_mapping(project, stage, &mut outcome);
     let mut placed_any = false;
     let mut brs_point_applied = false;
@@ -182,7 +192,7 @@ pub fn execute_project_with_addons(
         if brs_point_applied && card.id.eq_ignore_ascii_case("POINT") {
             continue;
         }
-        let divider_uses_template = card.kind == CardKind::Divider && resolve_divider_template(metadata, card, addons_dir).is_some();
+        let divider_uses_template = card.kind == CardKind::Divider && resolve_divider_template(metadata, card, addons_dir, stage).is_some();
         let new_page = (card.scope == CardScope::NewPage && card.kind != CardKind::Divider)
             || (card.kind == CardKind::Divider && !divider_uses_template);
         if new_page && placed_any {
@@ -352,13 +362,29 @@ struct HeaderFooterTargets<'a> {
     multiple_chapters: bool,
 }
 
-fn expand_addon_hf_text(template: &str, title: &str, nopub: &str, dda_footer: &str) -> String {
+fn expand_addon_hf_text(template: &str, title: &str, title_en: &str, year: &str, nopub: &str, dda_footer: &str) -> String {
     template
+        .replace("{title_en}", title_en)
         .replace("{title}", title)
+        .replace("{year}", year)
         .replace("{nopub}", nopub)
         .replace("{releaseNo}", nopub)
         .replace("{static_text}", dda_footer)
         .replace("{tab}", "\u{e006}")
+}
+
+fn resolve_cover_year(metadata: &PublicationMetadata) -> String {
+    metadata
+        .cards
+        .iter()
+        .find(|c| c.kind == CardKind::Cover)
+        .and_then(|c| c.settings.get("year"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| metadata.extra.get("year").map(|s| s.trim()).filter(|s| !s.is_empty()).map(str::to_string))
+        .unwrap_or_default()
 }
 
 fn clear_cover_and_spacer_parents(host: &mut dyn CompileHost, has_back_cover: bool, outcome: &mut ExecOutcome) {
@@ -442,15 +468,21 @@ fn apply_back_cover_and_headers(
     if let Some(hf_spec) = addon_ext.and_then(|e| e.header_footer.as_ref())
         && pages >= 2
     {
+        let preset = hf_spec.style.trim();
+        if preset.eq_ignore_ascii_case("none") {
+            clear_cover_and_spacer_parents(host, has_back_cover, outcome);
+            return pages;
+        }
         let exclude_back = has_back_cover && addon_ext.and_then(|e| e.page_numbering.as_ref()).is_none_or(|p| p.exclude_back_cover);
         let body_end = body_end_excluding_back_cover(host, pages, exclude_back);
-        let preset = hf_spec.style.trim();
         let is_brs = preset.eq_ignore_ascii_case("hf-brs") || preset.eq_ignore_ascii_case("brs");
         let is_dda = preset.eq_ignore_ascii_case("hf-dda") || preset.eq_ignore_ascii_case("dda") || preset.eq_ignore_ascii_case("bps-dda");
         let hf_start = if is_dda && pages > 3 { 4 } else { 2 };
 
         let (title_line, nopub_line) = crate::cover::resolve_brs_footer_texts(metadata);
         let dda_footer = resolve_dda_footer_text(metadata);
+        let year_str = resolve_cover_year(metadata);
+        let title_en_str = metadata.title_en.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or_else(|| metadata.title.trim());
         if is_brs
             && let Some(session) = host.session_mut()
             && let Err(err) = session.edit(|doc, _| {
@@ -480,17 +512,17 @@ fn apply_back_cover_and_headers(
         let footer_single = if hf_spec.footer_single.trim().is_empty() && is_brs {
             format!("{title_line}\n{nopub_line}")
         } else {
-            expand_addon_hf_text(&hf_spec.footer_single, title_for_expand, &nopub_line, &dda_footer)
+            expand_addon_hf_text(&hf_spec.footer_single, title_for_expand, title_en_str, &year_str, &nopub_line, &dda_footer)
         };
         let footer_left = if hf_spec.footer_left.trim().is_empty() && is_brs {
             footer_single.clone()
         } else {
-            expand_addon_hf_text(&hf_spec.footer_left, title_for_expand, &nopub_line, &dda_footer)
+            expand_addon_hf_text(&hf_spec.footer_left, title_for_expand, title_en_str, &year_str, &nopub_line, &dda_footer)
         };
         let footer_right = if hf_spec.footer_right.trim().is_empty() && is_brs {
             footer_single.clone()
         } else {
-            expand_addon_hf_text(&hf_spec.footer_right, title_for_expand, &nopub_line, &dda_footer)
+            expand_addon_hf_text(&hf_spec.footer_right, title_for_expand, title_en_str, &year_str, &nopub_line, &dda_footer)
         };
 
         if body_end >= hf_start {
@@ -507,9 +539,9 @@ fn apply_back_cover_and_headers(
             });
             if !hf_spec.header_single.trim().is_empty() || !hf_spec.header_left.trim().is_empty() || !hf_spec.header_right.trim().is_empty() {
                 params["header"] = json!({
-                    "single": expand_addon_hf_text(&hf_spec.header_single, title_for_expand, &nopub_line, &dda_footer),
-                    "left": expand_addon_hf_text(&hf_spec.header_left, title_for_expand, &nopub_line, &dda_footer),
-                    "right": expand_addon_hf_text(&hf_spec.header_right, title_for_expand, &nopub_line, &dda_footer),
+                    "single": expand_addon_hf_text(&hf_spec.header_single, title_for_expand, title_en_str, &year_str, &nopub_line, &dda_footer),
+                    "left": expand_addon_hf_text(&hf_spec.header_left, title_for_expand, title_en_str, &year_str, &nopub_line, &dda_footer),
+                    "right": expand_addon_hf_text(&hf_spec.header_right, title_for_expand, title_en_str, &year_str, &nopub_line, &dda_footer),
                 });
             }
             if let Err(err) = run(host, "layout.headerFooter.apply", params) {
@@ -829,7 +861,7 @@ fn render_card(
                 place_b01_page(host, stage, &bytes, &name, "KATA PENGANTAR")
                     .map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))?;
             } else if !chapter_starts.is_empty() {
-                place_single_chapter_narrative(host, project, card, &bytes, &name).map_err(|e| format!("{name}: {e}"))?;
+                place_single_chapter_narrative(host, project, card, &bytes, &name, ctx.addon_ext).map_err(|e| format!("{name}: {e}"))?;
             } else if *ctx.brs_point_applied || (card.scope == CardScope::NewObject && ctx.addon_ext.is_some()) {
                 place_flowing_narrative(host, project, card, &bytes, &name, ctx.addon_ext, ctx.h2_counter)
                     .map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))?;
@@ -838,6 +870,7 @@ fn render_card(
                     .map_err(|e| format!("{name} ({bytes_placed} bytes) could not be placed: {e}"))?;
                 apply_fragment_para_styles(host, project, sid, &card.id, false)?;
                 apply_addon_narrative_typography(host, sid, ctx.addon_ext, ctx.h2_counter)?;
+                apply_story_columns(host, sid, story_columns(ctx.addon_ext))?;
             }
             Ok(())
         }
@@ -1086,7 +1119,12 @@ fn clear_selection(host: &mut dyn CompileHost) -> Result<(), String> {
     Ok(())
 }
 
-fn resolve_divider_template(metadata: &PublicationMetadata, card: &PublicationCard, addons_dir: Option<&Path>) -> Option<PathBuf> {
+fn resolve_divider_template(
+    metadata: &PublicationMetadata,
+    card: &PublicationCard,
+    addons_dir: Option<&Path>,
+    stage: &StagedProject,
+) -> Option<PathBuf> {
     let raw = card.settings.get("template").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
     let rel = match raw {
         Some(r) => {
@@ -1104,7 +1142,7 @@ fn resolve_divider_template(metadata: &PublicationMetadata, card: &PublicationCa
         None if metadata.profile_id == "bps_dda" => "assets/templates/dividers/001_simple_chapter.designcraft",
         None => return None,
     };
-    crate::cover::resolve_template_path_with_addons(rel, addons_dir)
+    crate::cover::resolve_template_path_with_stage(rel, addons_dir, Some(stage))
 }
 
 fn divider_marker(metadata: &PublicationMetadata, card: &PublicationCard) -> String {
@@ -1166,7 +1204,7 @@ fn divider(
 ) -> Result<(), String> {
     ensure_style(host, "Heading 1", 24.0)?;
     let (spread, rect) = page_rect(host, true)?;
-    if let Some(tpl_path) = resolve_divider_template(metadata, card, addons_dir) {
+    if let Some(tpl_path) = resolve_divider_template(metadata, card, addons_dir, stage) {
         let (first_word, chapter_num, chapter_title) = split_chapter_title(&card.title);
         let mut text_slots = serde_json::Map::new();
         if !first_word.is_empty() {
@@ -2133,6 +2171,65 @@ fn shrink_story_last_frame(host: &mut dyn CompileHost, sid: u64) -> Result<(), S
     Ok(())
 }
 
+fn story_columns(addon_ext: Option<&AddonProfileExtensions>) -> u8 {
+    addon_ext
+        .and_then(|e| e.paragraph_layout.as_ref())
+        .map(|pl| pl.columns.clamp(1, 2))
+        .unwrap_or(1)
+}
+
+fn apply_story_columns(host: &mut dyn CompileHost, sid: Option<u64>, columns: u8) -> Result<(), String> {
+    if columns <= 1 {
+        return Ok(());
+    }
+    let Some(sid) = sid else { return Ok(()) };
+    let frame_ids: Vec<u64> = host
+        .doc()
+        .and_then(|d| d.doc.story(designcraft_doc::StoryId(sid)))
+        .map(|s| s.frames.iter().map(|fid| fid.0).collect())
+        .unwrap_or_default();
+    if frame_ids.is_empty() {
+        return Ok(());
+    }
+    run(host, "object.textFrameOptions", json!({"ids": frame_ids, "columns": columns, "gutter": 12.0}))?;
+    Ok(())
+}
+
+fn flow_story_overset(host: &mut dyn CompileHost, sid: Option<u64>, columns: u8, with_parent_a: bool) -> Result<(), String> {
+    for _ in 0..16 {
+        let overset = host.doc().is_some_and(|d| {
+            sid.is_some_and(|id| {
+                designcraft_compose::compose_story(&d.doc, designcraft_doc::StoryId(id), &Default::default())
+                    .overset_at
+                    .is_some()
+            })
+        });
+        if !overset {
+            break;
+        }
+        let insert_params = if with_parent_a { json!({"count": 1, "parent": "A"}) } else { json!({"count": 1}) };
+        run(host, "layout.pages.insert", insert_params)?;
+        let (ns, nr) = page_rect(host, true)?;
+        if let Some(id) = sid {
+            let f_res = run(host, "frame.create", json!({"spread": {"kind": "doc", "index": ns}, "rect": nr, "content": "text", "caret": false}))?;
+            if let Some(new_fid) = f_res.get("id").and_then(Value::as_u64)
+                && let Some(session) = host.session_mut()
+            {
+                let _ = session.edit(|doc, _| {
+                    if let Some(last_fid) = doc.story(designcraft_doc::StoryId(id)).and_then(|s| s.frames.last().copied()) {
+                        let _ = doc.thread(last_fid, designcraft_doc::ItemId(new_fid));
+                    }
+                    Ok(Value::Null)
+                });
+                if columns > 1 {
+                    run(host, "object.textFrameOptions", json!({"ids": [new_fid], "columns": columns, "gutter": 12.0}))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn place_flowing_narrative(
     host: &mut dyn CompileHost,
     project: &OpenedProject,
@@ -2146,33 +2243,9 @@ fn place_flowing_narrative(
     let sid = place_bytes_in_rect_returning_story(host, bytes, name, rect, false)?;
     apply_fragment_para_styles(host, project, sid, &card.id, false)?;
     apply_addon_narrative_typography(host, sid, addon_ext, h2_counter)?;
-    for _ in 0..16 {
-        let overset = host.doc().is_some_and(|d| {
-            sid.is_some_and(|id| {
-                designcraft_compose::compose_story(&d.doc, designcraft_doc::StoryId(id), &Default::default())
-                    .overset_at
-                    .is_some()
-            })
-        });
-        if !overset {
-            break;
-        }
-        run(host, "layout.pages.insert", json!({"count": 1, "parent": "A"}))?;
-        let (ns, nr) = page_rect(host, true)?;
-        if let Some(id) = sid {
-            let f_res = run(host, "frame.create", json!({"spread": {"kind": "doc", "index": ns}, "rect": nr, "content": "text", "caret": false}))?;
-            if let Some(new_fid) = f_res.get("id").and_then(Value::as_u64)
-                && let Some(session) = host.session_mut()
-            {
-                let _ = session.edit(|doc, _| {
-                    if let Some(last_fid) = doc.story(designcraft_doc::StoryId(id)).and_then(|s| s.frames.last().copied()) {
-                        let _ = doc.thread(last_fid, designcraft_doc::ItemId(new_fid));
-                    }
-                    Ok(Value::Null)
-                });
-            }
-        }
-    }
+    let cols = story_columns(addon_ext);
+    apply_story_columns(host, sid, cols)?;
+    flow_story_overset(host, sid, cols, true)?;
     if let Some(id) = sid {
         shrink_story_last_frame(host, id)?;
     }
@@ -2185,37 +2258,14 @@ fn place_single_chapter_narrative(
     card: &PublicationCard,
     bytes: &[u8],
     name: &str,
+    addon_ext: Option<&AddonProfileExtensions>,
 ) -> Result<(), String> {
     let rect = emit_chapter_heading_block(host, card)?;
     let id_sid = place_bytes_in_rect_returning_story(host, bytes, name, rect, false)?;
     apply_fragment_para_styles(host, project, id_sid, &card.id, false)?;
-    for _ in 0..16 {
-        let overset = host.doc().is_some_and(|d| {
-            id_sid.is_some_and(|sid| {
-                designcraft_compose::compose_story(&d.doc, designcraft_doc::StoryId(sid), &Default::default())
-                    .overset_at
-                    .is_some()
-            })
-        });
-        if !overset {
-            break;
-        }
-        run(host, "layout.pages.insert", json!({"count": 1}))?;
-        let (ns, nr) = page_rect(host, true)?;
-        if let Some(sid) = id_sid {
-            let f_res = run(host, "frame.create", json!({"spread": {"kind": "doc", "index": ns}, "rect": nr, "content": "text", "caret": false}))?;
-            if let Some(new_fid) = f_res.get("id").and_then(Value::as_u64)
-                && let Some(session) = host.session_mut()
-            {
-                let _ = session.edit(|doc, _| {
-                    if let Some(last_fid) = doc.story(designcraft_doc::StoryId(sid)).and_then(|s| s.frames.last().copied()) {
-                        let _ = doc.thread(last_fid, designcraft_doc::ItemId(new_fid));
-                    }
-                    Ok(Value::Null)
-                });
-            }
-        }
-    }
+    let cols = story_columns(addon_ext);
+    apply_story_columns(host, id_sid, cols)?;
+    flow_story_overset(host, id_sid, cols, false)?;
     clear_selection(host)
 }
 

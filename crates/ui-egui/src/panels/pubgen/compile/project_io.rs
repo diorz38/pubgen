@@ -380,6 +380,7 @@ pub(crate) fn workspace_to_opened_project(orch: &crate::dock::pubgen::workspace:
     }
 
     orch.workbook.apply_to_project_content(&mut content);
+    content.attach_addon_snapshot(pubgen_core::addons::default_addons_dir().as_deref(), &metadata.profile_id);
 
     // One name, one entry. Opening a package stages every file under both its folder path
     // (`assets/x.jpg`) and a bare alias (`x.jpg`), and the workbook cache can stage the same name

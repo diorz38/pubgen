@@ -6,9 +6,9 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use crate::addons::{
-    ADDON_SCHEMA_VERSION, AddonAiCoverPreset, AddonManifest, AddonProfileExtensions, AddonThemePreset, HeaderFooterSpec, InstalledAddon,
-    MAX_ADDON_ENTRIES, MAX_ADDON_FILE_BYTES, MAX_ADDON_TOTAL_BYTES, PageNumberingSpec, ParagraphLayoutSpec, SlotSpec, install_addon_zip,
-    load_addon_dir, validate_addon_id,
+    ADDON_SCHEMA_VERSION, AddonAiCoverPreset, AddonBlueprint, AddonManifest, AddonProfileExtensions, AddonThemePreset, BlueprintCardSpec,
+    HeaderFooterSpec, InstalledAddon, MAX_ADDON_ENTRIES, MAX_ADDON_FILE_BYTES, MAX_ADDON_TOTAL_BYTES, PageNumberingSpec, ParagraphLayoutSpec,
+    SlotSpec, install_addon_zip, load_addon_dir, validate_addon_id,
 };
 use crate::addons_market::MarketAddonEntry;
 use crate::container::{OpenedProject, ProjectContent, save_pubgen};
@@ -200,6 +200,26 @@ pub fn default_publication_extensions() -> AddonProfileExtensions {
     }
 }
 
+/// Creates a default starter card stack (`blueprint.json`) for a new `"Publication"` add-on.
+pub fn default_publication_blueprint() -> AddonBlueprint {
+    let mut front_settings = BTreeMap::new();
+    front_settings.insert("role".to_string(), "front_cover".to_string());
+    let mut div_settings = BTreeMap::new();
+    div_settings.insert("chapter".to_string(), "01".to_string());
+    let mut back_settings = BTreeMap::new();
+    back_settings.insert("role".to_string(), "back_cover".to_string());
+    AddonBlueprint {
+        cards: vec![
+            BlueprintCardSpec { id: "COV".into(), kind: "cover".into(), title: "Sampul Publikasi".into(), new_page: Some(true), settings: front_settings },
+            BlueprintCardSpec { id: "TOC".into(), kind: "toc".into(), title: "Daftar Isi".into(), new_page: Some(true), settings: BTreeMap::new() },
+            BlueprintCardSpec { id: "DIV_01".into(), kind: "divider".into(), title: "Bab 1: Pendahuluan".into(), new_page: Some(true), settings: div_settings.clone() },
+            BlueprintCardSpec { id: "R01".into(), kind: "narrative".into(), title: "Ulasan Bab 1".into(), new_page: Some(true), settings: div_settings.clone() },
+            BlueprintCardSpec { id: "T01".into(), kind: "table".into(), title: "Tabel 1.1 Data Utama".into(), new_page: Some(true), settings: div_settings },
+            BlueprintCardSpec { id: "BCV".into(), kind: "cover".into(), title: "Sampul Belakang".into(), new_page: Some(true), settings: back_settings },
+        ],
+    }
+}
+
 /// Creates a minimal valid `.designcraft` cover template with standard `#slot:text:*` tags.
 pub fn write_starter_cover_template(dest: &Path, title: &str, agency: &str) -> Result<(), String> {
     if let Some(parent) = dest.parent() {
@@ -365,6 +385,7 @@ pub fn scaffold_addon(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
         ai_providers: None,
         ai_cover_presets: None,
         samples_dir: None,
+        blueprint: None,
     };
 
     match opts.kind {
@@ -373,10 +394,12 @@ pub fn scaffold_addon(opts: &ScaffoldOptions) -> Result<PathBuf, String> {
             manifest.templates_dir = Some("templates".into());
             manifest.themes = Some("themes.json".into());
             manifest.glossary = Some("glossary.json".into());
+            manifest.blueprint = Some("blueprint.json".into());
 
             let profile = default_publication_profile(&opts.id, &name, &description);
             write_pretty_json(&target.join("profile.json"), &profile)?;
             write_pretty_json(&target.join("extensions.json"), &default_publication_extensions())?;
+            write_pretty_json(&target.join("blueprint.json"), &default_publication_blueprint())?;
             write_pretty_json(
                 &target.join("themes.json"),
                 &vec![AddonThemePreset {
@@ -589,6 +612,34 @@ fn validate_loaded_addon_contents(addon: &InstalledAddon, issues: &mut Vec<Addon
         || addon.extensions.paragraph_layout.is_some()
     {
         passed.push("extensions.json declarative layout specs".into());
+    }
+    if let Some(ref bp) = addon.blueprint {
+        let mut bp_ok = true;
+        let mut seen_ids = HashSet::new();
+        for card in &bp.cards {
+            if card.id.trim().is_empty() || !seen_ids.insert(card.id.to_ascii_lowercase()) {
+                issues.push(AddonCheckIssue {
+                    severity: CheckSeverity::Error,
+                    file: Some("blueprint.json".into()),
+                    message: format!("duplicate or empty blueprint card id `{}`", card.id),
+                });
+                bp_ok = false;
+            }
+            if !matches!(
+                card.kind.trim().to_ascii_lowercase().replace('-', "_").as_str(),
+                "cover" | "toc" | "divider" | "narrative" | "table" | "chart" | "map" | "map_chart" | "mapchart" | "image"
+            ) {
+                issues.push(AddonCheckIssue {
+                    severity: CheckSeverity::Error,
+                    file: Some("blueprint.json".into()),
+                    message: format!("unsupported blueprint card kind `{}` on `{}`", card.kind, card.id),
+                });
+                bp_ok = false;
+            }
+        }
+        if bp_ok && !bp.cards.is_empty() {
+            passed.push(format!("blueprint.json ({} starter card(s))", bp.cards.len()));
+        }
     }
 
     let templates = addon.list_cover_templates();
@@ -939,5 +990,17 @@ mod tests {
 
         let check_zip = check_addon(&packed.archive_path).unwrap();
         assert!(check_zip.valid, "packed .pgsaddon must pass check: {:?}", check_zip.issues);
+        assert!(
+            check_zip.checks_passed.iter().any(|c| c.contains("blueprint.json")),
+            "blueprint.json must be validated: {:?}",
+            check_zip.checks_passed
+        );
+
+        let install_root = tmp.path().join("installed");
+        fs::create_dir_all(&install_root).unwrap();
+        install_addon_zip(&packed.archive_path, &install_root).unwrap();
+        let seeded = crate::ProfileService::seed_cards_with_addons("test-pub", Some(&install_root));
+        assert_eq!(seeded.first().map(|c| c.id.as_str()), Some("COV"));
+        assert_eq!(seeded.len(), default_publication_blueprint().cards.len());
     }
 }

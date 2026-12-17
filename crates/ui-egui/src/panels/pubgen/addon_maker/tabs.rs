@@ -289,13 +289,19 @@ fn show_typography_section(ui: &mut Ui, draft: &mut AddonDraft) {
 
 fn show_header_footer_section(ui: &mut Ui, draft: &mut AddonDraft) {
     ui.label(RichText::new("Running Header & Footer").strong());
-    ui.label("Placeholders: {title}, {title_en}, {year}, {page}, {chapter}.");
+    ui.label("Placeholders: {title}, {title_en}, {year}, {nopub}, {page}, {section}.");
     let hf = draft.extensions.header_footer.get_or_insert_with(HeaderFooterSpec::default);
     Grid::new("pg_am_hf_grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-        ui.label("Master Style ID");
-        if ui.text_edit_singleline(&mut hf.style).changed() {
-            draft.dirty = true;
-        }
+        ui.label("Master Style Preset");
+        let cur_style = if hf.style.trim().is_empty() { "minimal".to_string() } else { hf.style.trim().to_string() };
+        ComboBox::from_id_salt("pg_am_hf_preset_combo").selected_text(&cur_style).show_ui(ui, |ui| {
+            for preset in ["minimal", "book", "editorial", "hf-brs", "hf-dda", "hf-bps-general", "custom", "none"] {
+                if ui.selectable_label(cur_style.eq_ignore_ascii_case(preset), preset).clicked() {
+                    hf.style = preset.to_string();
+                    draft.dirty = true;
+                }
+            }
+        });
         ui.end_row();
 
         ui.label("Header Template (Single / Left)");
@@ -379,6 +385,11 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
     ui.horizontal_wrapped(|ui| {
         if ui.button("Generate Clean Starter Cover").clicked() {
             draft.generate_starter_cover_in_dir();
+        }
+        if let Some(dir) = draft.work_dir.clone()
+            && ui.button("Refresh Templates").clicked()
+        {
+            draft.refresh_asset_lists(&dir);
         }
         if ui.button("Import .designcraft Template...").clicked() {
             let shared_ref = Arc::clone(shared);
@@ -614,6 +625,45 @@ pub fn show_content_glossary_tab(ui: &mut Ui, draft: &mut AddonDraft) {
             draft.manifest.glossary = Some("glossary.json".into());
         }
         draft.dirty = true;
+    }
+
+    if draft.has_profile {
+        ui.add_space(8.0);
+        ui.separator();
+        ui.label(RichText::new("Starter Blueprint Cards (blueprint.json)").size(13.0).strong().color(t.text_strong));
+        ui.label(RichText::new("Kartu awal yang otomatis dibuat saat pengguna memulai proyek baru dengan add-on ini.").color(t.text_dim));
+        let mut remove_bp = None;
+        for (idx, card) in draft.blueprint.cards.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label("ID:");
+                if ui.add(egui::TextEdit::singleline(&mut card.id).desired_width(64.0)).changed() {
+                    draft.dirty = true;
+                }
+                ui.label("Kind:");
+                ComboBox::from_id_salt(format!("pg_am_bp_kind_{idx}")).selected_text(&card.kind).show_ui(ui, |ui| {
+                    for k in ["cover", "toc", "divider", "narrative", "table", "chart", "map_chart", "image"] {
+                        if ui.selectable_label(card.kind == k, k).clicked() {
+                            card.kind = k.to_string();
+                            draft.dirty = true;
+                        }
+                    }
+                });
+                ui.label("Title:");
+                if ui.add(egui::TextEdit::singleline(&mut card.title).desired_width(200.0)).changed() {
+                    draft.dirty = true;
+                }
+                if ui.button("Remove").clicked() {
+                    remove_bp = Some(idx);
+                }
+            });
+        }
+        if let Some(idx) = remove_bp {
+            draft.blueprint.cards.remove(idx);
+            draft.dirty = true;
+        }
+        if ui.button("+ Add Starter Card").clicked() {
+            draft.add_default_blueprint_card();
+        }
     }
 
     ui.add_space(8.0);

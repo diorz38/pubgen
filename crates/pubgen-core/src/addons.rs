@@ -86,6 +86,8 @@ pub struct AddonManifest {
     pub ai_cover_presets: Option<String>,
     #[serde(default)]
     pub samples_dir: Option<String>,
+    #[serde(default)]
+    pub blueprint: Option<String>,
 }
 
 fn default_schema_version() -> u32 {
@@ -118,6 +120,7 @@ impl AddonManifest {
             &self.ai_providers,
             &self.ai_cover_presets,
             &self.samples_dir,
+            &self.blueprint,
         ]
         .into_iter()
         .flatten()
@@ -293,6 +296,40 @@ pub struct AddonProfileExtensions {
     pub slots: Vec<SlotSpec>,
 }
 
+/// One starter publication card declared in an add-on's `blueprint.json`.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BlueprintCardSpec {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    #[serde(default)]
+    pub new_page: Option<bool>,
+    #[serde(default)]
+    pub settings: std::collections::BTreeMap<String, String>,
+}
+
+/// Optional starter card stack (`blueprint.json`) bundled with a `"Publication"` add-on.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AddonBlueprint {
+    #[serde(default)]
+    pub cards: Vec<BlueprintCardSpec>,
+}
+
+/// Self-contained add-on profile/extension snapshot embedded inside a `.pubgen` container
+/// so headless and cross-machine compiles reproduce the add-on's layout rules without
+/// requiring the add-on to be installed globally.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct AddonContainerSnapshot {
+    pub addon_id: String,
+    #[serde(default)]
+    pub addon_version: String,
+    pub profile: Option<PubgenProfile>,
+    #[serde(default)]
+    pub extensions: AddonProfileExtensions,
+    #[serde(default)]
+    pub blueprint: Option<AddonBlueprint>,
+}
+
 /// A validated add-on loaded from disk (`config_dir/Addons/<id>/`).
 #[derive(Clone, Debug)]
 pub struct InstalledAddon {
@@ -300,6 +337,7 @@ pub struct InstalledAddon {
     pub root_dir: PathBuf,
     pub profile: Option<PubgenProfile>,
     pub extensions: AddonProfileExtensions,
+    pub blueprint: Option<AddonBlueprint>,
     pub ai_providers: Vec<AiProviderPreset>,
     pub themes: Vec<AddonThemePreset>,
     pub ai_cover_presets: Vec<AddonAiCoverPreset>,
@@ -596,7 +634,25 @@ pub fn load_addon_dir(root_dir: &Path, allow_reserved_id: bool) -> Result<Instal
         Vec::new()
     };
 
-    Ok(InstalledAddon { manifest, root_dir: root_dir.to_path_buf(), profile, extensions, ai_providers, themes, ai_cover_presets })
+    let blueprint = if let Some(ref rel) = manifest.blueprint {
+        let p = root_dir.join(validate_relative_path(rel)?);
+        if p.is_file() {
+            let bytes = std::fs::read(&p)?;
+            Some(serde_json::from_slice::<AddonBlueprint>(&bytes).map_err(|source| AddonError::Json { file: rel.clone(), source })?)
+        } else {
+            None
+        }
+    } else {
+        let sibling_bp = root_dir.join("blueprint.json");
+        if sibling_bp.is_file() {
+            let bytes = std::fs::read(&sibling_bp)?;
+            Some(serde_json::from_slice::<AddonBlueprint>(&bytes).map_err(|source| AddonError::Json { file: "blueprint.json".into(), source })?)
+        } else {
+            None
+        }
+    };
+
+    Ok(InstalledAddon { manifest, root_dir: root_dir.to_path_buf(), profile, extensions, blueprint, ai_providers, themes, ai_cover_presets })
 }
 
 /// Scan `addons_dir` and return all valid installed add-ons sorted by ID.
@@ -722,18 +778,142 @@ pub fn find_installed_addon(addons_dir: Option<&Path>, id_or_profile: &str) -> O
     })
 }
 
+/// Result of resolving a publication profile across installed add-ons, an embedded `.pubgen`
+/// snapshot, and built-in profiles.
+#[derive(Clone, Debug)]
+pub struct ProfileResolution {
+    pub profile: PubgenProfile,
+    pub extensions: Option<AddonProfileExtensions>,
+    pub from_installed_addon: bool,
+    pub from_snapshot: bool,
+    pub fallback_warning: Option<String>,
+}
+
+fn non_empty_extensions(ext: &AddonProfileExtensions) -> Option<AddonProfileExtensions> {
+    if ext.header_footer.is_some()
+        || ext.page_numbering.is_some()
+        || ext.paragraph_layout.is_some()
+        || !ext.slots.is_empty()
+    {
+        Some(ext.clone())
+    } else {
+        None
+    }
+}
+
+/// Captures an [`AddonContainerSnapshot`] and all `.designcraft` template bytes from an
+/// [`InstalledAddon`] so a `.pubgen` container stays portable across machines.
+pub fn snapshot_from_addon(addon: &InstalledAddon) -> (AddonContainerSnapshot, Vec<(String, Vec<u8>)>) {
+    let snapshot = AddonContainerSnapshot {
+        addon_id: addon.manifest.id.clone(),
+        addon_version: addon.manifest.version.clone(),
+        profile: addon.profile.clone(),
+        extensions: addon.extensions.clone(),
+        blueprint: addon.blueprint.clone(),
+    };
+    let mut templates = Vec::new();
+    if let Some(dir_rel) = addon.manifest.templates_dir.as_deref()
+        && let Ok(safe_dir) = validate_relative_path(dir_rel)
+    {
+        let base = addon.root_dir.join(safe_dir);
+        collect_designcraft_templates(&base, &base, &mut templates);
+    }
+    (snapshot, templates)
+}
+
+fn collect_designcraft_templates(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            collect_designcraft_templates(root, &path, out);
+        } else if path.is_file()
+            && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("designcraft"))
+            && let Ok(rel) = path.strip_prefix(root)
+            && let Ok(bytes) = std::fs::read(&path)
+            && (bytes.len() as u64) <= MAX_ADDON_FILE_BYTES
+        {
+            let key = rel.to_string_lossy().replace('\\', "/");
+            out.push((key, bytes));
+        }
+    }
+}
+
+/// Resolves a profile + extensions using installed add-ons first, then an embedded `.pubgen`
+/// snapshot, then built-in profiles. Emits `fallback_warning` when an unknown external profile
+/// ID had to fall back to `bps_dda`.
+pub fn resolve_profile_with_snapshot(
+    addons_dir: Option<&Path>,
+    snapshot: Option<&AddonContainerSnapshot>,
+    profile_id: &str,
+) -> ProfileResolution {
+    let clean = profile_id.trim();
+    if let Some(addon) = find_installed_addon(addons_dir, clean) {
+        let ext = non_empty_extensions(&addon.extensions).or_else(|| builtin_addon_extensions(clean));
+        if let Some(profile) = addon.profile {
+            return ProfileResolution {
+                profile,
+                extensions: ext,
+                from_installed_addon: true,
+                from_snapshot: false,
+                fallback_warning: None,
+            };
+        }
+    }
+    if let Some(snap) = snapshot
+        && (snap.addon_id.eq_ignore_ascii_case(clean)
+            || snap.profile.as_ref().is_some_and(|p| p.id.eq_ignore_ascii_case(clean)))
+        && let Some(ref profile) = snap.profile
+    {
+        return ProfileResolution {
+            profile: profile.clone(),
+            extensions: non_empty_extensions(&snap.extensions).or_else(|| builtin_addon_extensions(clean)),
+            from_installed_addon: false,
+            from_snapshot: true,
+            fallback_warning: None,
+        };
+    }
+    for p in crate::profiles::ProfileManager::builtin_profiles() {
+        if p.id.eq_ignore_ascii_case(clean) {
+            return ProfileResolution {
+                profile: p,
+                extensions: builtin_addon_extensions(clean),
+                from_installed_addon: false,
+                from_snapshot: false,
+                fallback_warning: None,
+            };
+        }
+    }
+    if crate::profile::ProfileService::resolve(clean).is_some() {
+        return ProfileResolution {
+            profile: crate::profiles::ProfileManager::default_profile(),
+            extensions: builtin_addon_extensions(clean),
+            from_installed_addon: false,
+            from_snapshot: false,
+            fallback_warning: None,
+        };
+    }
+    ProfileResolution {
+        profile: crate::profiles::ProfileManager::default_profile(),
+        extensions: builtin_addon_extensions("bps_dda"),
+        from_installed_addon: false,
+        from_snapshot: false,
+        fallback_warning: Some(format!(
+            "profile `{clean}` was not found in installed add-ons or project snapshot; fell back to `bps_dda`"
+        )),
+    }
+}
+
 /// Resolves the declarative 4-block extensions for `profile_id` from `addons_dir` first,
 /// then falls back to built-in default add-ons.
 pub fn resolve_addon_extensions(addons_dir: Option<&Path>, profile_id: &str) -> Option<AddonProfileExtensions> {
-    if let Some(addon) = find_installed_addon(addons_dir, profile_id) {
-        let ext = &addon.extensions;
-        if ext.header_footer.is_some()
-            || ext.page_numbering.is_some()
-            || ext.paragraph_layout.is_some()
-            || !ext.slots.is_empty()
-        {
-            return Some(ext.clone());
-        }
+    if let Some(addon) = find_installed_addon(addons_dir, profile_id)
+        && let Some(ext) = non_empty_extensions(&addon.extensions)
+    {
+        return Some(ext);
     }
     builtin_addon_extensions(profile_id)
 }
