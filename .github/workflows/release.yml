@@ -77,7 +77,7 @@ jobs:
       LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
       ARTCRAFT_SERVICES_DISPATCH_TOKEN: ${{ secrets.ARTCRAFT_SERVICES_DISPATCH_TOKEN }}
   flatpak-oci:
-    if: github.event_name == 'release' || inputs.flatpak-oci-tag != ''
+    if: github.repository == 'storytold/designcraft' && (github.event_name == 'release' || inputs.flatpak-oci-tag != '')
     permissions:
       contents: read
       packages: write
@@ -85,3 +85,93 @@ jobs:
     uses: storytold/craft-common-actions/.github/workflows/publish-flatpak-oci.yml@main
     with:
       tag: ${{ github.event.release.tag_name || inputs.flatpak-oci-tag }}
+
+  flatpak-oci-build:
+    name: Build & publish Flatpak OCI (${{ matrix.arch }})
+    if: github.repository != 'storytold/designcraft' && ((github.event_name == 'release' && github.event.action == 'published') || inputs.flatpak-oci-tag != '')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-22.04, deb: amd64 }
+          - { arch: aarch64, runner: ubuntu-22.04-arm, deb: arm64 }
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+      RUST_BACKTRACE: 1
+      TAG: ${{ github.event.release.tag_name || inputs.flatpak-oci-tag }}
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.flatpak-oci-tag }}
+          persist-credentials: false
+      - name: Check out craft-fonts
+        uses: storytold/craft-common-actions/actions/checkout-craft-fonts@main
+        with:
+          ref: b076417b5880bd4154bd22f00695b1d28c6bea83
+      - name: Check out craft-i18n
+        uses: storytold/craft-common-actions/actions/checkout-craft-i18n@main
+      - uses: storytold/craft-common-actions/actions/install-linux-deps@main
+        with:
+          deb-arch: ${{ matrix.deb }}
+      - id: rust
+        uses: storytold/craft-common-actions/actions/rust-channel@main
+      - uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f # v1.0.0
+        with:
+          toolchain: ${{ steps.rust.outputs.toolchain }}
+          targets: ${{ steps.rust.outputs.targets }}
+          components: ${{ steps.rust.outputs.components }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: flatpak-oci-${{ matrix.arch }}
+          save-if: true
+      - name: Build Linux tarball
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+          CRAFT_FONTS_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          export DESIGNCRAFT_VERSION="$version"
+          export DESIGNCRAFT_BUILD_DATE="$(date -u +%Y-%m-%d)"
+          export DESIGNCRAFT_BUILD_SHA="$(git rev-parse HEAD)"
+          packaging/linux/package.sh --formats tar
+      - name: Install Flatpak & OCI tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils librsvg2-common skopeo
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null || true
+      - name: Build and push Flatpak OCI image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_REPO: ${{ github.repository }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          export DESIGNCRAFT_VERSION="$version"
+          export DESIGNCRAFT_BUILD_DATE="$(date -u +%Y-%m-%d)"
+          export DESIGNCRAFT_BUILD_SHA="$(git rev-parse HEAD)"
+          registry="ghcr.io/${GITHUB_REPO,,}"
+          tarball="dist/release/designcraft-${version}-linux-${ARCH}.tar.gz"
+          packaging/linux/flatpak-oci.sh "$tarball"
+          layout="dist/release/designcraft-${version}-linux-${ARCH}-oci"
+          test -f "$layout/index.json"
+          creds="${GITHUB_ACTOR}:${GITHUB_TOKEN}"
+          skopeo copy --format oci --dest-creds "$creds" "oci:$layout" "docker://${registry}:${version}-${ARCH}"
+          is_pre="$(gh release view "$TAG" --repo "$GITHUB_REPO" --json isPrerelease --jq .isPrerelease 2>/dev/null || echo false)"
+          if [ "$is_pre" != "true" ]; then
+            skopeo copy --format oci --dest-creds "$creds" "oci:$layout" "docker://${registry}:stable-${ARCH}"
+          fi
