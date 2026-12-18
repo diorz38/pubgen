@@ -37,6 +37,18 @@ impl AuditProfile {
     }
 }
 
+/// Suggested correction carried by a preflight issue.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AuditFix {
+    pub action: String,
+    #[serde(default)]
+    pub params: Option<Value>,
+    #[serde(default)]
+    pub auto_apply: bool,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
 /// One row of the checklist: an issue from `preflight.pubgen`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct AuditIssue {
@@ -45,6 +57,10 @@ pub struct AuditIssue {
     pub message: String,
     pub item: Option<u64>,
     pub page: Option<usize>,
+    #[serde(default)]
+    pub suggestion: Option<String>,
+    #[serde(default)]
+    pub fix: Option<AuditFix>,
 }
 
 /// The triage tags an unresolved row can carry, in cycle order (empty = untagged).
@@ -54,7 +70,7 @@ fn tag_label(tag: &str) -> &'static str {
     match tag {
         "false-positive" => "FP",
         "ignored" => "IG",
-        _ => "—",
+        _ => "â€”",
     }
 }
 
@@ -87,6 +103,28 @@ fn open_issue(app: &mut DesignApp, issue: &AuditIssue) {
     }
     if let Some(p) = issue.page {
         crate::canvas::go_to_page(app, p);
+    }
+}
+
+/// Apply a suggested fix. Only actions that map to safe, deterministic commands run.
+/// Returns Err message when not applicable.
+fn apply_fix(app: &mut DesignApp, issue: &AuditIssue) -> Result<(), String> {
+    let fix = issue.fix.as_ref().ok_or_else(|| "no fix".to_string())?;
+    let params = fix.params.clone().unwrap_or_else(|| json!({}));
+    let action = fix.action.as_str();
+    match action {
+        "selection.set" | "selection.gotoItem" => {
+            // Navigate/select only; harmless.
+            open_issue(app, issue);
+            Ok(())
+        }
+        "links.update" => {
+            // Safe, deterministic refresh from linked source. Accepts asset or story or empty.
+            app.run("links.update", params).map(|_| ()).map_err(|e| e.to_string())?;
+            Ok(())
+        }
+        "links.relink" | "links.embed" | "links.unembed" | "file.place" => Err("perbaikan ini butuh pilihan file/manual".to_string()),
+        _ => Err(format!("fix action not supported: {action}")),
     }
 }
 
@@ -170,8 +208,10 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                     continue;
                 }
                 let page = issue.page.filter(|_| app.session.active().is_some()).map(|p| app.session.page_label(p));
+                let suggestion = issue.suggestion.clone();
+                let fix = issue.fix.clone();
                 ui.horizontal(|ui| {
-                    let text = format!("{}  {}", if issue.severity == "error" { "⛔" } else { "⚠" }, issue.message);
+                    let text = format!("{}  {}", if issue.severity == "error" { "â›”" } else { "âš " }, issue.message);
                     let mut text = RichText::new(text).size(11.0);
                     if tagged {
                         text = text.weak();
@@ -184,13 +224,37 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                         open_issue(app, issue);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // Cycle: untagged → false positive → ignored → untagged.
+                        // Cycle: untagged â†’ false positive â†’ ignored â†’ untagged.
                         if ui.button(tag_label(&tag)).on_hover_text(crate::i18n::tr(&lang, "Tag this finding: false positive, or temporarily ignored")).clicked() {
                             let next = TAGS[(TAGS.iter().position(|t| *t == tag).unwrap_or(0) + 1) % TAGS.len()];
                             st.audit_tags.insert(key.clone(), next.to_string());
                         }
+                        if let Some(f) = &fix {
+                            let label = f.label.clone().unwrap_or_else(|| "Perbaiki".to_string());
+                            let btn = ui.button(&label);
+                            let tip = suggestion.clone().unwrap_or_else(|| "Terapkan saran perbaikan".to_string());
+                            if btn.on_hover_text(tip).clicked() {
+                                match apply_fix(app, issue) {
+                                    Ok(()) => {
+                                        st.header_status = Some((format!("Fix diterapkan: {}", label), true));
+                                        run_audit(app, st);
+                                    }
+                                    Err(e) => {
+                                        st.header_status = Some((format!("Fix gagal/tidak otomatis: {e}"), false));
+                                    }
+                                }
+                            }
+                        }
                     });
                 });
+                if let Some(sug) = suggestion {
+                    if !tagged || !st.audit_hide_tagged {
+                        ui.horizontal(|ui| {
+                            ui.add_space(18.0);
+                            crate::rtl::label(ui, RichText::new(format!("Saran: {sug}")).size(10.0).color(t.text_dim));
+                        });
+                    }
+                }
             }
             if !issues.is_empty() && issues.iter().all(|i| !tag_of(&st.audit_tags, i).is_empty()) {
                 crate::rtl::label(ui, RichText::new(crate::i18n::tr(&lang, "Every finding is tagged.")).size(10.0).color(t.text_dim));
@@ -221,7 +285,7 @@ mod tests {
         assert_eq!(issues[1].item, None);
     }
 
-    /// Tags survive re-runs through `kind|message`; the button cycles —, FP, IG, back to —.
+    /// Tags survive re-runs through `kind|message`; the button cycles â€”, FP, IG, back to â€”.
     #[test]
     fn tag_keys_survive_and_the_cycle_returns_to_untagged() {
         let issue = AuditIssue {
@@ -230,15 +294,17 @@ mod tests {
             message: "Overset table cell: 4 characters".into(),
             item: Some(17),
             page: Some(2),
+            suggestion: None,
+            fix: None,
         };
         assert_eq!(tag_key(&issue), "cellOverset|Overset table cell: 4 characters");
         let cycle = |tag: &str| TAGS[(TAGS.iter().position(|t| *t == tag).unwrap_or(0) + 1) % TAGS.len()];
         assert_eq!(tag_label(cycle("")), "FP");
         assert_eq!(tag_label(cycle("false-positive")), "IG");
-        assert_eq!(tag_label(cycle("ignored")), "—");
+        assert_eq!(tag_label(cycle("ignored")), "â€”");
     }
 
-    /// Clicking the overset row selects the offending frame and jumps to its page — through the
+    /// Clicking the overset row selects the offending frame and jumps to its page â€” through the
     /// real UI, from the Publication menu to the checklist row.
     #[test]
     fn clicking_the_overset_row_selects_the_frame_and_jumps_to_its_page() {
@@ -246,7 +312,7 @@ mod tests {
 
         let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
         app.run("file.new", json!({"pages": 2})).unwrap();
-        // 64×14 of frame: the sentence cannot fit, exactly like the engine's overset regression.
+        // 64Ã—14 of frame: the sentence cannot fit, exactly like the engine's overset regression.
         let id = app
             .run(
                 "frame.create",

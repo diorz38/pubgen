@@ -84,7 +84,7 @@ pub struct MarginsMm {
 
 impl Default for MarginsMm {
     fn default() -> Self {
-        Self { top: 20.2, bottom: 20.0, inside: 19.0, outside: 15.0 }
+        Self { top: 20.2, bottom: 20.0, inside: 17.0, outside: 17.0 }
     }
 }
 
@@ -381,6 +381,8 @@ mod tests {
         assert_eq!(dda.id, "bps_dda");
         assert!(dda.table_styling.include_column_number_row);
         assert_eq!(dda.geometry.margins_mm.top, 20.2);
+        assert_eq!(dda.geometry.margins_mm.inside, 17.0);
+        assert_eq!(dda.geometry.margins_mm.outside, 17.0);
         assert!(dda.structure.bilingual);
 
         // The general report reuses the BRS worksheet contract but prints the DDA-style cover

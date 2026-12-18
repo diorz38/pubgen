@@ -198,7 +198,7 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     #[cfg(feature = "pubgen")]
     ("pubgen.selectProfile", "Select Publication Profile", None, "{id: string} — set the active publication profile"),
     #[cfg(feature = "pubgen")]
-    ("pubgen.bpsMargins", "Standard BPS Margins", Some("Ctrl+Alt+Shift+M"), "{} — apply the standard BPS margins (20/20/19/15 mm)"),
+    ("pubgen.bpsMargins", "Standard BPS Margins", Some("Ctrl+Alt+Shift+M"), "{} — apply the active profile's page margins (DDA default: 20.2/20/17/17 mm)"),
     #[cfg(feature = "pubgen")]
     ("pubgen.marginsDialog", "Page Margins & Renumbering Options…", None, "{} — open the page utilities card"),
     #[cfg(feature = "pubgen")]

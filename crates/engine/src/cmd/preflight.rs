@@ -16,6 +16,18 @@ use crate::{Result, Session};
 mod ink_limit;
 mod white_overprint;
 
+/// A suggested correction for a preflight issue. `auto_apply` is true only for
+/// deterministic, reversible fixes the engine can perform without guessing.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueFix {
+    pub action: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub params: Option<serde_json::Value>,
+    pub auto_apply: bool,
+    pub label: &'static str,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Issue {
@@ -27,11 +39,82 @@ pub struct Issue {
     pub item: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<usize>,
+    /// Human-readable correction hint.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<String>,
+    /// Optional machine-actionable fix.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fix: Option<IssueFix>,
+}
+
+impl Issue {
+    pub fn new(severity: &'static str, kind: &'static str, message: String, item: Option<u64>, page: Option<usize>) -> Self {
+        let (suggestion, fix) = suggestion_for(kind, &message, item);
+        Self { severity, kind, message, item, page, suggestion, fix }
+    }
+}
+
+fn missing_link_suggestion(message: &str) -> String {
+    let m = message.to_ascii_lowercase();
+    if m.contains("another computer") || m.contains("device") {
+        "Relink ke file di lokasi yang bisa diakses mesin ini, atau embed aset sebelum distribusi.".into()
+    } else {
+        "Relink ke file yang benar, atau pulihkan file yang hilang lalu jalankan Update Link.".into()
+    }
+}
+
+fn suggestion_for(kind: &str, _message: &str, item: Option<u64>) -> (Option<String>, Option<IssueFix>) {
+    let nav = || Some(IssueFix { action: "selection.set", params: item.map(|id| json!({"ids":[id]})), auto_apply: false, label: "Pilih item" });
+    match kind {
+        "overset" => (Some("Perbesar frame / kurangi ukuran atau tracking teks / alirkan teks ke frame lain / sunting konten sampai tidak overset.".into()), nav()),
+        "unplacedStory" => (Some("Buat frame teks dan alirkan story yang belum ditempatkan, atau hapus story bila tidak dipakai.".into()), None),
+        "cellOverset" => (Some("Perbesar kolom/baris tabel, kecilkan teks, atau aktifkan auto-fit/rewrap agar isi sel muat.".into()), nav()),
+        "missingFont" => (Some("Pasang font yang hilang di sistem, atau ganti ke font yang tersedia lewat Find/Replace Font.".into()), None),
+        "missingFontStyle" => (Some("Pasang gaya font yang diminta, atau remap style ke gaya yang tersedia (mis. Bold/Italic aktual).".into()), None),
+        "missingGlyphs" => (Some("Ganti font yang mendukung glif tersebut, aktifkan font fallback, atau ganti karakter bermasalah.".into()), nav()),
+        "missingLink" => (Some(missing_link_suggestion(_message)), Some(IssueFix { action: "links.relink", params: item.map(|id| json!({"item": id})), auto_apply: false, label: "Relink..." })),
+        "modifiedLink" => (Some("Perbarui link agar dokumen memakai versi file terbaru, atau relink ke file yang benar.".into()), Some(IssueFix { action: "links.update", params: None, auto_apply: true, label: "Update link" })),
+        "lowResolution" => (Some("Ganti gambar dengan resolusi lebih tinggi, atau perkecil skala tampil sampai ppi efektif memenuhi target profil.".into()), nav()),
+        "emptyText" => (Some("Isi teks, hubungkan frame ke story, atau hapus frame kosong bila tidak dipakai.".into()), nav()),
+        "rgbColor" => (Some("Konversi warna ke CMYK/spot sesuai profil cetak, lalu cek ulang hasil warna.".into()), None),
+        "unsupportedTypography" => (Some("Rapikan markup/fitur tipografi yang tidak didukung, atau ubah ke bentuk yang engine dukung.".into()), nav()),
+        "unsupportedGraphicLayers" => (Some("Sederhanakan layer/efek grafis ke bentuk yang didukung engine/export target.".into()), nav()),
+        "whiteOverprint" => (Some("Matikan overprint pada objek putih/[Paper], atau ganti fill/stroke agar tidak hilang saat cetak.".into()), nav()),
+        "rubyKentenExport" => (Some("Sebelum export ke format yang drop ruby/kenten, konversi anotasi ke teks/outline sesuai kebutuhan, atau terima batasan export.".into()), nav()),
+        "inkLimit" => (Some("Kurangi total ink (rich black/campuran CMYK) sampai di bawah batas profil cetak.".into()), nav()),
+        "missingSourceNote" => (Some("Isi baris catatan `Sumber: ...` yang kosong dengan sumber data yang valid.".into()), nav()),
+        "dualLangParity" => (Some("Samakan pasangan bilingual (ID/EN): label dan jumlah entri harus sejajar.".into()), nav()),
+        "numberStatsParity" => (Some("Selaraskan angka antar bagian (narasi/tabel/grafik) agar statistik konsisten.".into()), nav()),
+        "bleedGuard" => (Some("Geser/perkecil objek ke dalam area aman (inside bleed) sesuai profil.".into()), nav()),
+        "spineGuard" => (Some("Jauhkan objek dari area punggung (spine guard) agar tidak terpotong/masuk lipatan.".into()), nav()),
+        "tableNumberSequence" => (Some("Perbaiki urutan/penomoran tabel agar berurutan dan konsisten.".into()), nav()),
+        _ => (Some("Tinjau item ini dan perbaiki sesuai pesan preflight.".into()), nav()),
+    }
 }
 
 pub fn specs() -> Vec<CommandSpec> {
-    vec![cmd!(query "preflight.run", "Preflight Document", ["Window", "Output", "Preflight"], None,
-        "{minPpi?: 150, inkLimit?: percent (total ink; each spread is separated at 72 dpi as ink.separations does)} → issues [{severity, kind, message, item?, page?}]", has_doc, run)]
+    vec![
+        cmd!(query "preflight.run", "Preflight Document", ["Window", "Output", "Preflight"], None,
+        "{minPpi?: 150, inkLimit?: percent (total ink; each spread is separated at 72 dpi as ink.separations does)} -> issues [{severity, kind, message, item?, page?, suggestion?, fix?}]", has_doc, run),
+        cmd!("preflight.fix", "Apply Preflight Fix", ["Window", "Output", "Preflight"], None,
+        "{action, params?} — run a deterministic preflight fix (allowlist: links.update, selection.set). Returns the inner command result.", has_doc, run_fix),
+    ]
+}
+
+fn run_fix(s: &mut Session, p: &Value) -> Result<Value> {
+    let action = p.get("action").and_then(Value::as_str).ok_or_else(|| bad("preflight.fix", "missing action"))?;
+    let params = p.get("params").cloned().unwrap_or_else(|| json!({}));
+    match action {
+        "links.update" => s.execute("links.update", &params),
+        "selection.set" | "selection.gotoItem" => {
+            let ids = params.get("ids").cloned().or_else(|| params.get("id").map(|id| json!([id]))).unwrap_or_else(|| json!([]));
+            s.execute("selection.set", &json!({"ids": ids}))
+        }
+        "links.relink" | "links.embed" | "links.unembed" | "file.place" => {
+            Err(bad("preflight.fix", "fix requires manual input (file/choice); not auto-applied"))
+        }
+        _ => Err(bad("preflight.fix", format!("unsupported fix action: {action}"))),
+    }
 }
 
 pub(crate) fn page_of(d: &Document, sr: SpreadRef, it: &Item, parent: Affine) -> Option<usize> {
@@ -427,13 +510,13 @@ fn modified_link(d: &Document, it: &Item, page: Option<usize>, document: Option<
     if !a.data.is_linked() || !super::links::link_modified(a, document, links) {
         return None;
     }
-    Some(Issue {
-        severity: "warning",
-        kind: "modifiedLink",
-        message: format!("Modified link: {} (exports use the file as it is now)", a.link.as_deref().unwrap_or(&a.name)),
-        item: Some(it.id.0),
+    Some(Issue::new(
+        "warning",
+        "modifiedLink",
+        format!("Modified link: {} (exports use the file as it is now)", a.link.as_deref().unwrap_or(&a.name)),
+        Some(it.id.0),
         page,
-    })
+    ))
 }
 
 /// The warning that the exports without ruby or kenten leave out the ones the document uses.
@@ -444,15 +527,9 @@ fn ruby_kenten_issue(ruby: bool, kenten: bool) -> Option<Issue> {
         (false, true) => ("Kenten is", "it"),
         (false, false) => return None,
     };
-    Some(Issue {
-        severity: "warning",
-        kind: "rubyKentenExport",
-        message: format!(
+    Some(Issue::new("warning", "rubyKentenExport", format!(
             "{what} left out of EPUB (reflowable), HTML, RTF and text exports; PowerPoint export may lose or alter {it}; PDF export draws {it}"
-        ),
-        item: None,
-        page: None,
-    })
+        ), None, None))
 }
 
 #[allow(clippy::cognitive_complexity)] // Preflight aggregates many independent document checks; splitting it would obscure audit categories.
@@ -475,32 +552,29 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
             let location = last.and_then(|f| overset_location(d, cache, f));
             let n = story.text.get(cs.overset_at.unwrap_or(0)..).unwrap_or("").chars().count();
             let unplaced = story.frames.is_empty();
-            out.push(Issue {
-                severity: if unplaced { "warning" } else { "error" },
-                kind: if unplaced { "unplacedStory" } else { "overset" },
-                message: if unplaced {
+            out.push(Issue::new(
+                if unplaced { "warning" } else { "error" },
+                if unplaced { "unplacedStory" } else { "overset" },
+                if unplaced {
                     format!("Unplaced story {}: {n} characters have no text frame", story.id)
                 } else {
                     format!("Overset text: {n} characters")
                 },
-                item: location.as_ref().map(|(item, _, _)| item.0).or(last.map(|i| i.0)),
+                location.as_ref().map(|(item, _, _)| item.0).or(last.map(|i| i.0)),
                 // The overset location walk only resolves doc-page frames; a frame on a parent
                 // page or the pasteboard still needs a page for click-to-jump.
-                page: location.as_ref().and_then(|(_, page, _)| *page).or_else(|| last.and_then(|f| d.page_of_item(f))),
-            });
+                location
+                    .as_ref()
+                    .and_then(|(_, page, _)| *page)
+                    .or_else(|| last.and_then(|f| d.page_of_item(f))),
+            ));
         }
         // Native table cells: a number the geometry cannot show is a wrong publication.
         let mut cells = Vec::new();
         cell_overset(&cs, None, 0, &mut cells);
         for (item, n, chars) in cells {
             let s = if n == 1 { "" } else { "s" };
-            out.push(Issue {
-                severity: "error",
-                kind: "cellOverset",
-                message: format!("Overset table cell{s}: {chars} characters"),
-                item: Some(item.0),
-                page: d.find(item).zip(d.item(item)).and_then(|(loc, it)| page_of(d, loc.spread, it, d.parent_xf(&loc))),
-            });
+            out.push(Issue::new("error", "cellOverset", format!("Overset table cell{s}: {chars} characters"), Some(item.0), d.find(item).zip(d.item(item)).and_then(|(loc, it)| page_of(d, loc.spread, it, d.parent_xf(&loc)))));
         }
     }
     // Nested note and cell text uses paragraph rules too.
@@ -588,13 +662,7 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
     // anonymous note/cell stories. Unused composite entries are not missing text.
     for font in super::fonts::used_fonts(d) {
         if font.style_missing {
-            out.push(Issue {
-                severity: "error",
-                kind: "missingFontStyle",
-                message: format!("Missing font style: {} {} (using {} {})", font.family, font.style, font.resolved_family, font.resolved_style),
-                item: None,
-                page: None,
-            });
+            out.push(Issue::new("error", "missingFontStyle", format!("Missing font style: {} {} (using {} {})", font.family, font.style, font.resolved_family, font.resolved_style), None, None));
         }
 
         if font.missing && !missing_fonts.contains(&font.family) {
@@ -602,10 +670,10 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
         }
     }
     for f in missing_fonts {
-        out.push(Issue { severity: "error", kind: "missingFont", message: format!("Missing font: {f}"), item: None, page: None });
+        out.push(Issue::new("error", "missingFont", format!("Missing font: {f}"), None, None));
     }
     for message in unsupported_typography {
-        out.push(Issue { severity: "warning", kind: "unsupportedTypography", message, item: None, page: None });
+        out.push(Issue::new("warning", "unsupportedTypography", message, None, None));
     }
     let (white_items, printed_frames) = white_overprint::printed(cache, d);
     for (item, parts) in white_text {
@@ -622,13 +690,7 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
     }
     out.extend(white_items);
     for (face, chars, item) in missing {
-        out.push(Issue {
-            severity: "error",
-            kind: "missingGlyphs",
-            message: format!("Missing glyphs in {} {}: {}", face.family, face.style, listed_chars(&chars)),
-            item: Some(item.0),
-            page: d.find(item).zip(d.item(item)).and_then(|(loc, it)| page_of(d, loc.spread, it, d.parent_xf(&loc))),
-        });
+        out.push(Issue::new("error", "missingGlyphs", format!("Missing glyphs in {} {}: {}", face.family, face.style, listed_chars(&chars)), Some(item.0), d.find(item).zip(d.item(item)).and_then(|(loc, it)| page_of(d, loc.spread, it, d.parent_xf(&loc)))));
     }
     // Carry the ancestor transform in the same order as rendering, retaining pre-order.
     for (si, sp) in d.spreads.iter().enumerate() {
@@ -640,28 +702,28 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
             if let Content::Graphic(g) = &it.content
                 && g.layer_options.as_ref().is_some_and(designcraft_doc::GraphicLayerOptions::has_visibility_overrides)
             {
-                out.push(Issue {
-                    severity: "warning",
-                    kind: "unsupportedGraphicLayers",
-                    message: designcraft_doc::GRAPHIC_LAYER_RENDERING_WARNING.into(),
-                    item: Some(it.id.0),
+                out.push(Issue::new(
+                    "warning",
+                    "unsupportedGraphicLayers",
+                    designcraft_doc::GRAPHIC_LAYER_RENDERING_WARNING.into(),
+                    Some(it.id.0),
                     page,
-                });
+                ));
             }
             out.extend(modified_link(d, it, page, document, links));
             match &it.content {
                 Content::Graphic(g) => match d.assets.get(&g.asset) {
-                    None => out.push(Issue { severity: "error", kind: "missingLink", message: "Missing graphic".into(), item: Some(it.id.0), page }),
-                    Some(a) if a.data.is_empty() || super::links::link_missing(a, document) => out.push(Issue {
-                        severity: "error",
-                        kind: "missingLink",
-                        message: match a.link.as_deref().and_then(|l| super::links::refused(l, document)) {
+                    None => out.push(Issue::new("error", "missingLink", "Missing graphic".into(), Some(it.id.0), page)),
+                    Some(a) if a.data.is_empty() || super::links::link_missing(a, document) => out.push(Issue::new(
+                        "error",
+                        "missingLink",
+                        match a.link.as_deref().and_then(|l| super::links::refused(l, document)) {
                             Some(why) => format!("Missing link: {} ({why})", a.link.as_deref().unwrap_or(&a.name)),
                             None => format!("Missing link: {}", a.link.as_deref().unwrap_or(&a.name)),
                         },
-                        item: Some(it.id.0),
+                        Some(it.id.0),
                         page,
-                    }),
+                    )),
                     Some(a) => {
                         // Placed PDF and SVG pages export as vectors; `pixels` is only the preview's.
                         let vector = a.mime == "application/pdf" || a.mime == "image/svg+xml";
@@ -675,19 +737,19 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
                             let ppi_y = ph as f64 / (placed_h / 72.0).max(1e-6);
                             let ppi = ppi_x.min(ppi_y);
                             if d.settings.intent == Intent::Print && ppi < min_ppi {
-                                out.push(Issue {
-                                    severity: "warning",
-                                    kind: "lowResolution",
-                                    message: format!("{}: effective {ppi:.0} ppi (< {min_ppi:.0})", a.name),
-                                    item: Some(it.id.0),
+                                out.push(Issue::new(
+                                    "warning",
+                                    "lowResolution",
+                                    format!("{}: effective {ppi:.0} ppi (< {min_ppi:.0})", a.name),
+                                    Some(it.id.0),
                                     page,
-                                });
+                                ));
                             }
                         }
                     }
                 },
                 Content::Text(tf) if d.story(tf.story).is_some_and(|s| s.is_empty()) => {
-                    out.push(Issue { severity: "warning", kind: "emptyText", message: "Empty text frame".into(), item: Some(it.id.0), page });
+                    out.push(Issue::new("warning", "emptyText", "Empty text frame".into(), Some(it.id.0), page));
                 }
                 _ => {}
             }
@@ -697,26 +759,14 @@ pub fn check_document(d: &Document, cache: &Cache, document: Option<&std::path::
     if d.settings.intent == Intent::Print {
         for sw in &d.swatches {
             if let designcraft_color::SwatchValue::Color { color: designcraft_color::Color::Rgb { .. }, .. } = sw.value {
-                out.push(Issue {
-                    severity: "warning",
-                    kind: "rgbColor",
-                    message: format!("RGB swatch in a print document: {}", sw.name),
-                    item: None,
-                    page: None,
-                });
+                out.push(Issue::new("warning", "rgbColor", format!("RGB swatch in a print document: {}", sw.name), None, None));
             }
         }
     }
     // Nested graphic cells and anchored/parent items may not have a page frame
     // in the walk above. Keep the warning visible after a native save/reopen.
     if d.has_unwalked_graphic_layer_visibility_overrides() {
-        out.push(Issue {
-            severity: "warning",
-            kind: "unsupportedGraphicLayers",
-            message: designcraft_doc::GRAPHIC_LAYER_RENDERING_WARNING.into(),
-            item: None,
-            page: None,
-        });
+        out.push(Issue::new("warning", "unsupportedGraphicLayers", designcraft_doc::GRAPHIC_LAYER_RENDERING_WARNING.into(), None, None));
     }
     out
 }

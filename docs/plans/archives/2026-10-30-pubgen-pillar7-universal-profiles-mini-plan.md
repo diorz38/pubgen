@@ -146,7 +146,7 @@ pub struct ProfileTableStyling {
 
 | Profile ID | Target Publications | Page / Facing | Margins (T/B/I/O) | Col # Row | Table Style |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`bps_dda`** *(Default)* | BPS Daerah/Kecamatan Dalam Angka | A4/B5 Facing | 20.2 / 20 / 19 / 15 mm | **Yes** `(1)(2)(3)` | Full grid + theme headers |
+| **`bps_dda`** *(Default)* | BPS Daerah/Kecamatan Dalam Angka | A4/B5 Facing | 20.2 / 20 / 17 / 17 mm | **Yes** `(1)(2)(3)` | Full grid + theme headers |
 | **`bps_brs`** | BPS Berita Resmi Statistik (Press Release) | A4 Single Page | 18 / 18 / 18 / 18 mm | **No** | Modern compact, 2-column text |
 | **`corporate_annual`** | Corporate & BUMD Annual/Quarterly Reports | A4 Facing | 25 / 25 / 22 / 18 mm | **No** | Minimalist rules, spacious padding |
 | **`academic_monograph`** | Research Papers, Policy Briefs, LPPD | A4 Facing | 25 / 25 / 25 / 20 mm | **No** | Academic 3-rule tables (APA/Chicago) |

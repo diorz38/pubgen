@@ -45,16 +45,16 @@ pub(super) fn check(d: &Document, cache: &Cache, limit: f32) -> Result<Vec<Issue
             let at = sheet.to_spread(r.x, r.y);
             let (w, h) = (f64::from(r.width) * k, f64::from(r.height) * k);
             let page = d.first_page_of_spread(si) + sp.page_at_x(at.x + w / 2.0).unwrap_or(0);
-            out.push(Issue {
-                severity: "warning",
-                kind: KIND,
-                message: format!(
+            out.push(Issue::new(
+                "warning",
+                KIND,
+                format!(
                     "Total ink {max:.0}% is over the {limit:.0}% limit: {w:.0} × {h:.0} pt at {:.0}, {:.0} pt on the spread",
                     at.x, at.y
                 ),
-                item: None,
-                page: Some(page),
-            });
+                None,
+                Some(page),
+            ));
         }
     }
     Ok(out)

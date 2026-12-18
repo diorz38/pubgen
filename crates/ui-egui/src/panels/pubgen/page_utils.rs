@@ -11,11 +11,11 @@ use super::{
 /// 2. From parent pages with custom (non-36pt, non-0) margins
 /// 3. From any spread page with non-zero margins
 /// 4. From any parent page with non-zero margins
-/// 5. Fallback: Standard BPS custom margins (Top 20.20 mm, Bottom 20 mm, Inside 19 mm, Outside 15 mm)
+/// 5. Fallback: BPS DDA default margins (Top 20.20 mm, Bottom 20 mm, Inside 17 mm, Outside 17 mm)
 pub fn detect_document_margins(doc: &designcraft_doc::Document) -> designcraft_doc::Margins {
     const PT_PER_MM: f64 = 72.0 / 25.4;
     let bps_margins =
-        designcraft_doc::Margins { top: 20.20 * PT_PER_MM, bottom: 20.0 * PT_PER_MM, inside: 19.0 * PT_PER_MM, outside: 15.0 * PT_PER_MM };
+        designcraft_doc::Margins { top: 20.20 * PT_PER_MM, bottom: 20.0 * PT_PER_MM, inside: 17.0 * PT_PER_MM, outside: 17.0 * PT_PER_MM };
 
     // 1. Look for existing document pages with local margins or non-default margins (excluding COVER/DIV with 0 margins)
     if let Some(m) = doc
@@ -44,7 +44,7 @@ pub fn detect_document_margins(doc: &designcraft_doc::Document) -> designcraft_d
         return m;
     }
 
-    // 4. Fallback: Standard BPS custom margins (Top 20.20 mm, Bottom 20 mm, Inside 19 mm, Outside 15 mm)
+    // 4. Fallback: BPS DDA default margins (Top 20.20 mm, Bottom 20 mm, Inside 17 mm, Outside 17 mm)
     bps_margins
 }
 
@@ -61,7 +61,7 @@ pub fn execute_set_page_margins(app: &mut DesignApp) -> Result<String, String> {
             (m.top, m.bottom, m.inside, m.outside)
         })
     } else {
-        (20.20, 20.0, 19.0, 15.0)
+        (20.20, 20.0, 17.0, 17.0)
     };
     let top_pt = top_mm * PT_PER_MM;
     let bottom_pt = bottom_mm * PT_PER_MM;
@@ -145,7 +145,7 @@ pub fn execute_set_page_margins(app: &mut DesignApp) -> Result<String, String> {
         );
     }
 
-    Ok("Page margins set: Top 20.20 mm, Bottom 20 mm, Inside 19 mm, Outside 15 mm".to_string())
+    Ok(format!("Page margins set: Top {top_mm} mm, Bottom {bottom_mm} mm, Inside {inside_mm} mm, Outside {outside_mm} mm"))
 }
 
 pub fn execute_renumber_page(app: &mut DesignApp, st: &mut PubgenState) -> Result<String, String> {
@@ -814,8 +814,8 @@ pub(crate) mod tests {
         const PT_PER_MM: f64 = 72.0 / 25.4;
         let expected_top = 20.20 * PT_PER_MM;
         let expected_bottom = 20.0 * PT_PER_MM;
-        let expected_inside = 19.0 * PT_PER_MM;
-        let expected_outside = 15.0 * PT_PER_MM;
+        let expected_inside = 17.0 * PT_PER_MM;
+        let expected_outside = 17.0 * PT_PER_MM;
 
         assert!((page.margins.top - expected_top).abs() < 1e-6, "Top margin mismatch: got {}, expected {}", page.margins.top, expected_top);
         assert!(

@@ -63,12 +63,8 @@ fn list(parts: &[&str]) -> String {
 
 /// The warning for `parts` (paints, or ruby and kenten) of one item; none for no parts.
 pub(super) fn issue(parts: &[&str], item: Option<u64>, page: Option<usize>) -> Option<Issue> {
-    (!parts.is_empty()).then(|| Issue {
-        severity: "warning",
-        kind: KIND,
-        message: format!("White or [Paper] {} set to overprint will not print", list(parts)),
-        item,
-        page,
+    (!parts.is_empty()).then(|| {
+        Issue::new("warning", KIND, format!("White or [Paper] {} set to overprint will not print", list(parts)), item, page)
     })
 }
 

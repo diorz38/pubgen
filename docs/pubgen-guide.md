@@ -1065,7 +1065,7 @@ A profile is the publication's house style, declared once: which sheets are what
 
 | Profile | For | Geometry | Tables |
 |---|---|---|---|
-| **BPS Daerah Dalam Angka** (`bps_dda`) | Official KDA/KCDA yearbooks (default) | A4, facing pages, 20.2 / 20 / 19 / 15 mm | column-number row, theme palette, chapter dividers |
+| **BPS Daerah Dalam Angka** (`bps_dda`) | Official KDA/KCDA yearbooks (default) | A4, facing pages, 20.2 / 20 / 17 / 17 mm | column-number row, theme palette, chapter dividers |
 | **BPS Berita Resmi Statistik** (`bps_brs`) | Press releases and periodic releases | A4, single page, 18 mm all round | no column numbers, zebra rows |
 | **BPS General Report** (`bps_general_report`) | General publication reports with a BRS-style worksheet | A4, facing pages, 18 / 18 / 20 / 20 mm, DDA-style cover; black footer from the publication title, `BAB` titles split over two centred lines | column numbers, no total row, black paragraph text |
 | **Laporan Tahunan Korporat** (`corporate_annual`) | Corporate annual and sustainability reports | A4, facing, 25 / 25 / 22 / 18 mm, `Section` / `Table` / `Figure` labels | horizontal rules only, corporate navy |
@@ -1075,7 +1075,7 @@ Where to use it:
 
 - **Panel header** — the profile dropdown, the **Auto-detect** badge when Pubgen recognised the workbook, a one-line summary of page size, margins and column numbering, and **Sesuaikan…** for the customizer.
 - **Publication Tools ▸ Publication Profiles** — the same list as checkmarks, **Customize Active Profile…**, and **Apply Profile Margins**.
-- **Publication Tools ▸ Page & Layout Utilities ▸ Standard BPS Margins** (`Ctrl+Shift+M`) — applies 20 / 20 / 19 / 15 mm regardless of profile.
+- **Publication Tools ▸ Page & Layout Utilities ▸ Standard BPS Margins** (`Ctrl+Shift+M`) — applies the active profile's margins (DDA: 20.2 / 20 / 17 / 17 mm).
 - The compiler honours `"profile"` in the manifest (§10).
 
 The **customizer** edits the active profile in place: page size and facing pages, the four margins, chapter/table/chart prefixes, TOC and list titles, source and note labels, front-matter numbering, chapter dividers, inside and back cover, and table styling. **Apply to this session** keeps your edits; **Reset to BPS DDA** goes back to the flagship defaults.

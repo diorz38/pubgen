@@ -99,13 +99,13 @@ pub fn pubgen_issues(s: &Session, print: bool) -> Vec<Issue> {
             if let Some(content) = note_content(line)
                 && content.is_empty()
             {
-                out.push(Issue {
-                    severity: "warning",
-                    kind: "missingSourceNote",
-                    message: format!("Empty `{}` note line", line.trim().split('\t').next().unwrap_or("").trim_end_matches([':', ' '])),
-                    item: story.frames.first().map(|f| f.0),
-                    page: story_page(s, story.id),
-                });
+                out.push(Issue::new(
+                    "warning",
+                    "missingSourceNote",
+                    format!("Empty `{}` note line", line.trim().split('\t').next().unwrap_or("").trim_end_matches([':', ' '])),
+                    story.frames.first().map(|f| f.0),
+                    story_page(s, story.id),
+                ));
             }
             if let Some((kind, chapter, number)) = title_number(line) {
                 titles.push((kind, chapter, number, story.id));
@@ -207,13 +207,13 @@ fn parity_issues(s: &Session, out: &mut Vec<Issue>) {
         } else {
             continue;
         };
-        out.push(Issue {
-            severity: "warning",
-            kind: "dualLangParity",
-            message: format!("Dual-lang review page: the English body is {reason}"),
-            item: Some(rp.en_frame.0),
-            page: d.item(rp.en_frame).and_then(|it| page_of(d, SpreadRef::Doc(si), it, Affine::IDENTITY)),
-        });
+        out.push(Issue::new(
+            "warning",
+            "dualLangParity",
+            format!("Dual-lang review page: the English body is {reason}"),
+            Some(rp.en_frame.0),
+            d.item(rp.en_frame).and_then(|it| page_of(d, SpreadRef::Doc(si), it, Affine::IDENTITY)),
+        ));
     }
 }
 
@@ -345,13 +345,13 @@ fn figure_issues(s: &Session, out: &mut Vec<Issue>) {
         if !added.is_empty() {
             parts.push(format!("it adds {}", describe(&added)));
         }
-        out.push(Issue {
-            severity: "warning",
-            kind: "numberStatsParity",
-            message: format!("Dual-lang review page: the figures do not match — {}", parts.join(" and ")),
-            item: Some(rp.en_frame.0),
-            page: d.item(rp.en_frame).and_then(|it| page_of(d, SpreadRef::Doc(si), it, Affine::IDENTITY)),
-        });
+        out.push(Issue::new(
+            "warning",
+            "numberStatsParity",
+            format!("Dual-lang review page: the figures do not match — {}", parts.join(" and ")),
+            Some(rp.en_frame.0),
+            d.item(rp.en_frame).and_then(|it| page_of(d, SpreadRef::Doc(si), it, Affine::IDENTITY)),
+        ));
     }
 }
 
@@ -385,16 +385,16 @@ fn cover_guards(s: &Session, out: &mut Vec<Issue>) {
                 Content::Graphic(_) if has_bleed => {
                     let edges = [(trim.x0 - b.x0, "left"), (b.x1 - trim.x1, "right"), (trim.y0 - b.y0, "top"), (b.y1 - trim.y1, "bottom")];
                     if let Some((overshoot, edge)) = edges.into_iter().find(|(overshoot, _)| *overshoot > 0.01 && *overshoot < BLEED_MM * MM) {
-                        out.push(Issue {
-                            severity: "error",
-                            kind: "bleedGuard",
-                            message: format!(
+                        out.push(Issue::new(
+                            "error",
+                            "bleedGuard",
+                            format!(
                                 "Bleed too short: the graphic passes the {edge} trim edge by {overshoot:.1} pt (< {:.1} pt)",
                                 BLEED_MM * MM
                             ),
-                            item: Some(it.id.0),
+                            Some(it.id.0),
                             page,
-                        });
+                        ));
                     }
                 }
                 Content::Text(_) if facing => {
@@ -407,13 +407,13 @@ fn cover_guards(s: &Session, out: &mut Vec<Issue>) {
                         0.0 // across the spine: certainly too close
                     };
                     if dist < SPINE_MM * MM {
-                        out.push(Issue {
-                            severity: "error",
-                            kind: "spineGuard",
-                            message: format!("Text too close to the spine: {dist:.1} pt (< {:.1} pt)", SPINE_MM * MM),
-                            item: Some(it.id.0),
+                        out.push(Issue::new(
+                            "error",
+                            "spineGuard",
+                            format!("Text too close to the spine: {dist:.1} pt (< {:.1} pt)", SPINE_MM * MM),
+                            Some(it.id.0),
                             page,
-                        });
+                        ));
                     }
                 }
                 _ => {}
@@ -437,17 +437,17 @@ fn sequence_issues(s: &Session, titles: &mut Vec<Title>, out: &mut Vec<Issue>) {
             if let Some(prev_n) = prev
                 && n > prev_n + 1
             {
-                out.push(Issue {
-                    severity: "warning",
-                    kind: "tableNumberSequence",
-                    message: format!(
+                out.push(Issue::new(
+                    "warning",
+                    "tableNumberSequence",
+                    format!(
                         "{w} number gap: {chapter:02}.{miss:02} skipped (between {chapter:02}.{prev_n:02} and {chapter:02}.{n:02})",
                         w = word(kind),
                         miss = prev_n + 1
                     ),
-                    item: None,
-                    page: story_page(s, sid),
-                });
+                    None,
+                    story_page(s, sid),
+                ));
             }
             if same.last().is_some_and(|(last, _)| *last == n) {
                 same.push((n, story_page(s, sid)));
@@ -475,13 +475,13 @@ fn flush_run(kind: &str, chapter: u32, same: &mut Vec<(u32, Option<usize>)>, out
     if same.len() >= 3 || (same.len() == 2 && same[0].1 != same[1].1) {
         let (n, page) = same[0];
         let pages: Vec<String> = same.iter().map(|(_, p)| p.map_or_else(|| "?".to_string(), |p| (p + 1).to_string())).collect();
-        out.push(Issue {
-            severity: "warning",
-            kind: "tableNumberSequence",
-            message: format!("{w} number duplicated: {chapter:02}.{n:02} appears on page(s) {p}", w = word(kind), p = pages.join(", ")),
-            item: None,
+        out.push(Issue::new(
+            "warning",
+            "tableNumberSequence",
+            format!("{w} number duplicated: {chapter:02}.{n:02} appears on page(s) {p}", w = word(kind), p = pages.join(", ")),
+            None,
             page,
-        });
+        ));
     }
     same.clear();
 }
