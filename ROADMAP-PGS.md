@@ -7,6 +7,12 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-18** · **Pubgen (`feat/pgs-addons-maker-bridge`)**: **Verifikasi add-on `bps_brs` terpasang + presisi geometri f64**:
+  - ***Pemasangan add-on:*** `bps_brs.pgsaddon` (`pgs-addons-market/addons/`) dipasang ke `%APPDATA%\DesignCraft\Addons\bps_brs` (`default_addons_dir`) — kedua test `menus::pubgen_bar::tests` BRS yang tadinya gagal kini lulus (11/11).
+  - ***Root-cause test workspace BRS (`tests.rs:1448`):*** `mm_to_pt`/`page_size_pt` di `crates/pubgen-compile/src/executor.rs:23` menghitung f32 sehingga halaman badan & parent spread 595.2755737304688 ≠ templat cover f64 595.2755905511812 (Δ1.7e-5 pt > toleransi 1e-6). Kedua kini f64; cabang warisan menghitung dari `width_mm`/`height_mm`/margin via `f64::from` (cast `as f32` dihapus), `normalize_last_page_geometry` menerima nilai langsung.
+  - ***Golden:*** `PUBGEN_UPDATE_GOLDEN=1` meregenerasi `crates/pubgen-compile/tests/it/fixtures/brs-mini/expected.pdf` (2062264→2062250 byte).
+  - ***Diverifikasi:*** `cargo test -p pubgen-compile` — 36 lulus, 0 gagal; `cargo clippy -p pubgen-compile --all-targets -- -D warnings` bersih; `cargo test -p designcraft-ui-egui --features pubgen` — 2426 lulus / 5 gagal, kelima kegagalan sisa (app bar sempit, footnote font, menu Swedia, urutan menu tabel, `searched_ui_commands`) sudah ada di HEAD dan tidak berhubungan dengan BRS.
+
 - **2026-12-17/18** · **Pubgen (`feat/pgs-addons-maker-bridge`)**: **Jembatan Add-ons Maker PRD (`pgs-addons-market/plans/2026-12-16-pgs-addons-maker-prd.md`) — Fase 0–3**:
   - ***Add-on snapshot & nikel 2 kolom (`c77df00b7`):*** `.pubgen` menyematkan profil/templat add-on yang sudah diselesaikan sehingga `pubgen-cli build` portabel tanpa add-on terpasang (`embedded_addon_snapshot_compiles_without_addons_dir_and_honors_two_columns`); profil eksternal yang tidak dikenal memunculkan diagnostik `profile.missing`, bukan fallback diam-diam ke `bps_dda` (`unknown_external_profile_emits_profile_missing_diagnostic`); naratif 2 kolom (`paragraph_layout.columns`) dan starter `blueprint.json` dijembatani ke executor.
   - ***Geometri mm kustom & templat divider/back-cover (`a6b0c77a8`):*** `geometry.page_size` menerima `<W>x<H>mm` (Maker memvalidasi lewat `parse_page_size_mm`), `blank_before_markers` dari ekstensi, templat `.designcraft` divider/inside-cover/back-cover diselesaikan dari `templates_dir` add-on lebih dulu; starter templat cover/divider/inside-cover dibuat oleh `addon_authoring`.

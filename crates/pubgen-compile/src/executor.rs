@@ -19,17 +19,18 @@ use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Millimetres to PostScript points.
-fn mm_to_pt(mm: f32) -> f32 {
+/// Millimetres to PostScript points, in f64 so page geometry matches the
+/// f64 `Page` model instead of drifting 2e-5 pt behind authored templates.
+fn mm_to_pt(mm: f64) -> f64 {
     mm * 72.0 / 25.4
 }
 
-fn page_size_pt(name: &str) -> (f32, f32) {
+fn page_size_pt(name: &str) -> (f64, f64) {
     if name.trim().eq_ignore_ascii_case("letter") {
         return (612.0, 792.0);
     }
     let (w_mm, h_mm) = pubgen_core::profiles::parse_page_size_mm(name).unwrap_or((210.0, 297.0));
-    (mm_to_pt(w_mm as f32), mm_to_pt(h_mm as f32))
+    (mm_to_pt(w_mm), mm_to_pt(h_mm))
 }
 
 fn normalize_last_page_geometry(host: &mut dyn CompileHost, width_pt: f64, height_pt: f64, margins: designcraft_doc::Margins) {
@@ -119,27 +120,27 @@ pub fn execute_project_with_addons(
             h,
             rich_profile.geometry.facing_pages,
             json!({
-                "top": mm_to_pt(m.top as f32),
-                "bottom": mm_to_pt(m.bottom as f32),
-                "left": mm_to_pt(m.inside as f32),
-                "right": mm_to_pt(m.outside as f32),
-                "inside": mm_to_pt(m.inside as f32),
-                "outside": mm_to_pt(m.outside as f32),
+                "top": mm_to_pt(m.top),
+                "bottom": mm_to_pt(m.bottom),
+                "left": mm_to_pt(m.inside),
+                "right": mm_to_pt(m.outside),
+                "inside": mm_to_pt(m.inside),
+                "outside": mm_to_pt(m.outside),
             }),
         )
     } else {
         let geometry = &legacy_profile.geometry;
         (
-            geometry.width_pt(),
-            geometry.height_pt(),
+            mm_to_pt(f64::from(geometry.width_mm)),
+            mm_to_pt(f64::from(geometry.height_mm)),
             geometry.facing_pages,
             json!({
-                "top": mm_to_pt(geometry.margin_top_mm),
-                "bottom": mm_to_pt(geometry.margin_bottom_mm),
-                "left": mm_to_pt(geometry.margin_left_mm),
-                "right": mm_to_pt(geometry.margin_right_mm),
-                "inside": mm_to_pt(geometry.margin_left_mm),
-                "outside": mm_to_pt(geometry.margin_right_mm),
+                "top": mm_to_pt(f64::from(geometry.margin_top_mm)),
+                "bottom": mm_to_pt(f64::from(geometry.margin_bottom_mm)),
+                "left": mm_to_pt(f64::from(geometry.margin_left_mm)),
+                "right": mm_to_pt(f64::from(geometry.margin_right_mm)),
+                "inside": mm_to_pt(f64::from(geometry.margin_left_mm)),
+                "outside": mm_to_pt(f64::from(geometry.margin_right_mm)),
             }),
         )
     };
@@ -223,7 +224,7 @@ pub fn execute_project_with_addons(
             || (card.kind == CardKind::Divider && !divider_uses_template);
         if new_page && placed_any {
             run(host, "layout.pages.insert", json!({"count": 1, "parent": "A"}))?;
-            normalize_last_page_geometry(host, f64::from(width_pt), f64::from(height_pt), doc_margins);
+            normalize_last_page_geometry(host, width_pt, height_pt, doc_margins);
         }
         if card.kind == CardKind::Toc {
             pending_tocs.push((page_count(host).max(1), card));
