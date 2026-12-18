@@ -18,63 +18,67 @@ pub fn show_package_info_tab(ui: &mut Ui, draft: &mut AddonDraft) {
     ui.label(RichText::new("Identitas paket, kategori Add-ons Market (`provides`), dan batas arsip (maks 25 MB, tanpa API key/secret).").color(t.text_dim));
     ui.add_space(6.0);
 
-    Grid::new("pg_addon_maker_meta_grid").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
-        ui.label("Add-on ID");
-        if ui.text_edit_singleline(&mut draft.manifest.id).changed() {
+    // Plain rows instead of a `Grid`: wrapped layouts inside a grid cell claim the
+    // remaining height of the scroll content, which left huge blank gaps here.
+    let content_width = ui.available_width();
+    let label_width = 168.0_f32.min((content_width * 0.42).max(96.0));
+    let field_width = (content_width - label_width - ui.spacing().item_spacing.x).clamp(140.0, 460.0);
+
+    meta_row(ui, "Add-on ID", label_width, |ui| {
+        if ui.add(egui::TextEdit::singleline(&mut draft.manifest.id).desired_width(field_width)).changed() {
             draft.profile.id = draft.manifest.id.clone();
             draft.dirty = true;
         }
-        ui.end_row();
+    });
 
-        ui.label("Display Name");
-        if ui.text_edit_singleline(&mut draft.manifest.name).changed() {
+    meta_row(ui, "Display Name", label_width, |ui| {
+        if ui.add(egui::TextEdit::singleline(&mut draft.manifest.name).desired_width(field_width)).changed() {
             draft.profile.name = draft.manifest.name.clone();
             draft.dirty = true;
         }
-        ui.end_row();
+    });
 
-        ui.label("Version (SemVer)");
-        if ui.text_edit_singleline(&mut draft.manifest.version).changed() {
+    meta_row(ui, "Version (SemVer)", label_width, |ui| {
+        if ui.add(egui::TextEdit::singleline(&mut draft.manifest.version).desired_width(field_width)).changed() {
             draft.dirty = true;
         }
-        ui.end_row();
+    });
 
-        ui.label("Min PGS Version");
+    meta_row(ui, "Min PGS Version", label_width, |ui| {
         let mut min_ver = draft.manifest.min_pgs_version.clone().unwrap_or_default();
-        if ui.text_edit_singleline(&mut min_ver).changed() {
+        if ui.add(egui::TextEdit::singleline(&mut min_ver).desired_width(field_width)).changed() {
             draft.manifest.min_pgs_version = (!min_ver.trim().is_empty()).then_some(min_ver);
             draft.dirty = true;
         }
-        ui.end_row();
+    });
 
-        ui.label("Author / Instansi");
+    meta_row(ui, "Author / Instansi", label_width, |ui| {
         let mut author = draft.manifest.author.clone().unwrap_or_default();
-        if ui.text_edit_singleline(&mut author).changed() {
+        if ui.add(egui::TextEdit::singleline(&mut author).desired_width(field_width)).changed() {
             draft.manifest.author = (!author.trim().is_empty()).then_some(author);
             draft.dirty = true;
         }
-        ui.end_row();
+    });
 
-        ui.label("Short Note");
-        if ui.text_edit_singleline(&mut draft.manifest.note).changed() {
+    meta_row(ui, "Short Note", label_width, |ui| {
+        if ui.add(egui::TextEdit::singleline(&mut draft.manifest.note).desired_width(field_width)).changed() {
             draft.dirty = true;
         }
-        ui.end_row();
+    });
 
-        ui.label("Description");
-        if ui.text_edit_multiline(&mut draft.manifest.description).changed() {
+    meta_row_top(ui, "Description", label_width, |ui| {
+        if ui.add(egui::TextEdit::multiline(&mut draft.manifest.description).desired_width(field_width).desired_rows(4)).changed() {
             draft.profile.description = draft.manifest.description.clone();
             draft.dirty = true;
         }
-        ui.end_row();
+    });
 
-        ui.label("Provides (Market Categories)");
+    meta_row_top(ui, "Provides (Market Categories)", label_width, |ui| {
         show_provides_toggles(ui, draft);
-        ui.end_row();
+    });
 
-        ui.label("Profile Sector");
+    meta_row(ui, "Profile Sector", label_width, |ui| {
         show_sector_selector(ui, draft);
-        ui.end_row();
     });
 
     ui.add_space(8.0);
@@ -93,6 +97,33 @@ pub fn show_package_info_tab(ui: &mut Ui, draft: &mut AddonDraft) {
         toggle_rel(ui, &mut draft.manifest.ai_providers, "ai_providers.json", "AI Providers", &mut draft.dirty);
         toggle_rel(ui, &mut draft.manifest.ai_cover_presets, "ai_cover_presets.json", "AI Cover Presets", &mut draft.dirty);
     });
+}
+
+fn meta_row(ui: &mut Ui, label: &str, label_width: f32, add_contents: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        label_cell(ui, label, label_width);
+        add_contents(ui);
+    });
+    ui.add_space(4.0);
+}
+
+fn meta_row_top(ui: &mut Ui, label: &str, label_width: f32, add_contents: impl FnOnce(&mut Ui)) {
+    ui.horizontal_top(|ui| {
+        label_cell(ui, label, label_width);
+        add_contents(ui);
+    });
+    ui.add_space(4.0);
+}
+
+fn label_cell(ui: &mut Ui, label: &str, label_width: f32) {
+    ui.allocate_ui_with_layout(
+        egui::vec2(label_width, ui.spacing().interact_size.y),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(label_width);
+            ui.label(label);
+        },
+    );
 }
 
 fn show_provides_toggles(ui: &mut Ui, draft: &mut AddonDraft) {
@@ -114,15 +145,15 @@ fn show_provides_toggles(ui: &mut Ui, draft: &mut AddonDraft) {
 }
 
 fn show_sector_selector(ui: &mut Ui, draft: &mut AddonDraft) {
-    let sectors = [
-        (ProfileSector::Government, "Government / BPS"),
-        (ProfileSector::Corporate, "Corporate"),
-        (ProfileSector::Academic, "Academic"),
-        (ProfileSector::Custom, "Custom"),
-    ];
-    ComboBox::from_id_salt("pg_am_sector_combo").selected_text(format!("{:?}", draft.profile.sector)).show_ui(ui, |ui| {
-        for (sec, lbl) in sectors {
-            if ui.selectable_value(&mut draft.profile.sector, sec, lbl).changed() {
+    ComboBox::from_id_salt("pg_am_sector_combo").selected_text(draft.profile.sector.label()).show_ui(ui, |ui| {
+        for sec in [
+            ProfileSector::BpsOfficial,
+            ProfileSector::Government,
+            ProfileSector::Corporate,
+            ProfileSector::Academic,
+            ProfileSector::Custom,
+        ] {
+            if ui.selectable_value(&mut draft.profile.sector, sec, sec.label()).changed() {
                 draft.dirty = true;
             }
         }

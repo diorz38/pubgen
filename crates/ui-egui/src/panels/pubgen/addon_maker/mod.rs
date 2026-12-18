@@ -189,6 +189,78 @@ fn show_new_modal(app: &mut DesignApp, ctx: &egui::Context, shared: &Arc<Mutex<A
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::kittest::Queryable;
+
+    fn package_info_harness(width: f32, height: f32) -> egui_kittest::Harness<'static, DesignApp> {
+        let app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+        let mut ready = false;
+        let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(width, height)).with_accessibility_check(false).wgpu().build_ui_state(
+            move |ui, app: &mut DesignApp| {
+                if !ready {
+                    crate::theme::install_fonts(ui.ctx(), "en");
+                    crate::theme::apply(ui.ctx(), &Tokens::for_brightness(crate::theme::Brightness::MediumDark));
+                    ready = true;
+                    return;
+                }
+                show(app, ui);
+            },
+            app,
+        );
+        harness.input_mut().max_texture_side = Some(8192);
+        harness.run_steps(4);
+        harness
+    }
+
+    /// Opt-in evidence (`CRAFT_UI_VISUAL_FIXTURES=dir cargo test capture_addon_maker_package_info`):
+    /// Package Info at a wide window and at a narrow one.
+    #[test]
+    fn capture_addon_maker_package_info() {
+        let Some(directory) = std::env::var_os("CRAFT_UI_VISUAL_FIXTURES").map(std::path::PathBuf::from) else { return };
+        std::fs::create_dir_all(&directory).unwrap();
+        for (width, height) in [(1200.0_f32, 800.0_f32), (420.0, 760.0)] {
+            package_info_harness(width, height).render().unwrap().save(directory.join(format!("addon-maker-package-info-{width}.png"))).unwrap();
+        }
+    }
+
+    /// Package Info rows stay next to each other and inside the panel at both a wide and a
+    /// narrow window. Wrapped cells used to claim the rest of the scroll height and leave
+    /// ~260 px blank gaps between rows.
+    #[test]
+    fn package_info_rows_stay_compact_and_inside_the_panel() {
+        let role = egui::accesskit::Role::CheckBox;
+        for (width, height) in [(1200.0_f32, 800.0_f32), (420.0, 760.0)] {
+            let harness = package_info_harness(width, height);
+            let fields: Vec<egui::Rect> = harness
+                .get_all_by_role(egui::accesskit::Role::TextInput)
+                .chain(harness.get_all_by_role(egui::accesskit::Role::MultilineTextInput))
+                .map(|n| n.rect())
+                .collect();
+            assert_eq!(fields.len(), 7, "six single-line fields and the Description at {width} px");
+            let provides: Vec<egui::Rect> = harness.get_all_by_role(role).take(6).map(|n| n.rect()).collect();
+            assert_eq!(provides.len(), 6, "six Provides toggles at {width} px");
+            let combo = harness
+                .get_all_by_role(egui::accesskit::Role::ComboBox)
+                .next()
+                .expect("the Profile Sector selector")
+                .rect();
+            let bundle = harness
+                .get_all_by_role_and_label(role, "profile.json + extensions.json")
+                .next()
+                .expect("the first Bundle Components toggle")
+                .rect();
+
+            let provides_top = provides.iter().map(|r| r.top()).fold(f32::INFINITY, f32::min);
+            let provides_bottom = provides.iter().map(|r| r.bottom()).fold(0.0, f32::max);
+            assert!(provides_top - fields[6].bottom() < 40.0, "Description and Provides are adjacent at {width} px");
+            assert!(combo.top() - provides_bottom < 40.0, "Provides and Profile Sector are adjacent at {width} px");
+            assert!(bundle.top() - combo.bottom() < 80.0, "Bundle Components follows Profile Sector at {width} px");
+
+            for rect in fields.iter().chain(&provides).chain([combo, bundle].iter()) {
+                assert!(rect.left() >= 0.0 && rect.right() <= width, "{rect:?} stays inside the {width} px panel");
+            }
+            assert!((180.0..=500.0).contains(&fields[0].width()), "text fields keep a usable width at {width} px: {:?}", fields[0].width());
+        }
+    }
 
     #[test]
     fn internal_addon_maker_draft_roundtrip_and_routing() {
