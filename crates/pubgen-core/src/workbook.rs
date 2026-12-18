@@ -415,7 +415,7 @@ impl Workbook {
                 continue;
             }
             if is_chart_sheet_id(&id)
-                && let Ok(mut chart) = ChartData::from_csv_bytes(bytes)
+                && let Ok(mut chart) = chart_from_csv_bytes_with_linked(&id, bytes, &content.csv)
                 && seen_ids.insert(id.to_ascii_lowercase())
             {
                 if chart.title_id.is_empty() {
@@ -588,6 +588,107 @@ pub fn sanitize_sheet_id(raw: &str) -> String {
     if cleaned.is_empty() { "sheet".into() } else { cleaned }
 }
 
+
+fn chart_from_csv_bytes_with_linked(id: &str, bytes: &[u8], csv_entries: &[(String, Vec<u8>)]) -> Result<ChartData, String> {
+    let sheet = parse_csv_sheet(bytes);
+    let kv = collect_sheet_kv(&sheet);
+    // CXX definition sheet may point to a data sheet (data/table/...). Prefer linked data values.
+    if let Some(linked) = find_chart_linked_csv(&kv, csv_entries) {
+        if let Ok(linked_table) = TableData::from_csv_bytes(&linked) {
+            let headers = linked_table.stacked_leaf_headers_id();
+            let mut categories = Vec::new();
+            let mut series: Vec<ChartSeries> = headers
+                .iter()
+                .skip(1)
+                .map(|name| ChartSeries { name: name.clone(), values: Vec::new() })
+                .collect();
+            for row in &linked_table.rows {
+                categories.push(row.first().cloned().unwrap_or_default());
+                for (idx, s) in series.iter_mut().enumerate() {
+                    let raw = row.get(idx + 1).map(|v| v.replace(',', ".")).unwrap_or_default();
+                    s.values.push(raw.parse::<f64>().unwrap_or(0.0));
+                }
+            }
+            if !categories.is_empty() && !series.is_empty() {
+                let mut chart = ChartData { archetype: "bar".into(), categories, series, ..ChartData::default() };
+                if let Some(t) = kv.get("title").or_else(|| kv.get("judul")).filter(|s| !s.trim().is_empty()) {
+                    chart.title_id = t.trim().to_string();
+                }
+                if let Some(te) = kv.get("title_en").or_else(|| kv.get("judul_en")).filter(|s| !s.trim().is_empty()) {
+                    chart.title_en = Some(te.trim().to_string());
+                }
+                if let Some(tp) = kv.get("type").or_else(|| kv.get("chart_type")).or_else(|| kv.get("tipe_grafik")).filter(|s| !s.trim().is_empty()) {
+                    chart.archetype = tp.trim().to_string();
+                }
+                if chart.title_id.is_empty() { chart.title_id = id.to_string(); }
+                return Ok(chart);
+            }
+        }
+    }
+
+    // Fallback: regular CSV chart matrix.
+    let mut chart = ChartData::from_csv_bytes(bytes)?;
+    if chart.title_id.is_empty() {
+        if let Some(t) = kv.get("title").or_else(|| kv.get("judul")).filter(|s| !s.trim().is_empty()) {
+            chart.title_id = t.trim().to_string();
+        }
+    }
+    if chart.title_en.as_deref().unwrap_or("").trim().is_empty() {
+        if let Some(te) = kv.get("title_en").or_else(|| kv.get("judul_en")).filter(|s| !s.trim().is_empty()) {
+            chart.title_en = Some(te.trim().to_string());
+        }
+    }
+    if let Some(tp) = kv.get("type").or_else(|| kv.get("chart_type")).or_else(|| kv.get("tipe_grafik")).filter(|s| !s.trim().is_empty()) {
+        if chart.archetype.trim().is_empty() || chart.archetype == "bar" {
+            chart.archetype = tp.trim().to_string();
+        }
+    }
+    if chart.title_id.is_empty() { chart.title_id = id.to_string(); }
+    Ok(chart)
+}
+
+fn parse_csv_sheet(bytes: &[u8]) -> Vec<Vec<String>> {
+    let text = String::from_utf8_lossy(bytes);
+    let mut lines = text.lines().peekable();
+    let delim = if let Some(first) = lines.peek() {
+        if first.contains(';') && !first.contains(',') { ';' } else { ',' }
+    } else { ',' };
+    text.lines().map(|line| line.split(delim).map(|s| s.trim().trim_matches('"').to_string()).collect()).collect()
+}
+
+fn collect_sheet_kv(rows: &[Vec<String>]) -> BTreeMap<String, String> {
+    let mut kv = BTreeMap::new();
+    for row in rows {
+        if row.is_empty() { continue; }
+        let key = row[0].trim().to_ascii_lowercase();
+        if key.is_empty() { continue; }
+        let val = row.iter().skip(1).find(|s| !s.trim().is_empty()).cloned().unwrap_or_default();
+        if !val.trim().is_empty() {
+            kv.entry(key).or_insert(val);
+        }
+    }
+    kv
+}
+
+fn find_chart_linked_csv(kv: &BTreeMap<String, String>, csv_entries: &[(String, Vec<u8>)]) -> Option<Vec<u8>> {
+    let keys = ["data", "table", "tabel", "data_source", "data_sheet", "sheet", "sheet_data", "sumber_data", "source_data"];
+    for k in keys {
+        if let Some(v) = kv.get(k) {
+            let target = v.trim();
+            if target.is_empty() { continue; }
+            let target_norm = target.to_ascii_lowercase();
+            let target_stem = clean_entry_stem(target, &["csv"]);
+            for (name, bytes) in csv_entries {
+                let name_norm = name.to_ascii_lowercase();
+                let stem = clean_entry_stem(name, &["csv"]);
+                if name_norm == target_norm || stem == target_norm || name_norm == target_stem.to_ascii_lowercase() || stem == target_stem {
+                    return Some(bytes.clone());
+                }
+            }
+        }
+    }
+    None
+}
 fn clean_entry_stem(raw: &str, exts: &[&str]) -> String {
     let norm = raw.replace('\\', "/");
     let mut s = norm.rsplit('/').next().unwrap_or(&norm);

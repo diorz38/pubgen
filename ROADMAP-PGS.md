@@ -12,6 +12,11 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
   - ***Order/commands:*** Aligned legacy and framework top-menu order (File, Publication, Publication Tools, Automation & Content, Workbook, View, Shortcut, Help). `pubgen.profileMargins` now owns the `Ctrl+Alt+Shift+M` shortcut/label; `pubgen.bpsMargins` is kept as a no-shortcut compatibility alias for the same handler (`crates/ui-egui/src/menus/ui_commands.rs`, handler unchanged in `crates/ui-egui/src/menus/run.rs`).
   - ***Diverifikasi:*** `cargo test -p designcraft-ui-egui --lib --features pubgen pubgen_bar -- --nocapture` lulus (11 passed; 0 failed; 2424 filtered out).
 
+
+- **2026-12-18** · **Pubgen (workbook)**: Nilai form sheet CXX di workbook diambil dari data sheet tertaut (bukan nol).
+  - ***Akar masalah:*** CSV sheet CXX bisa berupa sheet definisi (`title/data/type`, tanpa matriks numerik). `Workbook::from_project_content` ([crates/pubgen-core/src/workbook.rs](crates/pubgen-core/src/workbook.rs)) meng-hydrate CXX via `ChartData::from_csv_bytes`, sehingga kategori/seri kosong/nol.
+  - ***Perbaikan:*** Tambah `chart_from_csv_bytes_with_linked` (+ parser KV/CSV & resolver `data/table/...`) saat hydrate CXX: bila definisi menunjuk sheet data tertaut, kategori/seri dibangun dari tabel data tertaut; `title/title_en/type` diambil dari definisi. Fallback ke parse matriks CSV lama.
+  - ***Diverifikasi:*** `cargo check -p pubgen-core --release` lulus; `cargo test -p pubgen-core workbook --release` 4/4 lulus.
 - **2026-12-15** · **Release `v0.22.0-pgs.0.11.0` (`pgs-dev` · `e40952ef2`)**: **Headless publication compiler (M0–M5 Path B), pensiun pipeline warisan, dan sinkronisasi `v0.10.8` + `upstream/main`**:
   - ***PR #24 (`feat/pubgen-headless-compiler` → `pgs-dev`):*** Menyatukan `pubgen-compile` (headless compiler, print contract PDF/X-4, preflight gate, EPUB/HTML channels, `manifest.catalog`, `pubgen-lints`), `pubgen-cli build`/`catalog`, serta Workspace Orchestrator (`generate_from_workspace`), ditambah CI `validate-pdf` (PR #22) dan pensiun pipeline Excel/manifest warisan (PR #23).
   - ***Merge `origin/pgs-0.10.X` (`1542106d3`) & `upstream/main` (`4f7f547e7`):*** Membawa `bps_brs` market add-on (`v0.10.8`) dengan daftar profil dinamis `all_profiles()` (key `i18n` `Yes`/`No`) serta pembaruan upstream (`storytold/designcraft`).
