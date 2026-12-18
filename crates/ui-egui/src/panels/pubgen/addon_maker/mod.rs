@@ -57,27 +57,31 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     }
 
     let t = Tokens::get(ui.ctx());
-    show_top_bar(app, ui, &h.draft, &mut draft);
-    ui.separator();
+    // Keep the whole maker (toolbar, tabs, page body and status line) off the window edge,
+    // like the workspace pages.
+    egui::Frame::NONE.inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
+        show_top_bar(app, ui, &h.draft, &mut draft);
+        ui.separator();
 
-    ScrollArea::vertical().id_salt("pg_am_body_scroll").show(ui, |ui| match draft.active_tab {
-        MakerTab::PackageInfo => tabs::show_package_info_tab(ui, &mut draft),
-        MakerTab::PageStructure => tabs::show_page_structure_tab(ui, &mut draft),
-        MakerTab::TemplatesAssets => tabs::show_templates_themes_tab(app, ui, &h.draft, &mut draft),
-        MakerTab::ContentGlossary => tabs::show_content_glossary_tab(ui, &mut draft),
-        MakerTab::PreviewExport => preview_tab::show_preview_export_tab(app, ui, &h.draft, &mut draft, &mut runner),
+        ScrollArea::vertical().id_salt("pg_am_body_scroll").show(ui, |ui| match draft.active_tab {
+            MakerTab::PackageInfo => tabs::show_package_info_tab(ui, &mut draft),
+            MakerTab::PageStructure => tabs::show_page_structure_tab(ui, &mut draft),
+            MakerTab::TemplatesAssets => tabs::show_templates_themes_tab(app, ui, &h.draft, &mut draft),
+            MakerTab::ContentGlossary => tabs::show_content_glossary_tab(ui, &mut draft),
+            MakerTab::PreviewExport => preview_tab::show_preview_export_tab(app, ui, &h.draft, &mut draft, &mut runner),
+        });
+
+        ui.separator();
+        ui.horizontal(|ui| {
+            if let Some(ref err) = draft.last_error {
+                ui.colored_label(t.danger, format!("Error: {err}"));
+            } else {
+                ui.label(RichText::new(&draft.status_message).color(t.text_dim));
+            }
+        });
+
+        show_new_modal(app, ui.ctx(), &h.draft, &mut draft);
     });
-
-    ui.separator();
-    ui.horizontal(|ui| {
-        if let Some(ref err) = draft.last_error {
-            ui.colored_label(t.danger, format!("Error: {err}"));
-        } else {
-            ui.label(RichText::new(&draft.status_message).color(t.text_dim));
-        }
-    });
-
-    show_new_modal(app, ui.ctx(), &h.draft, &mut draft);
 }
 
 fn show_top_bar(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<Mutex<AddonDraft>>, draft: &mut AddonDraft) {
@@ -230,6 +234,12 @@ mod tests {
         let role = egui::accesskit::Role::CheckBox;
         for (width, height) in [(1200.0_f32, 800.0_f32), (420.0, 760.0)] {
             let harness = package_info_harness(width, height);
+            let new_addon = harness
+                .get_all_by_role_and_label(egui::accesskit::Role::Button, "New Add-on...")
+                .next()
+                .expect("the toolbar button")
+                .rect();
+            assert!(new_addon.left() >= 12.0, "the maker keeps a margin from the window edge at {width} px");
             let fields: Vec<egui::Rect> = harness
                 .get_all_by_role(egui::accesskit::Role::TextInput)
                 .chain(harness.get_all_by_role(egui::accesskit::Role::MultilineTextInput))
