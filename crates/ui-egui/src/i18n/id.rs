@@ -920,6 +920,8 @@ pub(super) const TABLE: &[(&str, &str)] = &[
     ("✏️ Edit Current Chart…", "✏️ Edit Grafik Saat Ini…"),
     ("Supports Bar, Stacked, Horizontal, Line, Area, and Donut with BPS palette & bilingual titles.", "Mendukung Bar, Stacked, Horizontal, Line, Area, dan Donut dengan palet BPS & judul dwibahasa."),
     ("Content Workbook", "Workbook Konten"),
+    ("Add-ons Maker", "Pembuat Add-ons"),
+    ("Switch workspace mode (DesignCraft, Orchestrator, Workbook, Add-ons Maker)", "Ganti mode ruang kerja (DesignCraft, Orchestrator, Workbook, Pembuat Add-ons)"),
     ("Rich Doc (WYSIWYG)", "Dokumen Kaya (WYSIWYG)"),
     ("Sync Workbook -> Cards", "Sinkronkan Workbook -> Kartu"),
     ("Create or update Orchestrator cards from all sheets in this workbook", "Buat atau perbarui kartu Orkestrator dari semua sheet di workbook ini"),

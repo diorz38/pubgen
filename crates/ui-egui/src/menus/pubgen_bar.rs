@@ -148,7 +148,7 @@ fn mode_dropdown_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Resp
     resp.on_hover_text(tip)
 }
 
-/// Renders the active Studio mode dropdown menu ("DesignCraft" | "Orchestrator" | "Workbook").
+/// Renders the active Studio mode dropdown menu ("DesignCraft" | "Orchestrator" | "Workbook" | "AddonMaker").
 /// Selecting any entry runs the corresponding View command (`pg_view_*`), keeping clicks, shortcuts, and automation unified.
 pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
     let mode = studio_mode(ui.ctx());
@@ -161,7 +161,7 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
             StudioMode::Workbook => "pg_view_wb",
             StudioMode::AddonMaker => "pg_view_addon_maker",
         },
-        "Switch workspace mode (DesignCraft, Orchestrator, Workbook)",
+        "Switch workspace mode (DesignCraft, Orchestrator, Workbook, Add-ons Maker)",
     );
 
     let mut chosen_cmd: Option<&'static str> = None;
@@ -180,6 +180,7 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
                     (StudioMode::DesignCraft, "pg_view_dc", "DesignCraft Layout Studio"),
                     (StudioMode::Orchestrator, "pg_view_orch", "Publication Orchestrator"),
                     (StudioMode::Workbook, "pg_view_wb", "Content Workbook"),
+                    (StudioMode::AddonMaker, "pg_view_addon_maker", "Add-ons Maker"),
                 ];
                 for (item_mode, cmd_id, label) in items {
                     let full_label = mode_tip(&lang, cmd_id, label);
