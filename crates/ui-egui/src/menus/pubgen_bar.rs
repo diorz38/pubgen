@@ -1,13 +1,14 @@
 //! PubGen's own menu bar (fork addition).
 //!
-//! Orchestrator Mode displays the 7 main menus matching the POS contract:
+//! Orchestrator Mode displays the POS contract main menus (plus Workbook):
 //! 1. File
 //! 2. Publication
 //! 3. Publication Tools
 //! 4. Automation & Content
-//! 5. View
-//! 6. Shortcut
-//! 7. Help
+//! 5. Workbook
+//! 6. View
+//! 7. Shortcut
+//! 8. Help
 //!
 //! When switched to DesignCraft Mode, the full host menu bar (File..Help) is restored.
 
@@ -195,21 +196,22 @@ pub fn render_mode_switch(app: &mut DesignApp, ui: &mut egui::Ui) {
     }
 }
 
-/// Top-level menus for Orchestrator Mode matching the POS main menu contract:
+/// Top-level menus for Orchestrator Mode (POS contract menus plus Workbook):
 /// 1. File
 /// 2. Publication
 /// 3. Publication Tools
 /// 4. Automation & Content
-/// 5. View
-/// 6. Shortcut
-/// 7. Help
+/// 5. Workbook
+/// 6. View
+/// 7. Shortcut
+/// 8. Help
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Top {
     File,
     Publication,
-    Workbook,
     PublicationTools,
     AutomationContent,
+    Workbook,
     View,
     Shortcut,
     Help,
@@ -222,15 +224,15 @@ pub fn menu_bar(app: &mut DesignApp, ui: &mut egui::Ui) -> bool {
         return false;
     }
     let rtl = crate::i18n::is_rtl(&app.ui.language);
-    let top = [Top::File, Top::Publication, Top::Workbook, Top::PublicationTools, Top::AutomationContent, Top::View, Top::Shortcut, Top::Help];
+    let top = [Top::File, Top::Publication, Top::PublicationTools, Top::AutomationContent, Top::Workbook, Top::View, Top::Shortcut, Top::Help];
 
     for entry in if rtl { top.into_iter().rev().collect::<Vec<_>>() } else { top.to_vec() } {
         match entry {
             Top::File => file_menu(app, ui),
             Top::Publication => publication_menu(app, ui),
-            Top::Workbook => workbook_menu(app, ui),
             Top::PublicationTools => content_menu(app, ui),
             Top::AutomationContent => automation_content_menu(app, ui),
+            Top::Workbook => workbook_menu(app, ui),
             Top::View => view_menu(app, ui),
             Top::Shortcut => shortcut_menu(app, ui),
             Top::Help => help_menu(app, ui),
@@ -321,34 +323,25 @@ fn publication_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     });
 }
 
-/// 3. Publication Tools Menu: manual ingest, layout utilities, language mode and AI translation.
+/// 3. Publication Tools Menu: manual ingest, layout utilities, and language mode.
 fn content_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     let lang = app.ui.language.clone();
     let rtl = crate::i18n::is_rtl(&lang);
     crate::menus::menu_button(ui, crate::rtl::widget(ui, crate::i18n::tr(&lang, "Publication Tools")), |ui| {
-        popup(ui, rtl, 260.0, |ui| content(app, ui, &lang, rtl));
+        popup(ui, rtl, 260.0, |ui| content(app, ui, &lang));
     });
 }
 
-/// 4. Automation & Content Menu: cover generator, vector chart, TOC, and batch translation.
+/// 4. Automation & Content Menu: cover generator, vector chart, TOC, and AI translation.
 fn automation_content_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
     let lang = app.ui.language.clone();
     let rtl = crate::i18n::is_rtl(&lang);
     let has_doc = app.session.active().is_some();
     crate::menus::menu_button(ui, crate::rtl::widget(ui, crate::i18n::tr(&lang, "Automation & Content")), |ui| {
         popup(ui, rtl, 260.0, |ui| {
-            let items: Vec<crate::menus::Item> = ["pubgen.publicationCover", "pubgen.vectorChart", "pubgen.tableOfContents"]
-                .iter()
-                .map(|id| super::cmd_item(id, serde_json::Value::Null))
-                .collect();
-            super::bar::menu_column(app, ui, &[("Automation", items)]);
+            automation_content_items(app, ui);
             ui.separator();
-
             submenu(ui, &lang, rtl, "AI Translation & Terminology", 260.0, |ui| ai_translate(app, ui, &lang, has_doc));
-            ui.separator();
-
-            let batch: Vec<crate::menus::Item> = ["pubgen.generateFromExcel"].iter().map(|id| super::cmd_item(id, serde_json::Value::Null)).collect();
-            super::bar::menu_column(app, ui, &[("Batch Generation", batch)]);
         });
     });
 }
@@ -482,54 +475,49 @@ fn submenu(ui: &mut egui::Ui, lang: &str, rtl: bool, label: &str, min_width: f32
     crate::menus::menu_button(ui, crate::rtl::widget(ui, crate::i18n::tr(lang, label)), |ui| popup(ui, rtl, min_width, contents));
 }
 
-/// The generation pipeline: Excel generate, compile, charts, ToC, cover, headers and the audit.
+/// The generation pipeline: import/generate, compile, headers and the audit (one canonical home).
 fn pipeline(app: &mut DesignApp, ui: &mut egui::Ui) {
-    let covering = crate::dock::pubgen::with_state(ui.ctx(), |st| st.cover_job.is_some());
     #[cfg(not(target_arch = "wasm32"))]
     let compiling = crate::dock::pubgen::with_state(ui.ctx(), |st| st.is_compiling);
     #[cfg(target_arch = "wasm32")]
     let compiling = false;
-    let items: Vec<crate::menus::Item> = [
-        "pubgen.generateFromExcel",
-        "pubgen.compileProject",
-        "pubgen.profileCustomize",
-        "pubgen.vectorChart",
-        "pubgen.tableOfContents",
-        "pubgen.publicationCover",
-        "pubgen.headerFooter",
-        "pubgen.audit",
-    ]
-    .iter()
-    .map(|id| {
-        let mut it = super::cmd_item(id, serde_json::Value::Null);
-        if let crate::menus::Item::Cmd { label, id, .. } = &mut it {
-            let running = match id.as_str() {
-                "pubgen.compileProject" => compiling,
-                "pubgen.publicationCover" => covering,
-                _ => false,
-            };
-            if running {
-                *label = format!("●  {label}");
+    let items: Vec<crate::menus::Item> = ["pubgen.generateFromExcel", "pubgen.compileProject", "pubgen.headerFooter", "pubgen.audit"]
+        .iter()
+        .map(|id| {
+            let mut it = super::cmd_item(id, serde_json::Value::Null);
+            if let crate::menus::Item::Cmd { label, id, .. } = &mut it {
+                if id == "pubgen.compileProject" && compiling {
+                    *label = format!("●  {label}");
+                }
             }
-        }
-        it
-    })
-    .collect();
+            it
+        })
+        .collect();
     super::bar::menu_column(app, ui, &[("Publication", items)]);
 }
 
-/// Manual content: CSV ingest, layout utilities, the dual-language switch and AI translation.
-fn content(app: &mut DesignApp, ui: &mut egui::Ui, lang: &str, rtl: bool) {
-    let has_doc = app.session.active().is_some();
+/// Automation & Content: cover generator, vector chart, and TOC (one canonical home).
+fn automation_content_items(app: &mut DesignApp, ui: &mut egui::Ui) {
+    let covering = crate::dock::pubgen::with_state(ui.ctx(), |st| st.cover_job.is_some());
+    let items: Vec<crate::menus::Item> = ["pubgen.publicationCover", "pubgen.vectorChart", "pubgen.tableOfContents"]
+        .iter()
+        .map(|id| {
+            let mut it = super::cmd_item(id, serde_json::Value::Null);
+            if let crate::menus::Item::Cmd { label, id, .. } = &mut it {
+                if id == "pubgen.publicationCover" && covering {
+                    *label = format!("●  {label}");
+                }
+            }
+            it
+        })
+        .collect();
+    super::bar::menu_column(app, ui, &[("Automation", items)]);
+}
+
+/// Manual content: CSV ingest, layout utilities, and the dual-language switch.
+fn content(app: &mut DesignApp, ui: &mut egui::Ui, lang: &str) {
     submenu_items(app, ui, lang, "Manual Ingest & Tables", &["pubgen.pageFromCsv", "pubgen.tableFromCsv"]);
-    submenu(ui, lang, rtl, "Publication Profiles", 240.0, |ui| profiles_submenu(app, ui, lang, has_doc));
-    submenu_items(
-        app,
-        ui,
-        lang,
-        "Page & Layout Utilities",
-        &["pubgen.profileCustomize", "pubgen.manageAddons", "pubgen.profileMargins", "pubgen.bpsMargins", "pubgen.marginsDialog"],
-    );
+    submenu_items(app, ui, lang, "Page & Layout Utilities", &["pubgen.manageAddons", "pubgen.marginsDialog"]);
     ui.separator();
     let dual = [super::cmd_item("pubgen.dualLanguage", serde_json::Value::Null)];
     let mut pick = None;
@@ -537,7 +525,6 @@ fn content(app: &mut DesignApp, ui: &mut egui::Ui, lang: &str, rtl: bool) {
     if let Some(pick) = pick {
         pick.apply(app);
     }
-    submenu(ui, lang, rtl, "AI Translate", 260.0, |ui| ai_translate(app, ui, lang, has_doc));
 }
 
 /// Submenu for choosing built-in or custom publication profiles, customizing, and applying profile margins.
@@ -826,32 +813,18 @@ mod framework {
                 cmd_ids(app_ref, ui, &["app.quit"], "pg/file/quit", &asks);
             }),
             MenuTitle::new(tr("Publication"), |ui| {
-                let items: Vec<Item> = [
-                    "pubgen.generateFromExcel",
-                    "pubgen.compileProject",
-                    "pubgen.profileCustomize",
-                    "pubgen.vectorChart",
-                    "pubgen.tableOfContents",
-                    "pubgen.publicationCover",
-                    "pubgen.headerFooter",
-                    "pubgen.audit",
-                ]
-                .iter()
-                .map(|id| {
-                    let mut it = crate::menus::cmd_item(id, serde_json::Value::Null);
-                    if let Item::Cmd { label, id, .. } = &mut it {
-                        let running = match id.as_str() {
-                            "pubgen.compileProject" => compiling,
-                            "pubgen.publicationCover" => covering,
-                            _ => false,
-                        };
-                        if running {
-                            *label = format!("●  {label}");
+                let items: Vec<Item> = ["pubgen.generateFromExcel", "pubgen.compileProject", "pubgen.headerFooter", "pubgen.audit"]
+                    .iter()
+                    .map(|id| {
+                        let mut it = crate::menus::cmd_item(id, serde_json::Value::Null);
+                        if let Item::Cmd { label, id, .. } = &mut it {
+                            if id == "pubgen.compileProject" && compiling {
+                                *label = format!("●  {label}");
+                            }
                         }
-                    }
-                    it
-                })
-                .collect();
+                        it
+                    })
+                    .collect();
                 cmd_rows(app_ref, ui, &items, "pg/publication", &asks);
                 Divider::horizontal().show(ui);
                 let _ = Menu::submenu_row(ui, tr("Publication Profiles"), |ui, _| {
@@ -860,31 +833,28 @@ mod framework {
             }),
             MenuTitle::new(tr("Publication Tools"), |ui| {
                 cmd_submenu(app_ref, ui, &lang, "Manual Ingest & Tables", &["pubgen.pageFromCsv", "pubgen.tableFromCsv"], &asks);
-                let _ = Menu::submenu_row(ui, tr("Publication Profiles"), |ui, _| {
-                    profiles_submenu(ui, &lang, has_doc, &asks);
-                });
-                cmd_submenu(
-                    app_ref,
-                    ui,
-                    &lang,
-                    "Page & Layout Utilities",
-                    &["pubgen.profileCustomize", "pubgen.manageAddons", "pubgen.profileMargins", "pubgen.bpsMargins", "pubgen.marginsDialog"],
-                    &asks,
-                );
+                cmd_submenu(app_ref, ui, &lang, "Page & Layout Utilities", &["pubgen.manageAddons", "pubgen.marginsDialog"], &asks);
                 Divider::horizontal().show(ui);
                 cmd_ids(app_ref, ui, &["pubgen.dualLanguage"], "pg/tools/dual", &asks);
-                let _ = Menu::submenu_row(ui, tr("AI Translate"), |ui, _| {
-                    ai_translate_submenu(app_ref, ui, &lang, has_doc, &asks);
-                });
             }),
             MenuTitle::new(tr("Automation & Content"), |ui| {
-                cmd_ids(app_ref, ui, &["pubgen.publicationCover", "pubgen.vectorChart", "pubgen.tableOfContents"], "pg/auto", &asks);
+                let auto_items: Vec<Item> = ["pubgen.publicationCover", "pubgen.vectorChart", "pubgen.tableOfContents"]
+                    .iter()
+                    .map(|id| {
+                        let mut it = crate::menus::cmd_item(id, serde_json::Value::Null);
+                        if let Item::Cmd { label, id, .. } = &mut it {
+                            if id == "pubgen.publicationCover" && covering {
+                                *label = format!("●  {label}");
+                            }
+                        }
+                        it
+                    })
+                    .collect();
+                cmd_rows(app_ref, ui, &auto_items, "pg/auto", &asks);
                 Divider::horizontal().show(ui);
                 let _ = Menu::submenu_row(ui, tr("AI Translation & Terminology"), |ui, _| {
                     ai_translate_submenu(app_ref, ui, &lang, has_doc, &asks);
                 });
-                Divider::horizontal().show(ui);
-                cmd_ids(app_ref, ui, &["pubgen.generateFromExcel"], "pg/auto/batch", &asks);
             }),
             MenuTitle::new(tr("Workbook"), |ui| {
                 let wb_active = is_workbook_mode(ui.ctx());
@@ -1015,9 +985,14 @@ pub fn pubgen_menu(app: &mut DesignApp, ui: &mut egui::Ui) {
 pub(super) fn pubgen_menu_body(app: &mut DesignApp, ui: &mut egui::Ui) {
     let lang = app.ui.language.clone();
     let rtl = crate::i18n::is_rtl(&lang);
+    let has_doc = app.session.active().is_some();
     pipeline(app, ui);
     ui.separator();
-    content(app, ui, &lang, rtl);
+    content(app, ui, &lang);
+    ui.separator();
+    automation_content_items(app, ui);
+    ui.separator();
+    submenu(ui, &lang, rtl, "AI Translation & Terminology", 260.0, |ui| ai_translate(app, ui, &lang, has_doc));
     ui.separator();
     about(ui, &lang);
 }
@@ -1199,8 +1174,8 @@ mod tests {
         collect_texts(&output.shapes)
     }
 
-    /// One action, one route: the Publication menu is exactly the pipeline — no second Excel row,
-    /// no About (§2.4-1/2 of the accessibility audit).
+    /// One action, one route: the Publication menu is the compile pipeline only — no duplicate
+/// cover/chart/TOC/profile-customize rows (those live in Automation & Content / Publication Profiles).
     #[test]
     fn publication_menu_is_exactly_the_pipeline() {
         let ctx = egui::Context::default();
@@ -1215,9 +1190,9 @@ mod tests {
 
         assert_eq!(excel, 1, "one manifest import route only: {rows:?}");
 
-        assert!(!rows.iter().any(|t| t.contains("Compile Wizard")), "the duplicate route is gone: {rows:?}");
-
-        assert!(!rows.iter().any(|t| t.contains("About")), "About lives in Help: {rows:?}");
+        for forbidden in ["Compile Wizard", "Publication Cover", "Vector Chart", "Table of Contents", "Publication Profile", "About"] {
+            assert!(!rows.iter().any(|t| t.contains(forbidden)), "{forbidden} must not appear in Publication pipeline: {rows:?}");
+        }
     }
 
     /// Toggle rows line up in the host menus' check column: "✓ label" when on, three leading spaces
@@ -1330,7 +1305,7 @@ mod tests {
             let input =
                 egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), ..Default::default() };
 
-            let mut output = ctx.run_ui(input, |ui| content(app, ui, &lang, false));
+            let mut output = ctx.run_ui(input, |ui| content(app, ui, &lang));
 
             output.textures_delta.clear();
 
@@ -1372,7 +1347,7 @@ mod tests {
             let input =
                 egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), ..Default::default() };
 
-            let mut output = ctx.run_ui(input, |ui| content(app, ui, &lang, false));
+            let mut output = ctx.run_ui(input, |ui| content(app, ui, &lang));
 
             output.textures_delta.clear();
 
@@ -1430,7 +1405,7 @@ mod tests {
 
     #[test]
 
-    fn publication_profile_accessible_from_menu_and_pipeline() {
+    fn publication_profile_accessible_from_publication_menu() {
         let ctx = egui::Context::default();
 
         crate::theme::install_fonts(&ctx, "en");
@@ -1439,9 +1414,9 @@ mod tests {
 
         app.egui_ctx = Some(ctx.clone());
 
+        // Profile customization is reached via the Publication Profiles submenu (not a duplicate pipeline row).
         let rows = publication_rows(&mut app, &ctx);
-
-        assert!(rows.iter().any(|t| t.contains("Publication Profile")), "Publication Profile row in pipeline: {rows:?}");
+        assert!(!rows.iter().any(|t| t.contains("Publication Profile")), "profile customize is not duplicated in the pipeline: {rows:?}");
 
         // Test running pubgen.profileCustomize UI command
 

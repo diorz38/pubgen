@@ -178,7 +178,7 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     #[cfg(feature = "pubgen")]
     ("pubgen.generateFromExcel", "Import Manifest (XLSX)", Some("Ctrl+Shift+G"), "{} — open the Master Excel import dialog and generate the pages"),
     #[cfg(feature = "pubgen")]
-    ("pubgen.profileCustomize", "Publication Profile", None, "{} — open the Publication Profile and Customizer dialog"),
+    ("pubgen.profileCustomize", "Publication Profile", None, "{} — open the Publication Profile and Customizer dialog (used by Publication Profiles › Customize Active Profile…)"),
     #[cfg(feature = "pubgen")]
     ("pubgen.vectorChart", "Vector Chart", Some("Ctrl+Shift+V"), "{} — open the statistical vector chart dialog"),
     #[cfg(feature = "pubgen")]
@@ -194,11 +194,16 @@ pub const UI_COMMANDS: &[(&str, &str, Option<&str>, &str)] = &[
     #[cfg(feature = "pubgen")]
     ("pubgen.tableFromCsv", "Table from CSV…", None, "{} — open the manual import card on its Table tab"),
     #[cfg(feature = "pubgen")]
-    ("pubgen.profileMargins", "Apply Profile Margins", None, "{} — apply page margins from the active publication profile"),
+    ("pubgen.profileMargins", "Apply Profile Margins", Some("Ctrl+Alt+Shift+M"), "{} — apply page margins from the active publication profile"),
     #[cfg(feature = "pubgen")]
     ("pubgen.selectProfile", "Select Publication Profile", None, "{id: string} — set the active publication profile"),
     #[cfg(feature = "pubgen")]
-    ("pubgen.bpsMargins", "Standard BPS Margins", Some("Ctrl+Alt+Shift+M"), "{} — apply the active profile's page margins (DDA default: 20.2/20/17/17 mm)"),
+    (
+        "pubgen.bpsMargins",
+        "Apply Profile Margins (legacy)",
+        None,
+        "{} — compatibility alias for pubgen.profileMargins (applies the active profile's page margins)",
+    ),
     #[cfg(feature = "pubgen")]
     ("pubgen.marginsDialog", "Page Margins & Renumbering Options…", None, "{} — open the page utilities card"),
     #[cfg(feature = "pubgen")]
