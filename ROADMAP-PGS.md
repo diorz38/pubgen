@@ -7,6 +7,11 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-18** · **UI i18n (Bahasa Indonesia)**: Melengkapi katalog Bahasa Indonesia `crates/ui-egui` (`crates/ui-egui/src/i18n/id.rs`, kabel `id` di `crates/ui-egui/src/i18n.rs`).
+  - ***Perubahan:*** Menambah terjemahan untuk key antarmuka yang sebelumnya hilang (laporan i18n: `id` 2966/4094 hilang -> 0 hilang).
+  - ***Cakupan:*** Katalog UI terpusat `crates/ui-egui/src/i18n`; `apps/pubgen-studio` belum punya wiring `tr()`/i18n (string masih hardcoded) sehingga perlu pekerjaan terpisah.
+  - ***Diverifikasi:*** `cargo test -p designcraft-ui-egui --lib i18n::tests::missing_translations_report -- --ignored --nocapture` (id 0 missing); `cargo test -p designcraft-ui-egui --lib i18n::tests::translates_known_strings_and_keeps_the_rest -- --nocapture` lulus.
+
 - **2026-12-18** · **Pubgen (orchestrator menu)**: Reorganized the Orchestrator (Publication Orchestrator) main menu to remove redundant entries and keep the legacy/framework menu paths consistent (`crates/ui-egui/src/menus/pubgen_bar.rs`; framework bar rendered by `crates/ui-egui/src/chrome/app_bar.rs`).
   - ***Deduped:*** `Publication` is now the compile/pipeline home only (`pubgen.generateFromExcel`, `pubgen.compileProject`, `pubgen.headerFooter`, `pubgen.audit`) plus the single `Publication Profiles` submenu (profile selection / `Customize Active Profile…` / `Apply Profile Margins`). Removed duplicate cover/chart/TOC/profile-customize rows from the pipeline, removed the duplicate `Publication Profiles` submenu and profile/margin/AI-translation duplicates from `Publication Tools`, and removed the duplicate `Generate From Excel…` batch row from `Automation & Content` (cover/chart/TOC and `AI Translation & Terminology` remain there as the canonical home).
   - ***Order/commands:*** Aligned legacy and framework top-menu order (File, Publication, Publication Tools, Automation & Content, Workbook, View, Shortcut, Help). `pubgen.profileMargins` now owns the `Ctrl+Alt+Shift+M` shortcut/label; `pubgen.bpsMargins` is kept as a no-shortcut compatibility alias for the same handler (`crates/ui-egui/src/menus/ui_commands.rs`, handler unchanged in `crates/ui-egui/src/menus/run.rs`).
