@@ -6,7 +6,7 @@
 
 use designcraft_geom::Unit;
 use designcraft_geom::units::{format_measure, parse_measure};
-use egui::{Color32, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use crate::theme::Tokens;
 
@@ -18,6 +18,72 @@ pub const SEG_W: f32 = 18.0;
 pub const BUTTON_H: f32 = 20.0;
 /// UI label size (InDesign: about 10.5–11 pt).
 pub const LABEL_SIZE: f32 = 11.0;
+/// Dock / section header size.
+pub const SECTION_SIZE: f32 = 12.0;
+/// Primary dialog / page title size.
+pub const TITLE_SIZE: f32 = 15.0;
+/// Standard tab height.
+pub const TAB_H: f32 = 27.0;
+
+/// Standard action button with explicit width/height, token colours and accessible state.
+pub fn action_button(ui: &mut Ui, label: &str, tip: &str, width: f32, height: f32, primary: bool, enabled: bool) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let fg = if !enabled {
+        t.text_disabled
+    } else if primary {
+        t.on_accent
+    } else {
+        t.text
+    };
+    let (r, resp) = ui.allocate_exact_size(vec2(if width <= 0.0 { (ui.painter().layout_no_wrap(label.to_string(), label_font(), fg).size().x + 24.0).max(60.0) } else { width }, height), if enabled { Sense::click() } else { Sense::hover() });
+    if ui.is_rect_visible(r) {
+        let stroke = if primary { Stroke::NONE } else { Stroke::new(1.0, t.field_border) };
+        let bg = if !enabled {
+            t.panel_darker
+        } else if primary && (resp.hovered() || resp.is_pointer_button_down_on()) {
+            t.accent_strong
+        } else if primary {
+            t.accent
+        } else if resp.hovered() {
+            t.hover
+        } else {
+            t.panel_darker
+        };
+        ui.painter().rect(r, CornerRadius::same(t.radius.max(2)), bg, stroke, StrokeKind::Inside);
+        crate::rtl::paint(ui.painter(), r.center(), egui::Align2::CENTER_CENTER, label, label_font(), fg);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled && ui.is_enabled(), label));
+    if !enabled {
+        resp.on_hover_cursor(egui::CursorIcon::NotAllowed)
+    } else if tip.is_empty() {
+        resp
+    } else {
+        resp.on_hover_ui(|ui| {
+            crate::rtl::label(ui, tip);
+        })
+    }
+}
+
+/// Primary filled action button using theme tokens and exposing its label.
+pub fn primary_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let width = (ui.painter().layout_no_wrap(label.to_string(), label_font(), t.on_accent).size().x + 20.0).max(60.0);
+    action_button(ui, label, tip, width, BUTTON_H, true, ui.is_enabled())
+}
+
+/// Standard outline action button sized to its label.
+pub fn secondary_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
+    let t = Tokens::get(ui.ctx());
+    let w = (ui.painter().layout_no_wrap(label.to_string(), label_font(), t.text).size().x + 20.0).max(60.0);
+    let resp = outline_button(ui, label, w);
+    if tip.is_empty() {
+        resp
+    } else {
+        resp.on_hover_ui(|ui| {
+            crate::rtl::label(ui, tip);
+        })
+    }
+}
 
 fn label_font() -> egui::FontId {
     egui::FontId::proportional(LABEL_SIZE)
@@ -525,7 +591,7 @@ pub fn section(ui: &mut Ui, title: &str, _default_open: bool) -> bool {
     let t = Tokens::get(ui.ctx());
     ui.add_space(7.0);
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
-    crate::rtl::paint(ui.painter(), r.left_center(), egui::Align2::LEFT_CENTER, title, egui::FontId::proportional(11.5), t.text_strong);
+    crate::rtl::paint(ui.painter(), r.left_center(), egui::Align2::LEFT_CENTER, title, crate::theme::semibold(SECTION_SIZE), t.text_strong);
     // Screen readers hear the section's title.
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
     ui.add_space(3.0);

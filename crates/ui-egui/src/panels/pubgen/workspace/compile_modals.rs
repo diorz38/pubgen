@@ -480,14 +480,14 @@ pub(super) fn render_compile_progress_modal(
             ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
 
             if let Some(ref err) = prog.error_msg {
-                ui.label(RichText::new(err).font(semibold(12.0)).color(Color32::from_rgb(220, 50, 50)));
+                ui.label(RichText::new(err).font(semibold(12.0)).color(t.danger));
                 ui.add_space(8.0);
-                if ui.button(crate::i18n::tr(lang, "Close")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Close"), "", 72.0, 24.0, false, true).clicked() {
                     close = true;
                 }
             } else if prog.completed {
                 ui.label(
-                    RichText::new(format!("✓ {}", crate::i18n::tr(lang, "Layout ready! All pages and preview cache processed.")))
+                    RichText::new(crate::i18n::tr(lang, "Layout ready! All pages and preview cache processed."))
                         .font(semibold(12.0))
                         .color(t.text_strong),
                 );
@@ -503,22 +503,22 @@ pub(super) fn render_compile_progress_modal(
                 );
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new(format!("🎨 {}", crate::i18n::tr(lang, "Open DesignCraft Workspace")))
-                                    .font(semibold(12.0))
-                                    .color(Color32::WHITE),
-                            )
-                            .fill(t.accent_strong)
-                            .corner_radius(CornerRadius::same(t.radius)),
-                        )
-                        .clicked()
+                    if crate::widgets::action_button(
+                        ui,
+                        crate::i18n::tr(lang, "Open DesignCraft Workspace"),
+                        "",
+                        0.0,
+                        26.0,
+                        true,
+                        true,
+                    )
+                    .clicked()
                     {
                         finish_and_switch = true;
                     }
 
-                    if ui.button(crate::i18n::tr(lang, "Stay in Orchestrator")).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Stay in Orchestrator"), "", 0.0, 26.0, false, true).clicked()
+                    {
                         close = true;
                     }
                 });
@@ -726,35 +726,40 @@ pub(super) fn render_guard_dialog(app: &mut DesignApp, ctx: &egui::Context, stat
             ui.add_space(6.0);
 
             ui.horizontal(|ui| {
-                let resp = ui
-                    .add_sized(
-                        [175.0, 26.0],
-                        egui::Button::new(
-                            RichText::new(crate::i18n::tr(lang, "Save as New Version (v2)")).font(semibold(11.0)).color(Color32::WHITE),
-                        )
-                        .fill(t.accent_strong),
-                    );
+                let resp = crate::widgets::action_button(
+                    ui,
+                    crate::i18n::tr(lang, "Save as New Version (v2)"),
+                    crate::i18n::tr(lang, "Keep the old layout and compile into a new (_v2) file"),
+                    175.0,
+                    26.0,
+                    true,
+                    true,
+                );
                 guard_focus_ring(ui, &resp, t);
                 actions[0] = Some(resp.id);
-                if resp.on_hover_text(crate::i18n::tr(lang, "Keep the old layout and compile into a new (_v2) file")).clicked() {
+                if resp.clicked() {
                     chosen_action = Some(1); // New version
                     close = true;
                 }
 
-                let resp = ui.add_sized(
-                    [165.0, 26.0],
-                    egui::Button::new(RichText::new(crate::i18n::tr(lang, "Overwrite Layout")).font(semibold(11.0)).color(t.caption_close_text))
-                        .fill(t.caption_close),
+                let resp = crate::widgets::action_button(
+                    ui,
+                    crate::i18n::tr(lang, "Overwrite Layout"),
+                    crate::i18n::tr(lang, "Replace the active document with a fresh compile from the source data"),
+                    165.0,
+                    26.0,
+                    false,
+                    true,
                 );
                 guard_focus_ring(ui, &resp, t);
                 actions[1] = Some(resp.id);
-                if resp.on_hover_text(crate::i18n::tr(lang, "Replace the active document with a fresh compile from the source data")).clicked() {
+                if resp.clicked() {
                     chosen_action = Some(2); // Overwrite
                     close = true;
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let resp = ui.button(crate::i18n::tr(lang, "Cancel"));
+                    let resp = crate::widgets::action_button(ui, crate::i18n::tr(lang, "Cancel"), "", 64.0, 26.0, false, true);
                     guard_focus_ring(ui, &resp, t);
                     actions[2] = Some(resp.id);
                     if resp.clicked() {
@@ -875,46 +880,6 @@ fn guard_focus_ring(ui: &Ui, resp: &Response, t: &Tokens) {
     }
 }
 
-fn lighten_color(c: Color32, amount: u8) -> Color32 {
-    Color32::from_rgba_premultiplied(c.r().saturating_add(amount), c.g().saturating_add(amount), c.b().saturating_add(amount), c.a())
-}
-
-fn darken_color(c: Color32, amount: u8) -> Color32 {
-    Color32::from_rgba_premultiplied(c.r().saturating_sub(amount), c.g().saturating_sub(amount), c.b().saturating_sub(amount), c.a())
-}
-
-pub(super) struct StyledButtonStyle {
-    pub size: [f32; 2],
-    pub font_size: f32,
-    pub base_color: Color32,
-    pub text_color: Color32,
-    pub enabled: bool,
-}
-
-pub(super) fn custom_styled_button(ui: &mut Ui, label: &str, style: StyledButtonStyle, t: &Tokens) -> Response {
-    let StyledButtonStyle { size, font_size, base_color, text_color, enabled } = style;
-    let (rect, resp) = ui.allocate_exact_size(vec2(size[0], size[1]), if enabled { Sense::click() } else { Sense::hover() });
-    if ui.is_rect_visible(rect) {
-        let is_pressed = enabled && resp.is_pointer_button_down_on();
-        let is_hovered = enabled && resp.hovered();
-        let (bg, fg, stroke) = if !enabled {
-            (t.panel_darker, t.text_dim, Stroke::new(1.0, t.field_border))
-        } else if is_pressed {
-            (darken_color(base_color, 40), text_color, Stroke::new(1.5, darken_color(base_color, 65)))
-        } else if is_hovered {
-            (lighten_color(base_color, 25), text_color, Stroke::new(1.2, Color32::from_rgba_premultiplied(255, 255, 255, 180)))
-        } else {
-            (base_color, text_color, Stroke::NONE)
-        };
-        ui.painter().rect(rect, CornerRadius::same(t.radius), bg, stroke, StrokeKind::Inside);
-        let text_center = if is_pressed { pos2(rect.center().x, rect.center().y + 1.0) } else { rect.center() };
-        crate::rtl::paint(ui.painter(), text_center, Align2::CENTER_CENTER, label, semibold(font_size), fg);
-    }
-    let resp = if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp.on_hover_cursor(egui::CursorIcon::NotAllowed) };
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-    resp
-}
-
 /// Renders the AI Translation Guard Dialog when the project already has translated data:
 /// Allows the user to either translate only untranslated items (efficient, saves quota)
 /// or replace/overwrite all existing translation data with fresh AI translations.
@@ -980,38 +945,30 @@ pub(super) fn render_translate_guard_dialog(
 
             ui.horizontal(|ui| {
                 let btn1_label = crate::i18n::tr(lang, "Translate Untranslated Only");
-                let resp1 = custom_styled_button(
+                let resp1 = crate::widgets::action_button(
                     ui,
                     btn1_label,
-                    StyledButtonStyle {
-                        size: [185.0, 26.0],
-                        font_size: 11.0,
-                        base_color: t.accent_strong,
-                        text_color: Color32::WHITE,
-                        enabled: !is_translating,
-                    },
-                    t,
-                )
-                .on_hover_text(crate::i18n::tr(lang, "Keep existing translations and translate only untranslated items to conserve AI quota"));
+                    crate::i18n::tr(lang, "Keep existing translations and translate only untranslated items to conserve AI quota"),
+                    185.0,
+                    26.0,
+                    true,
+                    !is_translating,
+                );
 
                 if resp1.clicked() && !is_translating {
                     chosen_replace = Some(false);
                 }
 
                 let btn2_label = crate::i18n::tr(lang, "Replace Existing Data");
-                let resp2 = custom_styled_button(
+                let resp2 = crate::widgets::action_button(
                     ui,
                     btn2_label,
-                    StyledButtonStyle {
-                        size: [165.0, 26.0],
-                        font_size: 11.0,
-                        base_color: t.caption_close,
-                        text_color: t.caption_close_text,
-                        enabled: !is_translating,
-                    },
-                    t,
-                )
-                .on_hover_text(crate::i18n::tr(lang, "Clear existing translations and re-translate all units from scratch with AI"));
+                    crate::i18n::tr(lang, "Clear existing translations and re-translate all units from scratch with AI"),
+                    165.0,
+                    26.0,
+                    false,
+                    !is_translating,
+                );
 
                 if resp2.clicked() && !is_translating {
                     chosen_replace = Some(true);
@@ -1019,7 +976,7 @@ pub(super) fn render_translate_guard_dialog(
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let cancel_label = crate::i18n::tr(lang, "Cancel");
-                    if ui.button(cancel_label).clicked() {
+                    if crate::widgets::action_button(ui, cancel_label, "", 64.0, 26.0, false, true).clicked() {
                         if is_translating {
                             if let Some(job) = &state.translate_job {
                                 job.cancel();

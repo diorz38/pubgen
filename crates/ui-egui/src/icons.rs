@@ -524,6 +524,10 @@ fn paint_panels(pen: &mut Pen, name: &str) -> bool {
         }
         // ---- small UI glyphs
         "chevron-down" => pen.line(&[(6.0, 8.0), (10.0, 12.0), (14.0, 8.0)]),
+        "refresh" => {
+            pen.line(&[(15.0, 7.0), (12.5, 4.5), (8.0, 4.0), (4.5, 7.0), (4.0, 11.0), (6.0, 14.5), (10.0, 16.0), (14.0, 15.0)]);
+            pen.line(&[(15.0, 11.0), (15.0, 7.0), (11.0, 7.0)]);
+        }
         "chevron-right" => pen.line(&[(8.0, 6.0), (12.0, 10.0), (8.0, 14.0)]),
         "chevron-left" => pen.line(&[(12.0, 6.0), (8.0, 10.0), (12.0, 14.0)]),
         "double-chevron-left" => {
@@ -727,6 +731,49 @@ fn paint_panels(pen: &mut Pen, name: &str) -> bool {
 /// Icons of one family: paints `name` and says whether it is one of them.
 fn paint_shapes(pen: &mut Pen, name: &str) -> bool {
     match name {
+        "close" => {
+            pen.line(&[(5.0, 5.0), (15.0, 15.0)]);
+            pen.line(&[(15.0, 5.0), (5.0, 15.0)]);
+        }
+        "check" => pen.line(&[(4.0, 10.5), (8.0, 14.5), (16.0, 5.5)]),
+        "table" => {
+            pen.rect(2.5, 4.0, 17.5, 16.0);
+            pen.line(&[(2.5, 8.5), (17.5, 8.5)]);
+            pen.line(&[(10.0, 8.5), (10.0, 16.0)]);
+            pen.line(&[(2.5, 12.2), (17.5, 12.2)]);
+        }
+        "chart" => {
+            pen.line(&[(3.0, 17.0), (17.0, 17.0)]);
+            pen.frect(4.5, 11.0, 7.0, 17.0);
+            pen.frect(8.75, 7.0, 11.25, 17.0);
+            pen.frect(13.0, 3.0, 15.5, 17.0);
+        }
+        "rich-doc" => {
+            pen.closed(&[(4.0, 3.0), (13.0, 3.0), (16.0, 6.0), (16.0, 17.0), (4.0, 17.0)]);
+            pen.line(&[(13.0, 3.0), (13.0, 6.0), (16.0, 6.0)]);
+            pen.line(&[(6.5, 9.0), (13.5, 9.0)]);
+            pen.line(&[(6.5, 12.0), (13.5, 12.0)]);
+            pen.line(&[(6.5, 15.0), (11.0, 15.0)]);
+        }
+        "download" => {
+            pen.line(&[(10.0, 3.0), (10.0, 12.5)]);
+            pen.line(&[(6.5, 9.0), (10.0, 12.5), (13.5, 9.0)]);
+            pen.line(&[(4.0, 15.0), (4.0, 17.0), (16.0, 17.0), (16.0, 15.0)]);
+        }
+        "spark" => {
+            pen.line(&[(10.0, 2.0), (11.8, 8.2), (18.0, 10.0), (11.8, 11.8), (10.0, 18.0), (8.2, 11.8), (2.0, 10.0), (8.2, 8.2)]);
+            pen.closed(&[(10.0, 2.0), (11.8, 8.2), (18.0, 10.0), (11.8, 11.8), (10.0, 18.0), (8.2, 11.8), (2.0, 10.0), (8.2, 8.2)]);
+        }
+        "warning" => {
+            pen.closed(&[(10.0, 2.5), (18.0, 16.5), (2.0, 16.5)]);
+            pen.line(&[(10.0, 7.0), (10.0, 12.0)]);
+            pen.fcircle(10.0, 14.3, 0.9);
+        }
+        "info" => {
+            pen.circle(10.0, 10.0, 7.5);
+            pen.line(&[(10.0, 9.0), (10.0, 14.5)]);
+            pen.fcircle(10.0, 6.2, 0.9);
+        }
         // Flex Layout panel (original drawings): direction arrows, wrap, justification, spacing.
         "flex-right" | "flex-left" | "flex-down" | "flex-up" => {
             let pts: [(f32, f32); 5] = match name {

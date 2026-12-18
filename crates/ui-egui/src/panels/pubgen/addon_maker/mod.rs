@@ -78,10 +78,10 @@ fn show_top_bar(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<Mutex<AddonDraft>
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("PGS Add-ons Maker").strong().size(15.0).color(t.text_strong));
         ui.separator();
-        if ui.button("New Add-on...").clicked() {
+        if crate::widgets::action_button(ui, "New Add-on...", "", 0.0, 24.0, false, true).clicked() {
             draft.show_new_modal = true;
         }
-        if ui.button("Open Folder...").clicked() {
+        if crate::widgets::action_button(ui, "Open Folder...", "", 0.0, 24.0, false, true).clicked() {
             let shared_ref = Arc::clone(shared);
             let _ = app.ask_folder("Open Unpacked Add-on Folder", Bound::App, move |_app, dir| {
                 if let Ok(mut guard) = shared_ref.lock() {
@@ -90,7 +90,7 @@ fn show_top_bar(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<Mutex<AddonDraft>
                 Ok(serde_json::Value::Null)
             });
         }
-        if ui.button("Save").clicked() {
+        if crate::widgets::action_button(ui, "Save", "", 0.0, 24.0, false, true).clicked() {
             if draft.work_dir.is_some() {
                 if let Err(err) = draft.save_to_work_dir() {
                     draft.last_error = Some(err);
@@ -108,11 +108,11 @@ fn show_top_bar(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<Mutex<AddonDraft>
                 });
             }
         }
-        if ui.button("Validate").clicked() {
+        if crate::widgets::action_button(ui, "Validate", "", 0.0, 24.0, false, true).clicked() {
             draft.run_validate();
             draft.active_tab = MakerTab::PreviewExport;
         }
-        if ui.button("Preview & Export").clicked() {
+        if crate::widgets::action_button(ui, "Preview & Export", "", 0.0, 24.0, true, true).clicked() {
             draft.active_tab = MakerTab::PreviewExport;
         }
         ui.separator();
@@ -157,7 +157,7 @@ fn show_new_modal(app: &mut DesignApp, ctx: &egui::Context, shared: &Arc<Mutex<A
         });
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if ui.button("Choose Parent Folder & Scaffold").clicked() {
+            if crate::widgets::action_button(ui, "Choose Parent Folder & Scaffold", "", 0.0, 24.0, true, true).clicked() {
                 let kind = draft.new_kind;
                 let id = draft.new_id.clone();
                 let name = draft.new_name.clone();
@@ -171,7 +171,7 @@ fn show_new_modal(app: &mut DesignApp, ctx: &egui::Context, shared: &Arc<Mutex<A
                 });
                 draft.show_new_modal = false;
             }
-            if ui.button("Cancel").clicked() {
+            if crate::widgets::action_button(ui, "Cancel", "", 0.0, 24.0, false, true).clicked() {
                 draft.show_new_modal = false;
             }
         });

@@ -350,10 +350,11 @@ impl AiCoverSetupDialog {
 /// The AI options shown under the style picker when an AI Base style is selected:
 /// the palette direction (which also recolors the cover accents) and the key setup.
 pub(crate) fn ai_cover_options_pane(app: &mut DesignApp, ui: &mut egui::Ui, st: &mut PubgenState, t: &Tokens) {
+    let lang = app.ui.language.clone();
     let Some(preset) = preset(st.cover_style) else { return };
 
     ui.horizontal(|ui| {
-        ui.label(RichText::new("AI Palette:").size(10.5).color(t.text));
+        ui.label(RichText::new(crate::i18n::tr(&lang, "AI Palette:")).size(10.5).color(t.text));
         let palettes = preset.palettes;
         let cur = palettes.get(st.cover_ai_palette).map(|p| p.name).unwrap_or(palettes[0].name);
         let prev = st.cover_ai_palette;
@@ -378,7 +379,7 @@ pub(crate) fn ai_cover_options_pane(app: &mut DesignApp, ui: &mut egui::Ui, st: 
     let full_prompt = build_prompt(preset, cur_pal);
     ui.horizontal(|ui| {
         ui.label(RichText::new("Prompt AI:").size(10.5).color(t.text));
-        if ui.button("📋 Copy AI Prompt").on_hover_text("Copy the complete Flux/SDXL prompt for this cover style to clipboard").clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Copy AI Prompt"), crate::i18n::tr(&lang, "Copy the complete Flux/SDXL prompt for this cover style to clipboard"), 0.0, 24.0, false, true).clicked() {
             ui.ctx().copy_text(full_prompt.clone());
         }
     });
@@ -387,24 +388,24 @@ pub(crate) fn ai_cover_options_pane(app: &mut DesignApp, ui: &mut egui::Ui, st: 
     // Key setup: the button mirrors the AI Translator one; Verify runs one tiny generation.
     let ready = AiCoverSetupDialog::key_configured(app);
     let (label, tip) = if !imagegen::compiled_in() {
-        ("AI Offline", "This build has no online image generation (compile with --features ai-cover-online)")
+        (crate::i18n::tr(&lang, "AI Offline"), crate::i18n::tr(&lang, "This build has no online image generation (compile with --features ai-cover-online)"))
     } else if ready {
-        ("AI Ready \u{2713}", "Cloudflare credentials configured — click to review")
+        (crate::i18n::tr(&lang, "AI Ready"), crate::i18n::tr(&lang, "Cloudflare credentials configured — click to review"))
     } else {
-        ("AI Setup…", "Connect a Cloudflare account (free tier) to generate AI backgrounds")
+        (crate::i18n::tr(&lang, "AI Setup…"), crate::i18n::tr(&lang, "Connect a Cloudflare account (free tier) to generate AI backgrounds"))
     };
     ui.horizontal(|ui| {
-        if ui.button(label).on_hover_text(tip).clicked() {
+        if crate::widgets::action_button(ui, label, tip, 0.0, 24.0, false, true).clicked() {
             st.cover_ai_dialog = Some(AiCoverSetupDialog::open(app));
         }
         if let Some(err) = &st.cover_ai_error {
-            ui.add(egui::Label::new(RichText::new(err).size(10.0).color(egui::Color32::from_rgb(220, 80, 80))).wrap());
+            ui.add(egui::Label::new(RichText::new(err).size(10.0).color(t.danger)).wrap());
         }
     });
 
     if let Some(dialog) = &mut st.cover_ai_dialog {
         let mut close = false;
-        egui::Window::new("AI Base Cover Setup").collapsible(false).resizable(false).show(ui.ctx(), |ui| {
+        egui::Window::new(crate::i18n::tr(&lang, "AI Base Cover Setup")).collapsible(false).resizable(false).show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 ui.radio_value(&mut dialog.provider, "simentor".to_string(), "Simentor Account (@bps.go.id) — Default");
                 ui.radio_value(&mut dialog.provider, "user".to_string(), "Direct Cloudflare (Account ID & API Key)");
@@ -429,7 +430,7 @@ pub(crate) fn ai_cover_options_pane(app: &mut DesignApp, ui: &mut egui::Ui, st: 
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.button("Verify & Use").clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Verify & Use"), "", 0.0, 24.0, true, true).clicked() {
                     // The synchronous proof takes a few seconds (one tiny generation).
                     dialog.verify_and_accept(app);
                     close = dialog.close_requested;
@@ -439,11 +440,11 @@ pub(crate) fn ai_cover_options_pane(app: &mut DesignApp, ui: &mut egui::Ui, st: 
                         st.cover_ai_error = None;
                     }
                 }
-                if ui.button("Cancel").clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Cancel"), "", 0.0, 24.0, false, true).clicked() {
                     close = true;
                 }
                 if let Some(err) = &dialog.error {
-                    ui.add(egui::Label::new(RichText::new(err).size(10.0).color(egui::Color32::from_rgb(220, 80, 80))).wrap());
+                    ui.add(egui::Label::new(RichText::new(err).size(10.0).color(t.danger)).wrap());
                 }
             });
         });

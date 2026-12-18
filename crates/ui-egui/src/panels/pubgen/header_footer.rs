@@ -3,7 +3,7 @@
 #[cfg(test)]
 use super::excel;
 use super::{
-    Color32, DesignApp, PubgenState, RichText, Sense, Tokens, Ui, Value, detect_document_margins, full_width, json, outline_button, pos2, section,
+    Color32, DesignApp, PubgenState, RichText, Sense, Tokens, Ui, Value, detect_document_margins, full_width, json, pos2, section,
     vec2,
 };
 
@@ -458,6 +458,7 @@ fn card_header_footer_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState,
 }
 
 pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState, t: &Tokens) {
+    let lang = app.ui.language.clone();
     // Fetch all templates (built-in + user custom) from engine
     let templates = designcraft_engine::cmd::header_footer::all_templates(&app.session);
 
@@ -554,7 +555,7 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
             .iter()
             .any(|tpl| tpl.get("name").and_then(Value::as_str) == Some(&cur_style) && tpl.get("builtIn").and_then(Value::as_bool) == Some(true));
         if !cur_is_builtin && !cur_style.is_empty() {
-            let del_btn = ui.button("🗑").on_hover_text("Delete this custom template");
+            let del_btn = crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Delete"), crate::i18n::tr(&lang, "Delete this custom template"), 0.0, 24.0, false, true);
             if del_btn.clicked() {
                 match execute_delete_hf_template(app, st, &cur_style) {
                     Ok(msg) => st.hf_status = Some((msg, true)),
@@ -641,7 +642,7 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
             }
             _ => {}
         }
-        if ui.button(RichText::new("Sections…").size(10.5).color(t.text_dim)).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Sections…"), "", 0.0, 24.0, false, true).clicked() {
             crate::menus::activate(app, "layout.section", &Value::Null);
         }
     });
@@ -751,8 +752,8 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
     // 7. Save As New Template (Collapsible / Toggleable)
     ui.add_space(3.0);
     ui.horizontal(|ui| {
-        let toggle_text = if st.hf_show_save_row { "▾ Save As New Template…" } else { "▸ Save As New Template…" };
-        if ui.button(RichText::new(toggle_text).size(10.5).color(t.text_dim)).clicked() {
+        let toggle_text = crate::i18n::tr(&lang, "Save As New Template…");
+        if crate::widgets::action_button(ui, toggle_text, "", 0.0, 24.0, false, true).clicked() {
             st.hf_show_save_row = !st.hf_show_save_row;
         }
     });
@@ -761,7 +762,7 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
         ui.horizontal(|ui| {
             let avail = (ui.available_width() - 84.0).max(60.0);
             ui.add_sized([avail, crate::widgets::FIELD_H], egui::TextEdit::singleline(&mut st.hf_custom_name).hint_text("Template Name…"));
-            let save_btn = ui.button(RichText::new("Save").size(11.0).color(t.text_strong));
+            let save_btn = crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Save"), "", 0.0, 24.0, true, true);
             if save_btn.clicked() {
                 match execute_save_hf_template(app, st) {
                     Ok(msg) => st.hf_status = Some((msg, true)),
@@ -775,7 +776,7 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
     ui.add_space(4.0);
     let fw = full_width(ui);
     let apply_btn =
-        outline_button(ui, "Apply Header & Footer", fw).on_hover_text("Applies the current header & footer template configuration to the document");
+        crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Apply Header & Footer"), crate::i18n::tr(&lang, "Applies the current header & footer template configuration to the document"), fw, 24.0, true, true);
     if apply_btn.clicked() {
         let res = execute_apply_header_footer(app, st);
         st.hf_status = Some(match res {
@@ -785,7 +786,7 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
     }
 
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("Remove from Document").size(10.5).color(t.text_dim)).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Remove from Document"), "", 0.0, 24.0, false, true).clicked() {
             match execute_remove_header_footer(app) {
                 Ok(msg) => st.hf_status = Some((msg, true)),
                 Err(err) => st.hf_status = Some((err, false)),
@@ -795,7 +796,7 @@ pub(crate) fn card_header_footer_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &
 
     // Status message
     if let Some((msg, ok)) = &st.hf_status {
-        let color = if *ok { Color32::from_rgb(80, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(11.0).color(color)).wrap());
     }
 }

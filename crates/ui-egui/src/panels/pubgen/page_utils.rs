@@ -3,7 +3,7 @@
 #[cfg(test)]
 use super::Value;
 use super::{
-    Color32, DesignApp, PubgenState, RichText, Tokens, Ui, divider, full_width, json, outline_button, rebuild_all_tocs, section, target_page_index,
+    DesignApp, PubgenState, RichText, Tokens, Ui, divider, full_width, json, rebuild_all_tocs, section, target_page_index,
 };
 
 /// Returns the custom document margins:
@@ -393,7 +393,7 @@ pub(crate) fn page_utilities_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubge
         } else {
             "Current: Single-sided layout. Click to switch to Double-sided (facing pages)"
         };
-        let resp_facing = outline_button(ui, facing_text, hw).on_hover_text(tip_facing);
+        let resp_facing = crate::widgets::action_button(ui, facing_text, tip_facing, hw, 24.0, false, true);
         if resp_facing.clicked() {
             let next_facing = !facing;
             let _ = app.run("layout.documentSetup", json!({"facingPages": next_facing}));
@@ -403,7 +403,7 @@ pub(crate) fn page_utilities_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubge
         }
 
         let tip_page = format!("Insert a blank page after Page {cur_label}");
-        let resp_page = outline_button(ui, add_page_text, hw).on_hover_text(tip_page);
+        let resp_page = crate::widgets::action_button(ui, add_page_text, &tip_page, hw, 24.0, false, true);
         if resp_page.clicked() {
             let res = execute_add_blank_page(app, cur_page);
             let (msg, ok) = match res {
@@ -423,13 +423,13 @@ pub(crate) fn page_utilities_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubge
         ui.spacing_mut().item_spacing.x = 10.0;
 
         let tip_hf = "Configure page running headers, footers, page numbering, and section titles";
-        let resp_hf = outline_button(ui, hf_text, hw).on_hover_text(tip_hf);
+        let resp_hf = crate::widgets::action_button(ui, hf_text, tip_hf, hw, 24.0, false, true);
         if resp_hf.clicked() {
             let _ = crate::header_footer::open(app);
         }
 
         let tip_tbl = "Configure table header/footer rows and repeating continuation rows";
-        let resp_tbl = outline_button(ui, tbl_text, hw).on_hover_text(tip_tbl);
+        let resp_tbl = crate::widgets::action_button(ui, tbl_text, tip_tbl, hw, 24.0, false, true);
         if resp_tbl.clicked() {
             let _ = crate::dialogs::open_table_options(app);
         }
@@ -437,7 +437,7 @@ pub(crate) fn page_utilities_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubge
 
     let sec_text = crate::i18n::tr(&app.ui.language, "Numbering & Section Options…");
     ui.add_space(4.0);
-    let resp_sec = outline_button(ui, sec_text, fw).on_hover_text("Open Layout › Numbering & Section Options dialog for the active page");
+    let resp_sec = crate::widgets::action_button(ui, sec_text, crate::i18n::tr(&app.ui.language, "Open Layout › Numbering & Section Options dialog for the active page"), fw, 24.0, false, true);
     if resp_sec.clicked() {
         crate::section_options::open(app);
     }
@@ -459,7 +459,7 @@ pub(crate) fn page_utilities_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubge
     let hw_renum = (ui.available_width() - 4.0) * 0.5;
     ui.horizontal(|ui| {
         let tip_renum = format!("Restart page numbering at {} on Page {cur_label}", st.card3_renumber_start);
-        if outline_button(ui, "Restart page #", hw_renum).on_hover_text(tip_renum).clicked() {
+        if crate::widgets::action_button(ui, "Restart page #", &tip_renum, hw_renum, 24.0, false, true).clicked() {
             let res = execute_renumber_page(app, st);
             let (msg, ok) = match res {
                 Ok(msg) => (msg, true),
@@ -469,7 +469,7 @@ pub(crate) fn page_utilities_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubge
             st.card3_status = Some((msg, ok));
         }
         let tip_cont = format!("Continue numbering on Page {cur_label} (remove section restart)");
-        if outline_button(ui, "Continue #", hw_renum).on_hover_text(tip_cont).clicked() {
+        if crate::widgets::action_button(ui, "Continue #", &tip_cont, hw_renum, 24.0, false, true).clicked() {
             let res = execute_continue_numbering(app, st);
             let (msg, ok) = match res {
                 Ok(msg) => (msg, true),
@@ -484,7 +484,7 @@ pub(crate) fn page_utilities_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubge
     ui.add(egui::Label::new(RichText::new(format!("Mode: {mode_str} · Selected: Page {cur_label}")).size(10.5).color(t.text_dim)).truncate());
 
     if let Some((msg, ok)) = &st.utilities_status {
-        let color = if *ok { Color32::from_rgb(80, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(11.0).color(color)).wrap());
     }
 }

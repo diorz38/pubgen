@@ -578,12 +578,12 @@ pub(super) fn render_chart_options_form(
 
             // Series 1
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Series 1:").font(semibold(11.0)).color(t.text_strong));
-                ui.label(RichText::new("Col:").font(FontId::proportional(11.0)).color(t.text_dim));
+                ui.label(RichText::new(crate::i18n::tr(lang, "Series 1:")).font(semibold(11.0)).color(t.text_strong));
+                ui.label(RichText::new(crate::i18n::tr(lang, "Col:")).font(FontId::proportional(11.0)).color(t.text_dim));
                 ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_1_col));
-                ui.label(RichText::new("Label (ID):").font(FontId::proportional(11.0)).color(t.text_dim));
+                ui.label(RichText::new(crate::i18n::tr(lang, "Label (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
                 ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_1_label_id));
-                ui.label(RichText::new("Label (EN):").font(FontId::proportional(11.0)).color(t.text_dim));
+                ui.label(RichText::new(crate::i18n::tr(lang, "Label (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
                 ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_1_label_en));
             });
 
@@ -602,11 +602,11 @@ pub(super) fn render_chart_options_form(
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut card.chart_series_2_enabled, "Series 2 (second ring):");
                     if card.chart_series_2_enabled {
-                        ui.label(RichText::new("Col:").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Col:")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_col));
-                        ui.label(RichText::new("Label (ID):").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Label (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_label_id));
-                        ui.label(RichText::new("Label (EN):").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Label (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_label_en));
                     }
                 });
@@ -619,11 +619,11 @@ pub(super) fn render_chart_options_form(
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut card.chart_series_2_enabled, "Series 2 (Female / Perempuan):");
                     if card.chart_series_2_enabled {
-                        ui.label(RichText::new("Col:").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Col:")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_col));
-                        ui.label(RichText::new("Label (ID):").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Label (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_label_id));
-                        ui.label(RichText::new("Label (EN):").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Label (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_label_en));
                     }
                 });
@@ -634,24 +634,24 @@ pub(super) fn render_chart_options_form(
                 );
             } else {
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut card.chart_series_2_enabled, "Series 2:");
+                    ui.checkbox(&mut card.chart_series_2_enabled, crate::i18n::tr(lang, "Series 2:"));
                     if card.chart_series_2_enabled {
-                        ui.label(RichText::new("Col:").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Col:")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_col));
-                        ui.label(RichText::new("Label (ID):").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Label (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_label_id));
-                        ui.label(RichText::new("Label (EN):").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Label (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_2_label_en));
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut card.chart_series_3_enabled, "Series 3:");
+                    ui.checkbox(&mut card.chart_series_3_enabled, crate::i18n::tr(lang, "Series 3:"));
                     if card.chart_series_3_enabled {
-                        ui.label(RichText::new("Col:").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Col:")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([30.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_3_col));
-                        ui.label(RichText::new("Label (ID):").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Label (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_3_label_id));
-                        ui.label(RichText::new("Label (EN):").font(FontId::proportional(11.0)).color(t.text_dim));
+                        ui.label(RichText::new(crate::i18n::tr(lang, "Label (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
                         ui.add_sized([100.0, 20.0], egui::TextEdit::singleline(&mut card.chart_series_3_label_en));
                     }
                 });
@@ -688,7 +688,7 @@ pub(super) fn render_chart_options_form(
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(RichText::new(crate::i18n::tr(lang, "Data Table (CSV / TSV):")).font(semibold(11.0)).color(t.text_strong));
-                if ui.small_button(crate::i18n::tr(lang, "Reset Sample Data")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Reset Sample Data"), "", 0.0, 24.0, false, true).clicked() {
                     card.chart_raw_data = crate::dock::pubgen::charts::dialog::DEFAULT_SAMPLE_CSV.to_string();
                     card.chart_data_start_row = 2;
                     card.chart_data_end_row = 6;
@@ -696,12 +696,12 @@ pub(super) fn render_chart_options_form(
                 if !card.source.is_empty()
                     && card.source != "Tanpa sumber"
                     && card.source != "Manual"
-                    && ui.small_button(crate::i18n::tr(lang, "Reload From Source")).clicked()
+                    && crate::widgets::action_button(ui, crate::i18n::tr(lang, "Reload From Source"), "", 0.0, 24.0, false, true).clicked()
                 {
                     let src = card.source.clone();
                     load_chart_data_from_source(card, &src, cached_content);
                 }
-                if ui.small_button(crate::i18n::tr(lang, "Auto-Detect Columns")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Auto-Detect Columns"), "", 0.0, 24.0, false, true).clicked() {
                     auto_detect_chart_columns(card);
                 }
             });
@@ -757,7 +757,7 @@ pub(super) fn render_chart_options_form(
                     });
                     if grid.len() > 100 {
                         ui.label(
-                            RichText::new(format!("(Menampilkan 100 dari {} baris data)", grid.len()))
+                            RichText::new(crate::i18n::tr(lang, "(Showing 100 of {} data rows)").replacen("{}", &grid.len().to_string(), 1))
                                 .font(FontId::proportional(11.0))
                                 .color(t.text_dim),
                         );
@@ -777,7 +777,7 @@ pub(super) fn render_chart_options_form(
                 if edit.changed() && !card.chart_image.is_empty() {
                     card.source = card.chart_image.clone();
                 }
-                if ui.button(crate::i18n::tr(lang, "Browse…")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Browse…"), "", 0.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("image", crate::app::file_dialogs::Bound::App, move |_app, path| {
                         let mut st = get_state(&ctx);
@@ -920,7 +920,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                     );
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let close_btn = ui.button(RichText::new("×").size(15.0)).on_hover_text(crate::i18n::tr(lang, "Close"));
+                    let close_btn = crate::widgets::action_button(ui, "x", "", 22.0, 22.0, false, true);
                     close_btn.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(lang, "Close")));
                     if close_btn.clicked() {
                         close = true;
@@ -959,11 +959,11 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                 };
                 let tab_rect = Rect::from_min_size(pos2(tab_x, strip.min.y), vec2(this_tab_w, tab_bar_height));
                 let is_selected = state.card_edit_tab == tab;
-                let (icon, label) = match tab {
-                    CardEditTab::KontenSumber => ("🏷️", crate::i18n::tr(lang, "Content & Source")),
-                    CardEditTab::OpsiGrafik => ("📊", crate::i18n::tr(lang, "Chart Options")),
-                    CardEditTab::TataLetakSeksi => ("📄", crate::i18n::tr(lang, "Layout & Section")),
-                    CardEditTab::HeaderFooter => ("📑", crate::i18n::tr(lang, "Header & Footer")),
+                let label = match tab {
+                    CardEditTab::KontenSumber => crate::i18n::tr(lang, "Content & Source"),
+                    CardEditTab::OpsiGrafik => crate::i18n::tr(lang, "Chart Options"),
+                    CardEditTab::TataLetakSeksi => crate::i18n::tr(lang, "Layout & Section"),
+                    CardEditTab::HeaderFooter => crate::i18n::tr(lang, "Header & Footer"),
                 };
                 let resp = ui.interact(tab_rect, ui.scope_id().with(("card_tab", i)), Sense::click())
                     .on_hover_text(label);
@@ -981,7 +981,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                 ui.painter().text(
                     tab_rect.center(),
                     Align2::CENTER_CENTER,
-                    format!("{icon} {label}"),
+                    label,
                     FontId::proportional(DOCK_TAB_LABEL),
                     if is_selected { t.text_strong } else { t.text_dim },
                 );
@@ -1051,7 +1051,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                         .font(FontId::proportional(11.0))
                                                         .color(if reviewed { t.success } else { t.accent }),
                                                 );
-                                                if !reviewed && ui.button(RichText::new("Accept").font(FontId::proportional(11.0))).clicked()
+                                                if !reviewed && crate::widgets::action_button(ui, crate::i18n::tr(lang, "Accept"), "", 0.0, 24.0, false, true).clicked()
                                                     && state.tm.promote(&card.title) {
                                                         state.is_dirty = true;
                                                     }
@@ -1119,7 +1119,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         ui.add_space(4.0);
 
                                         ui.horizontal(|ui| {
-                                            ui.selectable_value(&mut card.cover_tab, 0, RichText::new("Desain Sampul").font(semibold(11.0)));
+                                            ui.selectable_value(&mut card.cover_tab, 0, RichText::new(crate::i18n::tr(lang, "Cover Design")).font(semibold(11.0)));
                                             ui.selectable_value(&mut card.cover_tab, 1, RichText::new(crate::i18n::tr(lang, "Release Metadata & PIC")).font(semibold(11.0)));
                                             ui.selectable_value(&mut card.cover_tab, 2, RichText::new(crate::i18n::tr(lang, "COV Sheet Keys & Values")).font(semibold(11.0)));
                                         });
@@ -1291,12 +1291,12 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                 });
                                         });
 
-                                        if ui.button(crate::i18n::tr(lang, "Apply to All Tables")).clicked() {
+                                        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Apply to All Tables"), "", 0.0, 24.0, false, true).clicked() {
                                             apply_all_tables = true;
                                         }
                                     });
                                     ui.horizontal(|ui| {
-                                        if ui.button(crate::i18n::tr(lang, "Open Table in Workbook →")).clicked() {
+                                        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Open Table in Workbook →"), "", 0.0, 24.0, false, true).clicked() {
                                             open_in_workbook_sheet = Some((
                                                 if card.chapter_id.is_empty() { format!("01_{:02}", card.page) } else { card.chapter_id.clone() },
                                                 pubgen_core::SheetKind::Table,
@@ -1314,7 +1314,6 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         .inner_margin(Margin::same(8))
                                         .show(ui, |ui| {
                                             ui.horizontal(|ui| {
-                                                ui.label(RichText::new("📊").size(18.0));
                                                 ui.vertical(|ui| {
                                                     ui.horizontal(|ui| {
                                                         ui.label(RichText::new(crate::i18n::tr(lang, "Chart Archetype:")).font(semibold(11.0)).color(t.text_strong));
@@ -1342,10 +1341,11 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                             });
                                                     });
                                                     let row_count = card.chart_data_end_row.saturating_sub(card.chart_data_start_row).saturating_add(1);
-                                                    ui.label(RichText::new(format!("Source: {} · {} baris data", if card.source.is_empty() { "Tanpa sumber" } else { &card.source }, row_count)).font(FontId::proportional(11.0)).color(t.text_dim));
+                                                    let source = if card.source.is_empty() { crate::i18n::tr(lang, "No source") } else { &card.source };
+                                                    ui.label(RichText::new(crate::i18n::tr(lang, "Source: {} · {} data rows").replacen("{}", source, 1).replacen("{}", &row_count.to_string(), 1)).font(FontId::proportional(11.0)).color(t.text_dim));
                                                 });
                                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                                    if ui.button(RichText::new(format!("📊 {}", crate::i18n::tr(lang, "Configure Chart Options →"))).font(semibold(11.0))).clicked() {
+                                                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Configure Chart Options →"), "", 0.0, 24.0, false, true).clicked() {
                                                         switch_to_chart_tab = true;
                                                     }
                                                 });
@@ -1423,7 +1423,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                 if edit.changed() {
                                                     card.source = card.map_custom_geojson.clone();
                                                 }
-                                                if ui.button(crate::i18n::tr(lang, "Browse…")).clicked() {
+                                                if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Browse…"), "", 0.0, 24.0, false, true).clicked() {
                                                     let ctx = ui.ctx().clone();
                                                     let _ = app.ask_open("geojson", crate::app::file_dialogs::Bound::App, move |_app, path| {
                                                         let mut st = get_state(&ctx);
@@ -1442,7 +1442,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         }
 
                                         ui.horizontal(|ui| {
-                                            ui.label(RichText::new("Data Matriks (CSV):").font(semibold(11.0)));
+                                            ui.label(RichText::new(crate::i18n::tr(lang, "Data Matrix (CSV):")).font(semibold(11.0)));
                                             ui.add(
                                                 egui::TextEdit::singleline(&mut card.map_data_csv)
                                                     .desired_width(220.0)
@@ -1619,7 +1619,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                                         .font(FontId::proportional(11.0))
                                                         .color(t.text_dim),
                                                 );
-                                                if ui.button(crate::i18n::tr(lang, "Open WYSIWYG Editor in Workbook →")).clicked() {
+                                                if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Open WYSIWYG Editor in Workbook →"), "", 0.0, 24.0, false, true).clicked() {
                                                     open_in_workbook_sheet = Some((
                                                         if card.chapter_id.is_empty() { format!("R{:02}", card.page) } else { card.chapter_id.clone() },
                                                         pubgen_core::SheetKind::RichDoc,
@@ -1633,7 +1633,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                 CardKind::Divider => {
                                     egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.field_border)).corner_radius(CornerRadius::same(t.radius)).inner_margin(Margin::same(8)).show(ui, |ui| {
                                         ui.label(RichText::new(crate::i18n::tr(lang, "Chapter Divider Settings:")).font(semibold(11.0)).color(t.text_strong));
-                                        ui.label(RichText::new("Pembatas bab A4 full bleed dengan judul dwibahasa, ornamen grafis batik atau minimalis, dan penomoran bab otomatis.").font(FontId::proportional(11.0)).color(t.text_dim));
+                                        ui.label(RichText::new(crate::i18n::tr(lang, "A4 full-bleed chapter divider with bilingual titles, batik or minimalist ornaments, and automatic chapter numbering.")).font(FontId::proportional(11.0)).color(t.text_dim));
                                     });
                                 }
                             }
@@ -1696,7 +1696,7 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                                         .color(t.text_dim),
                                     );
                                     ui.add_space(4.0);
-                                    if ui.button(crate::i18n::tr(lang, "Change to New Page")).clicked() {
+                                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Change to New Page"), "", 0.0, 24.0, false, true).clicked() {
                                         card.scope_new_page = true;
                                         card.tag2 = "New Page".into();
                                     }
@@ -1778,36 +1778,46 @@ pub(super) fn render_card_edit_modal(app: &mut DesignApp, ctx: &egui::Context, s
                 // Delete button with confirmation
                 if state.card_delete_confirm {
                     ui.label(RichText::new(crate::i18n::tr(lang, "Confirm Delete?")).font(semibold(11.0)).color(t.danger));
-                    if ui.add(egui::Button::new(RichText::new(crate::i18n::tr(lang, "Yes, Delete")).color(t.caption_close_text)).fill(t.caption_close)).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Yes, Delete"), "", 0.0, 24.0, true, true).clicked() {
                         delete_card = true;
                     }
-                    if ui.button(crate::i18n::tr(lang, "Cancel")).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Cancel"), "", 0.0, 24.0, false, true).clicked() {
                         state.card_delete_confirm = false;
                     }
-                } else if ui.button(RichText::new(crate::i18n::tr(lang, "Delete Card")).color(t.danger)).clicked() {
+                } else if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Delete Card"), "", 0.0, 24.0, false, true).clicked() {
                     state.card_delete_confirm = true;
                 }
 
-                if ui.add_enabled(idx > 0, egui::Button::new("◀")).on_hover_text(crate::i18n::tr(lang, "Move Earlier")).clicked() {
+                if ui
+                    .add_enabled_ui(idx > 0, |ui| crate::icons::button(ui, "chevron-left", 24.0, false, crate::i18n::tr(lang, "Move Earlier")))
+                    .inner
+                    .clicked()
+                {
                     move_prev = true;
                 }
-                if ui.add_enabled(idx + 1 < state.cards.len(), egui::Button::new("▶")).on_hover_text(crate::i18n::tr(lang, "Move Later")).clicked() {
+                if ui
+                    .add_enabled_ui(idx + 1 < state.cards.len(), |ui| {
+                        crate::icons::button(ui, "chevron-right", 24.0, false, crate::i18n::tr(lang, "Move Later"))
+                    })
+                    .inner
+                    .clicked()
+                {
                     move_next = true;
                 }
-                if ui.button(crate::i18n::tr(lang, "Duplicate")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Duplicate"), "", 0.0, 24.0, false, true).clicked() {
                     duplicate_card = true;
                 }
 
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.add(egui::Button::new(RichText::new(format!("✓ {}", crate::i18n::tr(lang, "Save & Close"))).font(semibold(11.0)).color(Color32::WHITE)).fill(t.accent_strong)).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Save & Close"), "", 0.0, 24.0, true, true).clicked() {
                         close = true;
                     }
 
-                    if ui.button(format!("+ {}", crate::i18n::tr(lang, "Insert After"))).clicked() {
+                    if crate::widgets::action_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Insert After")), "", 0.0, 24.0, false, true).clicked() {
                         insert_after = true;
                     }
 
-                    if ui.button(format!("+ {}", crate::i18n::tr(lang, "Insert Before"))).clicked() {
+                    if crate::widgets::action_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Insert Before")), "", 0.0, 24.0, false, true).clicked() {
                         insert_before = true;
                     }
                 });

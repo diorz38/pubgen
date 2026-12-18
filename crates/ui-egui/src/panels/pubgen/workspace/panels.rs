@@ -72,16 +72,16 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
     ui.horizontal(|ui| {
         let btn_w = ((ui.available_width() - 8.0) / 3.0).max(70.0);
 
-        if ui
-            .add_sized(
-                [btn_w, 22.0],
-                egui::Button::new(
-                    RichText::new(format!("+ {}", crate::i18n::tr(lang, "Import Source"))).font(FontId::proportional(11.0)).color(t.text),
-                )
-                .corner_radius(CornerRadius::same(t.radius)),
-            )
-            .on_hover_text(crate::i18n::tr(lang, "Import Source"))
-            .clicked()
+        if crate::widgets::action_button(
+            ui,
+            &format!("+ {}", crate::i18n::tr(lang, "Import Source")),
+            crate::i18n::tr(lang, "Import Source"),
+            btn_w,
+            22.0,
+            false,
+            true,
+        )
+        .clicked()
         {
             let lang = lang.to_string();
             let ctx = ui.ctx().clone();
@@ -132,15 +132,7 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
             });
         }
 
-        if ui
-            .add_sized(
-                [btn_w, 22.0],
-                egui::Button::new(RichText::new(crate::i18n::tr(lang, "Import Excel")).font(FontId::proportional(11.0)).color(t.text))
-                    .corner_radius(CornerRadius::same(t.radius)),
-            )
-            .on_hover_text(crate::i18n::tr(lang, "Import Excel"))
-            .clicked()
-        {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Import Excel"), "", btn_w, 22.0, false, true).clicked() {
             let ctx = ui.ctx().clone();
             let lang_owned = lang.to_string();
             let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::App, move |app, path| {
@@ -162,15 +154,7 @@ pub(super) fn render_left_panel(app: &mut DesignApp, ui: &mut Ui, state: &mut Or
             });
         }
 
-        if ui
-            .add_sized(
-                [btn_w, 22.0],
-                egui::Button::new(RichText::new(crate::i18n::tr(lang, "Import Metadata")).font(FontId::proportional(11.0)).color(t.text))
-                    .corner_radius(CornerRadius::same(t.radius)),
-            )
-            .on_hover_text(crate::i18n::tr(lang, "Import Metadata"))
-            .clicked()
-        {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Import Metadata"), "", btn_w, 22.0, false, true).clicked() {
             state.metadata_open = true;
             let now = format_now();
             state.execution_log.push(format!("[{now}] {}", crate::i18n::tr(lang, "Metadata editor opened.")));
@@ -409,26 +393,15 @@ fn render_margin_stepper(ui: &mut Ui, label: &str, val: &mut u32, t: &Tokens, la
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(3.0, 0.0);
         ui.label(RichText::new(format!("{label}: {val}mm")).font(FontId::proportional(11.0)).color(t.text));
-        let btn_size = vec2(17.0, 18.0);
-        let btn_fill = t.accent_strong;
-        let minus = ui.add_sized(
-            btn_size,
-            egui::Button::new(RichText::new("-").font(semibold(11.0)).color(Color32::WHITE))
-                .fill(btn_fill)
-                .corner_radius(CornerRadius::same(t.radius)),
-        );
-        minus
-            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(lang, "Decrease {label}").replace("{label}", label)));
+        let minus_tip = crate::i18n::tr(lang, "Decrease {label}").replace("{label}", label);
+        let minus = crate::widgets::action_button(ui, "-", &minus_tip, 17.0, 18.0, true, true);
+        minus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, minus_tip.as_str()));
         if minus.clicked() {
             *val = val.saturating_sub(1).max(5);
         }
-        let plus = ui.add_sized(
-            btn_size,
-            egui::Button::new(RichText::new("+").font(semibold(11.0)).color(Color32::WHITE))
-                .fill(btn_fill)
-                .corner_radius(CornerRadius::same(t.radius)),
-        );
-        plus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(lang, "Increase {label}").replace("{label}", label)));
+        let plus_tip = crate::i18n::tr(lang, "Increase {label}").replace("{label}", label);
+        let plus = crate::widgets::action_button(ui, "+", &plus_tip, 17.0, 18.0, true, true);
+        plus.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, plus_tip.as_str()));
         if plus.clicked() {
             *val = val.saturating_add(1).min(60);
         }
@@ -507,14 +480,7 @@ fn render_center_header_actions(ui: &mut Ui, state: &mut OrchestratorWorkspaceSt
     ui.add_space(16.0);
     ui.label(RichText::new(crate::i18n::tr(lang, "QA Preflight Checklist")).font(semibold(11.0)).color(t.text_strong));
 
-    if ui
-        .add(
-            egui::Button::new(RichText::new(crate::i18n::tr(lang, "Run QA Audit")).font(FontId::proportional(11.0)).color(t.text))
-                .corner_radius(CornerRadius::same(t.radius)),
-        )
-        .on_hover_text(crate::i18n::tr(lang, "Run QA Audit"))
-        .clicked()
-    {
+    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Run QA Audit"), "", 110.0, crate::widgets::BUTTON_H, false, true).clicked() {
         let now = format_now();
         let issues = run_workspace_qa_audit(state);
         state.last_qa_clean = issues.is_empty();
@@ -537,13 +503,15 @@ fn render_center_header_actions(ui: &mut Ui, state: &mut OrchestratorWorkspaceSt
     }
 
     if let Some(pdf) = state.last_output_pdf.clone()
-        && ui
-            .add(
-                egui::Button::new(RichText::new(crate::i18n::tr(lang, "View Latest PDF")).font(FontId::proportional(11.0)).color(t.accent))
-                    .corner_radius(CornerRadius::same(t.radius)),
-            )
-            .on_hover_text(crate::i18n::tr(lang, "Open {path}").replace("{path}", &pdf))
-            .clicked()
+        && crate::widgets::action_button(
+            ui,
+            crate::i18n::tr(lang, "View Latest PDF"),
+            &crate::i18n::tr(lang, "Open {path}").replace("{path}", &pdf),
+            110.0,
+            crate::widgets::BUTTON_H,
+            false,
+            true,
+        ).clicked()
     {
         let now = format_now();
         match open_local_pdf(&pdf) {
@@ -719,7 +687,7 @@ fn render_card_pagination(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
     }
     let mut page_input = state.card_page + 1;
     ui.horizontal(|ui| {
-        if ui.add_enabled(state.card_page > 0, egui::Button::new(crate::i18n::tr(lang, "Previous"))).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Previous"), "", 0.0, 24.0, false, state.card_page > 0).clicked() {
             state.card_page = state.card_page.saturating_sub(1);
         }
         ui.label(crate::i18n::tr(lang, "Page"));
@@ -728,7 +696,7 @@ fn render_card_pagination(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
             state.card_page = page_input.saturating_sub(1).min(total_pages - 1);
         }
         ui.label(crate::i18n::tr(lang, "of {total}").replace("{total}", &total_pages.to_string()));
-        if ui.add_enabled(state.card_page + 1 < total_pages, egui::Button::new(crate::i18n::tr(lang, "Next"))).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Next"), "", 0.0, 24.0, false, state.card_page + 1 < total_pages).clicked() {
             state.card_page = (state.card_page + 1).min(total_pages - 1);
         }
     });
@@ -1095,16 +1063,7 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
                 ui.selectable_value(&mut state.new_card_kind, CardKind::Divider, crate::i18n::tr(lang, "Divider"));
             });
 
-        let btn_fill = t.accent_strong;
-        if ui
-            .add(
-                egui::Button::new(RichText::new(format!("+ {}", crate::i18n::tr(lang, "Add New Page"))).font(semibold(11.0)).color(Color32::WHITE))
-                    .fill(btn_fill)
-                    .corner_radius(CornerRadius::same(t.radius)),
-            )
-            .on_hover_text(crate::i18n::tr(lang, "Add New Page"))
-            .clicked()
-        {
+        if crate::widgets::action_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Add New Page")), "", 132.0, crate::widgets::BUTTON_H, true, true).clicked() {
             let next_page = state.cards.last().map(|c| c.page + 1).unwrap_or(1);
             let kind_name = state.new_card_kind.label(lang);
             let pg_lbl = crate::i18n::tr(lang, "Pg.");
@@ -1127,15 +1086,7 @@ fn render_card_action_bar(ui: &mut Ui, state: &mut OrchestratorWorkspaceState, t
                 .push(format!("[{now}] {}", crate::i18n::tr(lang, "Added new page card (Page {page}).").replace("{page}", &next_page.to_string())));
         }
 
-        if ui
-            .add(
-                egui::Button::new(RichText::new(format!("+ {}", crate::i18n::tr(lang, "Add New Object"))).font(semibold(11.0)).color(Color32::WHITE))
-                    .fill(btn_fill)
-                    .corner_radius(CornerRadius::same(t.radius)),
-            )
-            .on_hover_text(crate::i18n::tr(lang, "Add New Object"))
-            .clicked()
-        {
+        if crate::widgets::action_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Add New Object")), "", 146.0, crate::widgets::BUTTON_H, true, true).clicked() {
             let curr_page = state.cards.last().map(|c| c.page).unwrap_or(1);
             let kind_name = state.new_card_kind.label(lang);
             let pg_lbl = crate::i18n::tr(lang, "Pg.");
@@ -1799,7 +1750,7 @@ fn render_right_panel_body(
         // Progress fill (at least 8% if total > 0 so progress is immediately visible)
         let fill_w = if total > 0 { (rect.width() * frac).max(rect.width() * 0.08).min(rect.width()) } else { rect.width() * 0.25 };
         let progress_rect = Rect::from_min_size(rect.min, vec2(fill_w, rect.height()));
-        p.rect_filled(progress_rect, CornerRadius::same(t.radius), Color32::from_rgb(26, 92, 138));
+        p.rect_filled(progress_rect, CornerRadius::same(t.radius), t.accent);
 
         // Animated running color / shimmer effect
         let time = ui.input(|i| i.time);
@@ -1810,7 +1761,7 @@ fn render_right_panel_body(
         let band_max_x = (band_center_x + band_w * 0.5).clamp(rect.min.x, rect.max.x);
         if band_max_x > band_min_x {
             let shimmer_rect = Rect::from_min_max(pos2(band_min_x, rect.min.y), pos2(band_max_x, rect.max.y));
-            p.rect_filled(shimmer_rect, CornerRadius::same(t.radius), Color32::from_rgba_unmultiplied(255, 255, 255, 40));
+            p.rect_filled(shimmer_rect, CornerRadius::same(t.radius), t.on_accent.gamma_multiply(0.25));
         }
 
         // Outline stroke
@@ -1821,9 +1772,9 @@ fn render_right_panel_body(
             .replace("{done}", &done.to_string())
             .replace("{total}", &total.to_string())
             .replace("{pct}", &pct.to_string());
-        let galley = p.layout_no_wrap(label, semibold(11.5), Color32::WHITE);
+        let galley = p.layout_no_wrap(label, semibold(11.5), t.on_accent);
         let text_pos = pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0);
-        p.galley(text_pos, galley, Color32::WHITE);
+        p.galley(text_pos, galley, t.on_accent);
 
         let resp = resp.on_hover_text(crate::i18n::tr(lang, "Translating with AI… Click to cancel"));
         if resp.clicked() {
@@ -1834,25 +1785,20 @@ fn render_right_panel_body(
             state.status_message = Some((crate::i18n::tr(lang, "AI translation cancelled").to_string(), false));
         }
     } else {
-        let translate_label = crate::i18n::tr(lang, "Translate with AI").to_string();
-        let translate_resp = ui
-            .add_sized(
-                [ui.available_width(), btn_h],
-                egui::Button::new(RichText::new(translate_label).font(semibold(11.5)).color(if translate_enabled {
-                    t.text_strong
-                } else {
-                    t.text_dim
-                }))
-                .fill(t.panel_darker)
-                .corner_radius(CornerRadius::same(t.radius)),
-            )
-            .on_hover_text(crate::i18n::tr(
-                lang,
-                "Translate the worksheet's titles, headers and notes into English (memory and glossary hits need no request)",
-            ));
-        if !translate_enabled {
-            translate_resp.clone().on_hover_text(crate::i18n::tr(lang, "Configure an AI provider first, and add at least one card"));
-        }
+        let translate_label = crate::i18n::tr(lang, "Translate with AI");
+        let tip = crate::i18n::tr(
+            lang,
+            "Translate the worksheet's titles, headers and notes into English (memory and glossary hits need no request)",
+        );
+        let translate_resp = crate::widgets::action_button(
+            ui,
+            translate_label,
+            tip,
+            ui.available_width(),
+            btn_h,
+            false,
+            translate_enabled,
+        );
         if translate_resp.clicked() {
             let existing = crate::dock::pubgen::with_state(ui.ctx(), |st| count_existing_translations(state, Some(st)));
             if existing > 0 {
@@ -1877,31 +1823,26 @@ fn render_right_panel_body(
     let generate_enabled = !is_generating && !state.cards.is_empty();
 
     let gen_label = if is_generating {
-        format!("⏳ {}", crate::i18n::tr(lang, "Generating..."))
+        format!("{}...", crate::i18n::tr(lang, "Generating"))
     } else {
         crate::i18n::tr(lang, "Generate Publication").to_string()
     };
-    let gen_color = Color32::from_rgb(14, 116, 144);
     let gen_tip = if is_generating {
-        crate::i18n::tr(lang, "Penyusunan halaman sedang berjalan...")
+        crate::i18n::tr(lang, "Generating pages...")
     } else if state.cards.is_empty() {
         crate::i18n::tr(lang, "Add at least one content card to compile")
     } else {
         crate::i18n::tr(lang, "Generate Publication")
     };
-    let gen_resp = custom_styled_button(
+    let gen_resp = crate::widgets::action_button(
         ui,
         &gen_label,
-        super::compile_modals::StyledButtonStyle {
-            size: [ui.available_width(), btn_h],
-            font_size: 12.0,
-            base_color: gen_color,
-            text_color: Color32::WHITE,
-            enabled: generate_enabled,
-        },
-        t,
-    )
-    .on_hover_text(gen_tip);
+        gen_tip,
+        ui.available_width(),
+        btn_h,
+        true,
+        generate_enabled,
+    );
     if gen_resp.clicked() {
         let doc_has_pages = app.session.doc().map(|d| d.doc.pages().next().is_some()).unwrap_or(false);
         if doc_has_pages {
@@ -1914,31 +1855,26 @@ fn render_right_panel_body(
 
     // Generate & Publish Button (Emerald Green)
     let pub_label = if is_generating {
-        format!("⏳ {}", crate::i18n::tr(lang, "Publishing..."))
+        format!("{}...", crate::i18n::tr(lang, "Publishing"))
     } else {
         crate::i18n::tr(lang, "Generate & Publish PDF").to_string()
     };
-    let pub_color = Color32::from_rgb(16, 149, 93);
     let pub_tip = if is_generating {
-        crate::i18n::tr(lang, "Penyusunan dan penerbitan PDF sedang berjalan...")
+        crate::i18n::tr(lang, "Generating and publishing the PDF...")
     } else if state.cards.is_empty() {
         crate::i18n::tr(lang, "Add at least one content card to compile")
     } else {
         crate::i18n::tr(lang, "Generate & Publish PDF")
     };
-    let pub_resp = custom_styled_button(
+    let pub_resp = crate::widgets::action_button(
         ui,
         &pub_label,
-        super::compile_modals::StyledButtonStyle {
-            size: [ui.available_width(), btn_h],
-            font_size: 12.0,
-            base_color: pub_color,
-            text_color: Color32::WHITE,
-            enabled: generate_enabled,
-        },
-        t,
-    )
-    .on_hover_text(pub_tip);
+        pub_tip,
+        ui.available_width(),
+        btn_h,
+        true,
+        generate_enabled,
+    );
     if pub_resp.clicked() {
         let doc_has_pages = app.session.doc().map(|d| d.doc.pages().next().is_some()).unwrap_or(false);
         if doc_has_pages {
@@ -1972,7 +1908,7 @@ fn render_right_panel_body(
             RichText::new(format!("{} ({})", crate::i18n::tr(lang, "Detected Slots"), state.slots.len())).font(semibold(11.5)).color(t.text_strong),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.small_button("⟳").on_hover_text(crate::i18n::tr(lang, "Refresh detected translation rule units")).clicked() {
+            if crate::icons::button(ui, "refresh", 22.0, false, crate::i18n::tr(lang, "Refresh detected translation rule units")).clicked() {
                 refresh_detected_slots(state);
             }
         });

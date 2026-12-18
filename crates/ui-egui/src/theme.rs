@@ -85,6 +85,12 @@ pub struct Tokens {
     pub success: Color32,
     /// Text that reports failure ("2 errors"): same rule as `success`, on the red side.
     pub danger: Color32,
+    /// Readable text reporting a warning on `panel`.
+    pub warning: Color32,
+    /// Readable informational text on `panel`.
+    pub info: Color32,
+    /// Text and icons drawn on an `accent` fill.
+    pub on_accent: Color32,
     /// Measurement labels on the canvas (smart dimensions, gaps).
     pub measure_bg: Color32,
     pub measure_text: Color32,
@@ -139,6 +145,9 @@ impl Tokens {
             smart_guide: hex(0x00c853),
             success: hex(0x6ee7a8),
             danger: hex(0xfca5a5),
+            warning: hex(0xfacc15),
+            info: hex(0x93c5fd),
+            on_accent: hex(0x000000),
             measure_bg: Color32::from_rgba_unmultiplied(70, 70, 70, 230),
             measure_text: Color32::WHITE,
             readout_bg: hex(0xa8a8a8),
@@ -179,6 +188,8 @@ impl Tokens {
                 tab_strip: hex(0x424242),
                 success: hex(0x86efac),
                 danger: hex(0xfecaca),
+                warning: hex(0xfde68a),
+                info: hex(0xbfdbfe),
                 ..dark
             },
             Brightness::MediumLight => Tokens {
@@ -211,6 +222,8 @@ impl Tokens {
                 tab_strip: hex(0xa6a6a6),
                 success: hex(0x063f1e),
                 danger: hex(0x6b1a10),
+                warning: hex(0x5a3a00),
+                info: hex(0x1e3a8a),
                 ..dark
             },
             Brightness::Light => Tokens {
@@ -243,6 +256,8 @@ impl Tokens {
                 tab_strip: hex(0xe2e2e2),
                 success: hex(0x0b6b32),
                 danger: hex(0xb3261e),
+                warning: hex(0x7a4b00),
+                info: hex(0x1d4ed8),
                 ..dark
             },
             Brightness::HighContrast => Tokens {
@@ -276,6 +291,10 @@ impl Tokens {
                 tab_strip: hex(0x000000),
                 success: hex(0x4ade80),
                 danger: hex(0xf87171),
+                warning: hex(0xffff00),
+                info: hex(0x80dfff),
+                // Black on yellow accent.
+                on_accent: hex(0x000000),
                 // White on InDesign's grey is too faint here: black, as the rest of the chrome.
                 readout_bg: hex(0x000000),
                 readout_text: Color32::WHITE,
@@ -1168,6 +1187,10 @@ mod readout_tests {
             let t = Tokens::for_brightness(b);
             assert!(contrast(t.success, t.panel) >= 4.5, "success on panel, {b:?}: {}", contrast(t.success, t.panel));
             assert!(contrast(t.danger, t.panel) >= 4.5, "danger on panel, {b:?}: {}", contrast(t.danger, t.panel));
+            assert!(contrast(t.warning, t.panel) >= 4.5, "warning on panel, {b:?}: {}", contrast(t.warning, t.panel));
+            assert!(contrast(t.info, t.panel) >= 4.5, "info on panel, {b:?}: {}", contrast(t.info, t.panel));
+            assert!(contrast(t.on_accent, t.accent) >= 4.5, "primary button label, {b:?}: {}", contrast(t.on_accent, t.accent));
+            assert!(contrast(t.on_accent, t.accent_strong) >= 4.5, "primary button hover label, {b:?}: {}", contrast(t.on_accent, t.accent_strong));
             assert!(contrast(t.text_strong, t.well) >= 4.5, "active tab label, {b:?}");
             assert!(contrast(t.text_dim, t.tab_strip) >= 4.5, "inactive tab label, {b:?}");
         }

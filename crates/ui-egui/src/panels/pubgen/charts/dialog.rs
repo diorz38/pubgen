@@ -1099,7 +1099,6 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                 let available_tables = dialog.find_available_tables(app, Some(st));
 
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("📊").size(13.0));
                     ui.label(RichText::new(crate::i18n::tr(&lang, "Import from Table:")).strong().size(11.5).color(t.text_strong));
 
                     if !available_tables.is_empty() {
@@ -1132,7 +1131,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                         ui.add(egui::DragValue::new(&mut dialog.import_page).range(1..=max_pages));
                     }
 
-                    if ui.button(RichText::new(crate::i18n::tr(&lang, "📥 Auto-fill")).strong()).clicked()
+                    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Auto-fill"), "", 0.0, 24.0, true, true).clicked()
                         && let Err(e) = dialog.import_from_table_page(app, dialog.import_page)
                     {
                         dialog.status = Some((e, false));
@@ -1150,16 +1149,15 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     };
 
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("📄").size(12.0));
                         ui.label(RichText::new(crate::i18n::tr(&lang, "Insert Location:")).strong().size(11.0).color(t.text_strong));
 
                         let opt_selected = if is_last_or_back_cover {
-                            format!("New Page before Last Page / Back Cover (p. {})", sel_label)
+                            crate::i18n::tr(&lang, "New Page before Last Page / Back Cover (p. {page})").replace("{page}", &sel_label)
                         } else {
-                            format!("New Page after Selected Page (p. {})", sel_label)
+                            crate::i18n::tr(&lang, "New Page after Selected Page (p. {page})").replace("{page}", &sel_label)
                         };
-                        let opt_table = format!("New Page after Source Table (p. {})", tbl_label);
-                        let opt_current = format!("On Selected Page (p. {})", sel_label);
+                        let opt_table = crate::i18n::tr(&lang, "New Page after Source Table (p. {page})").replace("{page}", &tbl_label);
+                        let opt_current = crate::i18n::tr(&lang, "On Selected Page (p. {page})").replace("{page}", &sel_label);
 
                         let current_text = match dialog.placement {
                             ChartPlacement::SelectedPage => &opt_selected,
@@ -1334,7 +1332,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                     });
                 });
 
-                if ui.button(crate::i18n::tr(&lang, "Load Sample Village CSV (Pangkalan)")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Load Sample Village CSV (Pangkalan)"), "", 0.0, 24.0, false, true).clicked() {
                     dialog.load_village_sample();
                 }
             } else if dialog.chart_type == ChartType::PopulationPyramid {
@@ -1425,7 +1423,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
             // Section 4: Tabular Data Editor / Preview
             ui.horizontal(|ui| {
                 ui.label(RichText::new(crate::i18n::tr(&lang, "Data Table (CSV / TSV):")).strong().size(11.5).color(t.text_strong));
-                if ui.small_button(crate::i18n::tr(&lang, "Reset Sample Data")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Reset Sample Data"), "", 0.0, 22.0, false, true).clicked() {
                     if dialog.chart_type == ChartType::Map {
                         dialog.load_village_sample();
                     } else {
@@ -1434,7 +1432,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
                         dialog.data_end_row = 6;
                     }
                 }
-                if ui.small_button(crate::i18n::tr(&lang, "Auto-Detect Columns")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Auto-Detect Columns"), "", 0.0, 22.0, false, true).clicked() {
                     dialog.auto_detect_columns();
                 }
             });
@@ -1490,7 +1488,7 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
 
             // Section 5: Status Banner
             if let Some((ref msg, is_success)) = dialog.status {
-                let col = if is_success { egui::Color32::from_rgb(46, 125, 50) } else { egui::Color32::from_rgb(211, 47, 47) };
+                let col = if is_success { t.success } else { t.danger };
                 ui.label(RichText::new(msg).size(11.0).color(col));
             }
 
@@ -1499,14 +1497,14 @@ pub fn chart_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut Pubgen
             // Footer Buttons
             ui.horizontal(|ui| {
                 let btn_label =
-                    if is_editing { crate::i18n::tr(&lang, "💾 Update Vector Chart") } else { crate::i18n::tr(&lang, "➕ Insert Vector Chart") };
+                    if is_editing { crate::i18n::tr(&lang, "Update Vector Chart") } else { crate::i18n::tr(&lang, "Insert Vector Chart") };
 
-                let insert_btn = ui.add(egui::Button::new(RichText::new(btn_label).strong().color(egui::Color32::WHITE)).fill(t.accent));
+                let insert_btn = crate::widgets::action_button(ui, btn_label, "", 0.0, 24.0, true, true);
                 if insert_btn.clicked() {
                     apply = true;
                 }
 
-                if ui.button(crate::i18n::tr(&lang, "Close")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Close"), "", 0.0, 24.0, false, true).clicked() {
                     close = true;
                 }
             });

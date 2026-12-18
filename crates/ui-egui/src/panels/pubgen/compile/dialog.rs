@@ -13,7 +13,7 @@ use super::{
 };
 use crate::DesignApp;
 use crate::theme::Tokens;
-use crate::widgets::{FIELD_H, outline_button, section};
+use crate::widgets::{FIELD_H, section};
 
 pub(crate) const COVER_STYLES: &[&str] = &[
     "Wave Curves",
@@ -299,7 +299,7 @@ pub(crate) fn compile_card_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
             st.compile_checked.clear();
             st.compile_summary.clear();
         }
-        if outline_button(ui, crate::i18n::tr(&lang, "Open…"), 50.0).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Open…"), "", 50.0, 24.0, false, true).clicked() {
             let ctx = ui.ctx().clone();
             let _ = app.ask_open("pubgenProject", crate::app::file_dialogs::Bound::App, move |_app, path| {
                 super::super::with_state(&ctx, |st| {
@@ -310,10 +310,10 @@ pub(crate) fn compile_card_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
                 Ok(serde_json::Value::Null)
             });
         }
-        if outline_button(ui, crate::i18n::tr(&lang, "New…"), 46.0).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "New…"), "", 46.0, 24.0, false, true).clicked() {
             st.compile_new_dialog = Some(Box::new(new_project_dialog_for(st)));
         }
-        if outline_button(ui, crate::i18n::tr(&lang, "Save"), 44.0)
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Save"), "", 44.0, 24.0, false, true)
             .on_hover_text(crate::i18n::tr(
                 &lang,
                 "Write this publication project to its pubgen_project.json (the panel's language mode, cover style and profile included)",
@@ -372,7 +372,7 @@ pub(crate) fn compile_card_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
     });
 
     if let Some((msg, ok)) = &st.compile_status {
-        let color = if *ok { egui::Color32::from_rgb(80, 200, 120) } else { egui::Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(10.5).color(color)).wrap());
     }
 
@@ -414,7 +414,7 @@ fn render_new_project_files_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
             [w, FIELD_H],
             egui::TextEdit::singleline(&mut dialog.manifest_save_path).hint_text("e.g. C:/Projects/Karawang/pubgen_project.json"),
         );
-        if outline_button(ui, crate::i18n::tr(lang, "Browse…"), 64.0).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Browse…"), "", 64.0, 24.0, false, true).clicked() {
             let ctx = ui.ctx().clone();
             let _ = app.ask_save("pubgen_project.json", crate::app::file_dialogs::Bound::App, move |_app, picked| {
                 super::super::with_state(&ctx, |st| {
@@ -431,7 +431,7 @@ fn render_new_project_files_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.label(RichText::new(format!("Chapters ({})", dialog.chapters.len())).strong().size(12.0).color(t.text));
-        if outline_button(ui, crate::i18n::tr(lang, "+ Add Workbook…"), 130.0).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "+ Add Workbook…"), "", 130.0, 24.0, false, true).clicked() {
             let ctx = ui.ctx().clone();
             let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::App, move |_app, path| {
                 super::super::with_state(&ctx, |st| {
@@ -460,7 +460,7 @@ fn render_new_project_files_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
         ui.add_sized([90.0, FIELD_H], egui::TextEdit::singleline(&mut dialog.new_chapter_title).hint_text("Title"));
         let w = (ui.available_width() - 60.0).max(80.0);
         ui.add_sized([w, FIELD_H], egui::TextEdit::singleline(&mut dialog.new_chapter_path).hint_text("Path to .xlsx"));
-        if ui.button(crate::i18n::tr(lang, "Add")).clicked() && !dialog.new_chapter_path.trim().is_empty() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Add"), "", 0.0, 24.0, true, true).clicked() && !dialog.new_chapter_path.trim().is_empty() {
             let num = dialog.new_chapter_num;
             let title =
                 if dialog.new_chapter_title.trim().is_empty() { format!("Chapter {num}") } else { dialog.new_chapter_title.trim().to_string() };
@@ -489,13 +489,13 @@ fn render_new_project_files_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
                 ui.add_sized([100.0, FIELD_H], egui::TextEdit::singleline(&mut ch.title).hint_text("Title"));
                 let w = (ui.available_width() - 85.0).max(80.0);
                 ui.add_sized([w, FIELD_H], egui::TextEdit::singleline(&mut ch.path).hint_text("Path"));
-                if idx > 0 && ui.button("▲").on_hover_text("Move up").clicked() {
+                if idx > 0 && crate::icons::button(ui, "chevron-up", 24.0, false, crate::i18n::tr(lang, "Move up")).clicked() {
                     to_move_up = Some(idx);
                 }
-                if idx + 1 < len && ui.button("▼").on_hover_text("Move down").clicked() {
+                if idx + 1 < len && crate::icons::button(ui, "chevron-down", 24.0, false, crate::i18n::tr(lang, "Move down")).clicked() {
                     to_move_down = Some(idx);
                 }
-                if ui.button("✕").on_hover_text("Remove").clicked() {
+                if crate::icons::button(ui, "close", 24.0, false, crate::i18n::tr(lang, "Remove")).clicked() {
                     to_remove = Some(idx);
                 }
             });
@@ -526,7 +526,7 @@ fn render_new_project_files_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
     ui.horizontal(|ui| {
         let w = (ui.available_width() - 75.0).max(120.0);
         ui.add_sized([w, FIELD_H], egui::TextEdit::singleline(&mut dialog.front_matter_workbook).hint_text("e.g. workbooks/00_Front_Matter.xlsx"));
-        if outline_button(ui, crate::i18n::tr(lang, "Browse…"), 64.0).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Browse…"), "", 64.0, 24.0, false, true).clicked() {
             let ctx = ui.ctx().clone();
             let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::App, move |_app, path| {
                 super::super::with_state(&ctx, |st| {
@@ -607,7 +607,7 @@ fn render_new_project_cover_tab(app: &mut DesignApp, ui: &mut Ui, dialog: &mut N
     ui.horizontal(|ui| {
         let w = (ui.available_width() - 75.0).max(120.0);
         ui.add_sized([w, FIELD_H], egui::TextEdit::singleline(&mut dialog.cover_source).hint_text("e.g. workbooks/BAB_01_2025.xlsx"));
-        if outline_button(ui, crate::i18n::tr(lang, "Browse…"), 64.0).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Browse…"), "", 64.0, 24.0, false, true).clicked() {
             let ctx = ui.ctx().clone();
             let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::App, move |_app, path| {
                 super::super::with_state(&ctx, |st| {
@@ -730,18 +730,18 @@ pub(crate) fn compile_new_project_dialog_ui(app: &mut DesignApp, ui: &mut Ui, st
 
             ui.separator();
             if let Some(err) = &dialog.error_message {
-                ui.label(RichText::new(err).size(11.0).color(egui::Color32::from_rgb(220, 80, 80)));
+                ui.label(RichText::new(err).size(11.0).color(t.danger));
             }
 
             ui.horizontal(|ui| {
-                if ui.button(crate::i18n::tr(&lang, "Cancel")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Cancel"), "", 0.0, 24.0, false, true).clicked() {
                     close_btn = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(RichText::new(crate::i18n::tr(&lang, "Save & Compile Now")).color(t.accent)).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Save & Compile Now"), "", 0.0, 24.0, true, true).clicked() {
                         save_and_compile = true;
                     }
-                    if ui.button(crate::i18n::tr(&lang, "Save Project Manifest")).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Save Project Manifest"), "", 0.0, 24.0, false, true).clicked() {
                         save_and_open = true;
                     }
                 });

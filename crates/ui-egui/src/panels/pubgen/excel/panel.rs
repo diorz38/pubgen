@@ -368,7 +368,7 @@ pub(crate) fn master_excel_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
     } else {
         crate::i18n::tr(&lang, "Download Generated CSVs as ZIP…").to_string()
     };
-    if outline_button(ui, &zip_label, full_width(ui)).on_hover_text(tip_zip).clicked() {
+    if crate::widgets::action_button(ui, &zip_label, tip_zip, full_width(ui), 24.0, false, true).clicked() {
         let res = execute_download_csv_zip(app, st);
         let (msg, ok) = match res {
             Ok(msg) => (msg, true),
@@ -379,7 +379,7 @@ pub(crate) fn master_excel_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenS
     }
 
     if let Some((msg, ok)) = &st.excel_status {
-        let color = if *ok { Color32::from_rgb(80, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(11.0).color(color)).wrap());
     }
 }

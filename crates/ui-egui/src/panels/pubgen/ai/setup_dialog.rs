@@ -2,7 +2,7 @@
 
 use std::sync::atomic::AtomicBool;
 
-use egui::{Color32, RichText};
+use egui::RichText;
 use serde_json::{Value, json};
 
 use super::super::PubgenState;
@@ -373,13 +373,13 @@ impl SimentorFields {
         }
         ui.horizontal(|ui| {
             let can_login = !self.email.trim().is_empty() && !self.password.is_empty();
-            if ui.add_enabled(can_login, egui::Button::new(crate::i18n::tr(&lang, "Sign in & enroll device"))).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Sign in & enroll device"), "", 0.0, 24.0, true, can_login).clicked() {
                 self.run_login(app);
             }
-            if ui.add_enabled(signed_in, egui::Button::new(crate::i18n::tr(&lang, "Fetch 9router config"))).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Fetch 9router config"), "", 0.0, 24.0, false, signed_in).clicked() {
                 self.status = Some(simentor_fetch(&lang));
             }
-            if ui.add_enabled(signed_in, egui::Button::new(crate::i18n::tr(&lang, "Sign out"))).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Sign out"), "", 0.0, 24.0, false, signed_in).clicked() {
                 // Handoff §7: the session goes; the device key and cache stay so
                 // already-downloaded credentials keep working offline.
                 self.status = Some((
@@ -392,7 +392,7 @@ impl SimentorFields {
                     true,
                 ));
             }
-            if ui.add_enabled(signed_in && self.device_id.is_some(), egui::Button::new(crate::i18n::tr(&lang, "Unregister device"))).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Unregister device"), "", 0.0, 24.0, false, signed_in && self.device_id.is_some()).clicked() {
                 self.status = Some(match simentor::enroll::unregister(None) {
                     Ok(()) => {
                         self.device_id = None;
@@ -407,7 +407,7 @@ impl SimentorFields {
             }
         });
         if let Some((msg, ok)) = &self.status {
-            let color = if *ok { Color32::from_rgb(120, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+            let color = if *ok { crate::theme::Tokens::get(ui.ctx()).success } else { crate::theme::Tokens::get(ui.ctx()).danger };
             ui.add(egui::Label::new(RichText::new(msg).size(10.0).color(color)).wrap());
         }
         self.credential_list(&lang, wants, ui);
@@ -418,7 +418,7 @@ impl SimentorFields {
                 "Revoking a device, credential or Simentor account blocks future downloads only: a credential already downloaded stays usable until the provider key is rotated.",
             ))
             .size(9.5)
-            .color(Color32::from_rgb(200, 150, 80)),
+            .color(crate::theme::Tokens::get(ui.ctx()).warning),
         ).wrap());
     }
 
@@ -521,7 +521,7 @@ fn groq_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDial
         ui.label(crate::i18n::tr(&lang, "API key:"));
         let key_edit = egui::TextEdit::singleline(&mut dialog.groq_key).password(true).hint_text("gsk_…").desired_width(220.0);
         ui.add(key_edit);
-        if ui.button(crate::i18n::tr(&lang, "Refresh models")).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Refresh models"), "", 0.0, 24.0, false, true).clicked() {
             dialog.refresh_models();
         }
     });
@@ -545,7 +545,7 @@ fn groq_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDial
         }
     });
     if let Some(err) = &dialog.groq_models_error {
-        ui.label(RichText::new(err).size(10.0).color(Color32::from_rgb(220, 120, 60)));
+        ui.label(RichText::new(err).size(10.0).color(crate::theme::Tokens::get(ui.ctx()).warning));
     }
     ui.add_space(4.0);
     // Honest lines (plan §3.1.0).
@@ -556,12 +556,12 @@ fn groq_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDial
     let can_use = !dialog.groq_key.trim().is_empty() && !dialog.groq_model.trim().is_empty();
     // The click runs one tiny live request against Groq (a second, at most) and either
     // arms AI or shows the provider error in the dialog.
-    if ui.add_enabled(can_use, egui::Button::new(crate::i18n::tr(&lang, "Use AI"))).clicked() {
+    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Use AI"), "", 0.0, 24.0, true, can_use).clicked() {
         dialog.verify_and_accept_groq(app, st);
     }
     if let Some(err) = &dialog.error {
         ui.add_space(4.0);
-        ui.label(RichText::new(err).size(10.5).color(Color32::from_rgb(220, 80, 80)));
+        ui.label(RichText::new(err).size(10.5).color(crate::theme::Tokens::get(ui.ctx()).danger));
     }
 }
 
@@ -582,7 +582,7 @@ fn simentor_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetup
     }
     ui.add_space(6.0);
     ui.label(RichText::new(crate::i18n::tr(&lang, "AI Translate and Image Cover models are chosen by the 9router configuration from Simentor.")).size(10.0));
-    if ui.add_enabled(dialog.simentor_ready, egui::Button::new(crate::i18n::tr(&lang, "Use AI"))).clicked() {
+    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Use AI"), "", 0.0, 24.0, true, dialog.simentor_ready).clicked() {
         dialog.verify_and_accept_simentor(app, st);
     }
     if !dialog.simentor_ready {
@@ -590,7 +590,7 @@ fn simentor_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetup
     }
     if let Some(err) = &dialog.error {
         ui.add_space(4.0);
-        ui.label(RichText::new(err).size(10.5).color(Color32::from_rgb(220, 80, 80)));
+        ui.label(RichText::new(err).size(10.5).color(crate::theme::Tokens::get(ui.ctx()).danger));
     }
 }
 
@@ -624,7 +624,7 @@ fn custom_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDi
     ui.horizontal(|ui| {
         ui.label(crate::i18n::tr(&lang, "API key:"));
         ui.add(egui::TextEdit::singleline(&mut dialog.custom_key).password(true).hint_text(crate::i18n::tr(&lang, "sk-… (empty if none)")).desired_width(220.0));
-        if ui.button(crate::i18n::tr(&lang, "Refresh models")).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Refresh models"), "", 0.0, 24.0, false, true).clicked() {
             dialog.refresh_custom_models();
         }
     });
@@ -647,7 +647,7 @@ fn custom_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDi
         }
     });
     if let Some(err) = &dialog.custom_models_error {
-        ui.label(RichText::new(err).size(10.0).color(Color32::from_rgb(220, 120, 60)));
+        ui.label(RichText::new(err).size(10.0).color(crate::theme::Tokens::get(ui.ctx()).warning));
     }
     ui.add_space(4.0);
     ui.label(RichText::new(crate::i18n::tr(&lang, "Catalog text is sent to this endpoint's server.")).size(10.0));
@@ -656,12 +656,12 @@ fn custom_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDi
     let base = dialog.custom_base_url.trim();
     let scheme_ok = base.starts_with("http://") || base.starts_with("https://");
     let can_use = scheme_ok && !dialog.custom_model.trim().is_empty();
-    if ui.add_enabled(can_use, egui::Button::new(crate::i18n::tr(&lang, "Use AI"))).clicked() {
+    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Use AI"), "", 0.0, 24.0, true, can_use).clicked() {
         dialog.verify_and_accept_custom(app, st);
     }
     if let Some(err) = &dialog.error {
         ui.add_space(4.0);
-        ui.label(RichText::new(err).size(10.5).color(Color32::from_rgb(220, 80, 80)));
+        ui.label(RichText::new(err).size(10.5).color(crate::theme::Tokens::get(ui.ctx()).danger));
     }
 }
 
@@ -673,7 +673,7 @@ fn local_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDia
         ui.label(crate::i18n::tr(&lang, "Base URL:"));
         ui.add(egui::TextEdit::singleline(&mut dialog.local_base_url).hint_text("http://localhost:11434/v1").desired_width(220.0))
             .accessible_name(crate::i18n::tr(&lang, "Local AI base URL"));
-        if ui.button(crate::i18n::tr(&lang, "Refresh models")).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Refresh models"), "", 0.0, 24.0, false, true).clicked() {
             dialog.refresh_local_models();
         }
     });
@@ -696,19 +696,19 @@ fn local_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSetupDia
         }
     });
     if let Some(err) = &dialog.local_models_error {
-        ui.label(RichText::new(err).size(10.0).color(Color32::from_rgb(220, 120, 60)));
+        ui.label(RichText::new(err).size(10.0).color(crate::theme::Tokens::get(ui.ctx()).warning));
     }
 
     ui.add_space(6.0);
     let base = dialog.local_base_url.trim();
     let scheme_ok = base.starts_with("http://") || base.starts_with("https://");
     let can_use = scheme_ok && !dialog.local_model.trim().is_empty();
-    if ui.add_enabled(can_use, egui::Button::new(crate::i18n::tr(&lang, "Use AI"))).clicked() {
+    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Use AI"), "", 0.0, 24.0, true, can_use).clicked() {
         dialog.verify_and_accept_local(app, st);
     }
     if let Some(err) = &dialog.error {
         ui.add_space(4.0);
-        ui.label(RichText::new(err).size(10.5).color(Color32::from_rgb(220, 80, 80)));
+        ui.label(RichText::new(err).size(10.5).color(crate::theme::Tokens::get(ui.ctx()).danger));
     }
 }
 
@@ -735,7 +735,7 @@ fn offline_pane(app: &mut DesignApp, _st: &mut PubgenState, dialog: &mut AiSetup
     ui.label(
         RichText::new(crate::i18n::tr(&lang, "The offline model cannot run in this build. Use Groq, a custom OpenAI-compatible API, or a local server (Ollama)."))
             .size(10.5)
-            .color(Color32::from_rgb(220, 120, 60)),
+            .color(crate::theme::Tokens::get(ui.ctx()).warning),
     );
 
     for opt in translate::models::MODEL_OPTIONS {
@@ -933,7 +933,7 @@ fn terminology_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSe
             ));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if ui.button(crate::i18n::tr(&lang, "Save…")).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Save…"), "", 0.0, 24.0, true, true).clicked() {
             // Content without an Indonesian term, or an empty list, never reaches the file.
             match glossary_save_error(&dialog.terms) {
                 Some(err) => dialog.terms_status = Some((err, false)),
@@ -975,7 +975,7 @@ fn terminology_pane(app: &mut DesignApp, st: &mut PubgenState, dialog: &mut AiSe
         ui.label(RichText::new(crate::i18n::tr(&lang, "Importing and saving terminology need the desktop app.")).size(10.0));
     });
     if let Some((msg, ok)) = &dialog.terms_status {
-        let color = if *ok { Color32::from_rgb(120, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { crate::theme::Tokens::get(ui.ctx()).success } else { crate::theme::Tokens::get(ui.ctx()).danger };
         ui.label(RichText::new(msg).size(10.0).color(color));
     }
 }
@@ -1048,7 +1048,7 @@ pub fn dialog_ui(app: &mut DesignApp, st: &mut PubgenState, ui: &mut egui::Ui) {
                 terminology_pane(app, st, &mut dialog, ui);
                 ui.separator();
                 ui.horizontal(|ui| {
-                    if ui.button(crate::i18n::tr(&lang, "Close")).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Close"), "", 0.0, 24.0, false, true).clicked() {
                         closed_by_x = true;
                     }
                 });
@@ -1081,7 +1081,7 @@ pub fn dialog_ui(app: &mut DesignApp, st: &mut PubgenState, ui: &mut egui::Ui) {
 
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button(crate::i18n::tr(&lang, "Close")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Close"), "", 0.0, 24.0, false, true).clicked() {
                     closed_by_x = true;
                 }
             });

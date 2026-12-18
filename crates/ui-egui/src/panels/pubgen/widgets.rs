@@ -1,10 +1,10 @@
 //! PubGen panel chrome: header band, buttons, badges, logo and the About dialog.
 
 use super::{
-    BUSINESS_STYLE, Color32, DesignApp, PRISM_STYLE, PubgenState, QUARTER_STYLE, Response, RichText, Sense, Stroke, TABLE_COLOR_THEMES, TOC_KINDS,
+    BUSINESS_STYLE, DesignApp, PRISM_STYLE, PubgenState, QUARTER_STYLE, Response, RichText, Sense, Stroke, TABLE_COLOR_THEMES, TOC_KINDS,
     TRICOLOR_STYLE, Tokens, URBAN_STYLE, Ui, ai, audit, card_header_footer_body_ui, covers, delimiter_name, detect_condition_rows,
     detect_footnote_row, divider, execute_add_toc, execute_insert_table, execute_rebuild_toc, execute_set_page_margins,
-    full_width, load_card2_csv, outline_button, pos2, rule, section, show_style_thumbnail_tooltip, target_page_index, toc_kind_title, vec2,
+    full_width, load_card2_csv, pos2, rule, section, show_style_thumbnail_tooltip, target_page_index, toc_kind_title, vec2,
 };
 
 /// Toggle button for Language Mode: Dual Lang (active: blue accent fill) / Single Lang (inactive: outline).
@@ -21,20 +21,10 @@ fn toggle_lang_button(ui: &mut Ui, t: &Tokens, lang: &str, bilingual: bool) -> O
     let resp = resp.on_hover_text(tip);
     let p = ui.painter();
     if bilingual {
-        let fill = if resp.is_pointer_button_down_on() {
-            Color32::from_rgb((t.accent.r() as u16 * 4 / 5) as u8, (t.accent.g() as u16 * 4 / 5) as u8, (t.accent.b() as u16 * 4 / 5) as u8)
-        } else if resp.hovered() {
-            Color32::from_rgb(
-                (t.accent.r() as u16 + 20).min(255) as u8,
-                (t.accent.g() as u16 + 20).min(255) as u8,
-                (t.accent.b() as u16 + 20).min(255) as u8,
-            )
-        } else {
-            t.accent
-        };
+        let fill = if resp.is_pointer_button_down_on() || resp.hovered() { t.accent_strong } else { t.accent };
         p.rect_filled(r, 3.0, fill);
         p.rect_stroke(r, 3.0, Stroke::new(1.0, t.accent), egui::StrokeKind::Inside);
-        crate::rtl::paint(p, r.center(), egui::Align2::CENTER_CENTER, label, crate::theme::semibold(11.0), Color32::WHITE);
+        crate::rtl::paint(p, r.center(), egui::Align2::CENTER_CENTER, label, crate::theme::semibold(11.0), t.on_accent);
     } else {
         if resp.is_pointer_button_down_on() {
             p.rect_filled(r, 3.0, t.well);
@@ -94,7 +84,7 @@ pub(crate) fn about_pubgen_dialog(app: &mut DesignApp, ctx: &egui::Context, open
                 let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), Sense::hover());
                 let p = ui.painter();
                 p.rect_filled(r, 6.0, t.accent);
-                crate::rtl::paint(p, r.center(), egui::Align2::CENTER_CENTER, "PubGen", crate::theme::semibold(16.0), Color32::WHITE);
+                crate::rtl::paint(p, r.center(), egui::Align2::CENTER_CENTER, "PubGen", crate::theme::semibold(16.0), t.on_accent);
             }
             ui.add_space(8.0);
             ui.label(egui::RichText::new("PubGen").font(crate::theme::semibold(22.0)).color(t.text_strong));
@@ -131,10 +121,10 @@ pub(crate) fn about_pubgen_dialog(app: &mut DesignApp, ctx: &egui::Context, open
                 } else {
                     crate::i18n::tr(&lang, "Show PubGen Menus")
                 };
-                if ui.button(toggle).clicked() {
+                if crate::widgets::action_button(ui, toggle, "", 0.0, 24.0, false, true).clicked() {
                     crate::menus::pubgen_bar::set_pubgen_menus_on(ui.ctx(), !pubgen_on);
                 }
-                if ui.button(crate::i18n::tr(&lang, "Close")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Close"), "", 0.0, 24.0, false, true).clicked() {
                     close_clicked = true;
                 }
             });
@@ -146,22 +136,9 @@ pub(crate) fn about_pubgen_dialog(app: &mut DesignApp, ctx: &egui::Context, open
     }
 }
 
-/// A prominent outline button for primary workflow actions (Master Excel ingest).
-pub(crate) fn primary_outline_button(ui: &mut Ui, t: &Tokens, label: &str, width: f32) -> Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(width, 24.0), Sense::click());
-    let p = ui.painter();
-    if resp.is_pointer_button_down_on() {
-        p.rect_filled(r, 3.0, t.well);
-    } else if resp.hovered() {
-        p.rect_filled(r, 3.0, t.hover);
-    } else {
-        let bg = Color32::from_rgba_unmultiplied(t.accent.r(), t.accent.g(), t.accent.b(), 26);
-        p.rect_filled(r, 3.0, bg);
-    }
-    p.rect_stroke(r, 3.0, Stroke::new(1.2, t.accent), egui::StrokeKind::Inside);
-    crate::rtl::paint(p, r.center(), egui::Align2::CENTER_CENTER, label, crate::theme::semibold(11.0), t.text_strong);
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    resp
+/// Primary workflow action, painted with the shared action-button chrome.
+pub(crate) fn primary_outline_button(ui: &mut Ui, _t: &Tokens, label: &str, width: f32) -> Response {
+    crate::widgets::action_button(ui, label, "", width, 24.0, true, ui.is_enabled())
 }
 
 pub(crate) fn badge(ui: &mut Ui, t: &Tokens, role: &str, col_name: &str) {
@@ -170,7 +147,7 @@ pub(crate) fn badge(ui: &mut Ui, t: &Tokens, role: &str, col_name: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 8.0, 16.0), Sense::hover());
     ui.painter().rect_filled(rect, 3.0, t.panel_darker);
     ui.painter().rect_stroke(rect, 3.0, egui::Stroke::new(1.0, t.border), egui::StrokeKind::Middle);
-    ui.painter().galley(rect.min + vec2(4.0, 2.0), galley, Color32::WHITE);
+    ui.painter().galley(rect.min + vec2(4.0, 2.0), galley, t.text_strong);
 }
 
 fn render_profile_switcher_row(ui: &mut Ui, st: &mut PubgenState, t: &Tokens, lang: &str) {
@@ -218,10 +195,10 @@ fn render_profile_switcher_row(ui: &mut Ui, st: &mut PubgenState, t: &Tokens, la
             && !st.profile_user_locked
             && det == &st.active_profile_id
         {
-            ui.label(RichText::new(crate::i18n::tr(lang, "⚡ Auto-detect")).size(10.0).color(Color32::from_rgb(0, 150, 136)));
+            ui.label(RichText::new(crate::i18n::tr(lang, "⚡ Auto-detect")).size(10.0).color(t.accent));
         }
 
-        if outline_button(ui, crate::i18n::tr(lang, "⚙ Customize…"), 80.0).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Customize…"), "", 80.0, 24.0, false, true).clicked() {
             st.dialog_profile_customize_open = true;
         }
     });
@@ -248,20 +225,20 @@ fn render_translate_page_button(
         crate::i18n::tr(&lang, "Translate this Page")
     };
 
-    let page_btn = ui
-        .add_enabled(can_page_ai, egui::Button::new(btn_label))
-        .on_hover_text(if is_table {
-            crate::i18n::tr(&lang, "Translate the selected Table page in place: title (new line Italic), header/footer cells (in same cell new line [italic]), and notes/source box (next row [italic]).")
-        } else {
-            crate::i18n::tr(&lang, "Translate the selected RXX review page in place: the chapter title (textbox 3) and the right-column body are replaced with English while preserving all paragraph styles.")
-        })
-        .on_disabled_hover_text(if !backend_ready {
-            crate::i18n::tr(&lang, "Configure AI Provider first: click 'AI Translator' button above to set up your Groq key and model.")
-        } else if !st.bilingual_output {
-            crate::i18n::tr(&lang, "Switch to Dual Lang mode first (button above).")
-        } else {
-            crate::i18n::tr(&lang, "Select a generated RXX review page or Table page to translate in place.")
-        });
+    let page_tip = if is_table {
+        crate::i18n::tr(&lang, "Translate the selected Table page in place: title (new line Italic), header/footer cells (in same cell new line [italic]), and notes/source box (next row [italic]).")
+    } else {
+        crate::i18n::tr(&lang, "Translate the selected RXX review page in place: the chapter title (textbox 3) and the right-column body are replaced with English while preserving all paragraph styles.")
+    };
+    let disabled_tip = if !backend_ready {
+        crate::i18n::tr(&lang, "Configure AI Provider first: click 'AI Translator' button above to set up your Groq key and model.")
+    } else if !st.bilingual_output {
+        crate::i18n::tr(&lang, "Switch to Dual Lang mode first (button above).")
+    } else {
+        crate::i18n::tr(&lang, "Select a generated RXX review page or Table page to translate in place.")
+    };
+    let page_btn = crate::widgets::action_button(ui, btn_label, page_tip, 0.0, 24.0, true, can_page_ai)
+        .on_disabled_hover_text(disabled_tip);
     if page_btn.clicked()
         && let Some(target) = table_target.clone()
     {
@@ -332,16 +309,13 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         } else {
             crate::i18n::tr(&lang, "Click to set up AI translation provider (Groq API key & model selection, or offline translator).")
         };
-        let ai_setup_resp = outline_button(ui, ai_setup_label, 90.0).on_hover_text(ai_setup_tip);
+        let ai_setup_resp = crate::widgets::action_button(ui, ai_setup_label, ai_setup_tip, 90.0, 24.0, false, true);
         if ai_setup_resp.clicked() {
             st.ai_dialog = Some(ai::AiSetupDialog::open(app, st));
         }
         // Translate every review page whose English column still holds the copied Indonesian body
         // (the copy that keeps the dual-language layout intact until a translation exists).
-        if outline_button(ui, crate::i18n::tr(&lang, "Translate Review"), 108.0)
-            .on_hover_text(crate::i18n::tr(&lang, "Translate the English column of every review page still showing the copied Indonesian body."))
-            .clicked()
-        {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Translate Review"), crate::i18n::tr(&lang, "Translate the English column of every review page still showing the copied Indonesian body."), 108.0, 24.0, false, true).clicked() {
             ai::execute_translate_untranslated_reviews(app, st, ui.ctx().clone());
         }
         // Groq's own rate-limit header (per API key): shown once the first
@@ -352,10 +326,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
 
         // Justify-between: right-aligned About icon button
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let about_btn = ui
-                .add(egui::Button::new(RichText::new("\u{2139}").size(13.0).color(t.text_dim)).frame(false))
-                .on_hover_text(crate::i18n::tr(&lang, "About PubGen"))
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let about_btn = crate::icons::button(ui, "info", crate::widgets::BUTTON_H, false, crate::i18n::tr(&lang, "About PubGen"));
             if about_btn.clicked() {
                 st.show_about_dialog = true;
             }
@@ -404,11 +375,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         // "Fix Terms": enforce the glossary on this page's existing translations — the
         // correction pass for AI text written before (or against) the current glossary.
         let can_fix = (is_review || is_table) && !st.translations.is_empty() && !st.glossary.is_empty();
-        let fix_btn = ui
-            .add_enabled(can_fix, egui::Button::new(crate::i18n::tr(&lang, "Fix Terms")))
-            .on_hover_text(crate::i18n::tr(&lang, "Apply the glossary to this page's existing translations: whole-cell terms are corrected in place; text missing an official term is re-translated on the next Translate click."))
-            .on_disabled_hover_text(crate::i18n::tr(&lang, "Select a translated review or table page — the glossary corrects the AI text already cached for it."));
-        if fix_btn.clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Fix Terms"), crate::i18n::tr(&lang, "Apply the glossary to this page's existing translations: whole-cell terms are corrected in place; text missing an official term is re-translated on the next Translate click."), 0.0, 24.0, false, can_fix).on_disabled_hover_text(crate::i18n::tr(&lang, "Select a translated review or table page — the glossary corrects the AI text already cached for it.")).clicked() {
             let (corrected, recheck) = ai::apply_glossary_corrections(&st.glossary, &mut st.translations);
             if let Some(target) = table_target.as_ref() {
                 ai::apply_table_page_result(app, st, target);
@@ -438,14 +405,20 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         // corrections first, then a fresh AI pass over exactly the units the glossary
         // flagged, using the prompt that carries the official terms.
         let can_retr = can_fix && backend_ready;
-        let retr_btn = ui
-            .add_enabled(can_retr, egui::Button::new(crate::i18n::tr(&lang, "Retranslate (Glossary)")))
-            .on_hover_text(crate::i18n::tr(&lang, "Correct this page with the glossary's official terms, then re-translate the texts the glossary flagged (one AI request batch)."))
-            .on_disabled_hover_text(if !backend_ready {
-                crate::i18n::tr(&lang, "Configure AI Provider first: click 'AI Translator' button above.")
-            } else {
-                crate::i18n::tr(&lang, "Select a translated review or table page.")
-            });
+        let retr_btn = crate::widgets::action_button(
+            ui,
+            crate::i18n::tr(&lang, "Retranslate (Glossary)"),
+            crate::i18n::tr(&lang, "Correct this page with the glossary's official terms, then re-translate the texts the glossary flagged (one AI request batch)."),
+            0.0,
+            24.0,
+            false,
+            can_retr,
+        )
+        .on_disabled_hover_text(if !backend_ready {
+            crate::i18n::tr(&lang, "Configure AI Provider first: click 'AI Translator' button above.")
+        } else {
+            crate::i18n::tr(&lang, "Select a translated review or table page.")
+        });
         if retr_btn.clicked() {
             let (corrected, recheck) = ai::apply_glossary_corrections(&st.glossary, &mut st.translations);
             if let Some(target) = table_target.as_ref() {
@@ -501,9 +474,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         }
 
         let total_pages = app.session.active().map(|s| s.doc.page_count()).unwrap_or(0);
-        let batch_btn = ui
-            .add_enabled(backend_ready && st.bilingual_output && total_pages > 0, egui::Button::new(crate::i18n::tr(&lang, "Translate Tables…")))
-            .on_hover_text(crate::i18n::tr(&lang, "Batch translate table pages across a page range using AI."));
+        let batch_btn = crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Translate Tables…"), crate::i18n::tr(&lang, "Batch translate table pages across a page range using AI."), 0.0, 24.0, false, backend_ready && st.bilingual_output && total_pages > 0);
         if batch_btn.clicked() {
             st.show_table_range_popup = !st.show_table_range_popup;
             if st.ai_table_range_to == 0 || st.ai_table_range_to > total_pages {
@@ -512,16 +483,22 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         }
 
         // "Audit Publication": the statistical preflight checklist (Pillar 3).
-        let audit_btn = ui
-            .add_enabled(total_pages > 0, egui::Button::new(crate::i18n::tr(&lang, "Audit Publication")))
-            .on_hover_text(crate::i18n::tr(&lang, "Run the Pubgen preflight audit: overset text and table cells, missing source/note lines, table-number sequence, dual-language parity, and spine/bleed guards."));
+        let audit_btn = crate::widgets::action_button(
+            ui,
+            crate::i18n::tr(&lang, "Audit Publication"),
+            crate::i18n::tr(&lang, "Run the Pubgen preflight audit: overset text and table cells, missing source/note lines, table-number sequence, dual-language parity, and spine/bleed guards."),
+            0.0,
+            24.0,
+            false,
+            total_pages > 0,
+        );
         if audit_btn.clicked() {
             st.audit_open = true;
             audit::run_audit(app, st);
         }
 
         let tip = crate::i18n::tr(&lang, "Set document margins:\nTop: 20.20 mm\nBottom: 20 mm\nInside: 19 mm\nOutside: 15 mm");
-        let resp = outline_button(ui, crate::i18n::tr(&lang, "Set Page Margin"), 105.0).on_hover_text(tip);
+        let resp = crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Set Page Margin"), tip, 105.0, 24.0, false, true);
         if resp.clicked() {
             match execute_set_page_margins(app) {
                 Ok(msg) => st.header_status = Some((msg, true)),
@@ -542,7 +519,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
             ui.add(egui::DragValue::new(&mut st.ai_table_range_from).range(1..=total_pages.max(1)));
             ui.label(crate::i18n::tr(&lang, "To Page:"));
             ui.add(egui::DragValue::new(&mut st.ai_table_range_to).range(1..=total_pages.max(1)));
-            if ui.button(crate::i18n::tr(&lang, "Translate Range")).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Translate Range"), "", 0.0, 24.0, true, true).clicked() {
                 st.show_table_range_popup = false;
                 let from = st.ai_table_range_from.clamp(1, total_pages.max(1)).saturating_sub(1);
                 let to_inclusive = st.ai_table_range_to.clamp(st.ai_table_range_from, total_pages.max(1)).saturating_sub(1);
@@ -588,7 +565,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     }
                 }
             }
-            if ui.button(crate::i18n::tr(&lang, "Close")).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Close"), "", 0.0, 24.0, false, true).clicked() {
                 st.show_table_range_popup = false;
             }
         });
@@ -597,7 +574,7 @@ pub(crate) fn pubgen_header_band(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
     rule(ui);
 
     if let Some((msg, ok)) = &st.header_status {
-        let color = if *ok { Color32::from_rgb(80, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(10.5).color(color)).wrap());
     }
 }
@@ -705,12 +682,12 @@ pub(crate) fn card1_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenSta
     // collects the Indonesian units and spawns the worker; when the job finishes (polled
     // in show()), the same click path generates with the EN maps filled.
     let can_gen = !st.card1_records.is_empty();
-    if ui.add_enabled(can_gen, egui::Button::new(crate::i18n::tr(&lang, "Generate Pages"))).clicked() {
+    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Generate Pages"), "", 0.0, 24.0, true, can_gen).clicked() {
         st.card1_status = Some(("Legacy page generation is retired; use the Workspace Orchestrator to build publications.".into(), false));
     }
 
     if let Some((msg, ok)) = &st.card1_status {
-        let color = if *ok { Color32::from_rgb(80, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(11.0).color(color)).wrap());
     }
 }
@@ -852,7 +829,7 @@ pub(crate) fn card2_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenSta
 
     // Action button
     let can_insert = !st.card2_matrix.is_empty();
-    if ui.add_enabled(can_insert, egui::Button::new(crate::i18n::tr(&lang, "Insert Table"))).clicked() {
+    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Insert Table"), "", 0.0, 24.0, true, can_insert).clicked() {
         if std::path::Path::new(&st.card2_path).exists() {
             load_card2_csv(st, &st.card2_path.clone());
         }
@@ -868,7 +845,7 @@ pub(crate) fn card2_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenSta
     }
 
     if let Some((msg, ok)) = &st.card2_status {
-        let color = if *ok { Color32::from_rgb(80, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(11.0).color(color)).wrap());
     }
 }
@@ -955,7 +932,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
             egui::Align2::CENTER_CENTER,
             "👁",
             egui::FontId::proportional(11.0),
-            if icon_hovered { Color32::WHITE } else { t.text_dim },
+            if icon_hovered { t.on_accent } else { t.text_dim },
         );
         thumb_resp.on_hover_ui(|ui| {
             show_style_thumbnail_tooltip(ui, st.cover_style, &cur_style, t);
@@ -997,7 +974,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                         [w, crate::widgets::FIELD_H],
                         egui::TextEdit::singleline(&mut st.cover_map_custom_path).hint_text(crate::i18n::tr(&lang, "Path to .geojson file")),
                     );
-                    if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                         let ctx = ui.ctx().clone();
                         let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                             super::with_state(&ctx, |st| st.cover_map_custom_path = path);
@@ -1129,7 +1106,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text(crate::i18n::tr(&lang, "Circular center photo"));
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_skyline = path);
@@ -1148,7 +1125,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_landscape).hint_text("assets/templates/image_theme/image_lanscape.jpg"),
                 )
                 .on_hover_text(crate::i18n::tr(&lang, "Diagonal polygon background landscape photo"));
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_landscape = path);
@@ -1164,7 +1141,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text(crate::i18n::tr(&lang, "Circular cutout foreground photo"));
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_skyline = path);
@@ -1183,7 +1160,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text(crate::i18n::tr(&lang, "Top-right hexagonal photo cutout"));
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_skyline = path);
@@ -1202,7 +1179,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text(crate::i18n::tr(&lang, "Circular center photo nestled inside the horseshoe medallion"));
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_skyline = path);
@@ -1221,7 +1198,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_landscape).hint_text("assets/templates/image_theme/image_lanscape.jpg"),
                 )
                 .on_hover_text(crate::i18n::tr(&lang, "Tri-hexagon honeycomb cluster photo"));
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_landscape = path);
@@ -1240,7 +1217,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text(crate::i18n::tr(&lang, "Vertical architecture or city skyline photo"));
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_skyline = path);
@@ -1259,7 +1236,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text(crate::i18n::tr(&lang, "Full-height cityscape panel behind the diagonal band and arrow"));
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_skyline = path);
@@ -1290,7 +1267,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                     egui::TextEdit::singleline(&mut st.cover_image_skyline).hint_text("assets/templates/image_theme/image.jpg"),
                 )
                 .on_hover_text(hover);
-                if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                     let ctx = ui.ctx().clone();
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                         super::with_state(&ctx, |st| st.cover_image_skyline = path);
@@ -1310,7 +1287,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         let w = (ui.available_width() - 65.0).max(80.0);
         ui.add_sized([w, crate::widgets::FIELD_H], egui::TextEdit::singleline(&mut st.cover_image_logo).hint_text("outputs/bps_logo.png"))
             .on_hover_text(crate::i18n::tr(&lang, "Path to logo image file (PNG / JPG / SVG)"));
-        if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
             let ctx = ui.ctx().clone();
             let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                 super::with_state(&ctx, |st| st.cover_image_logo = path);
@@ -1337,7 +1314,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
             let w = (ui.available_width() - 65.0).max(80.0);
             ui.add_sized([w, crate::widgets::FIELD_H], egui::TextEdit::singleline(&mut st.cover_image_back).hint_text("outputs/event_theme.png"))
                 .on_hover_text(crate::i18n::tr(&lang, "Back cover event theme image (from COVER sheet event_theme)"));
-            if ui.add_sized([60.0, crate::widgets::FIELD_H], egui::Button::new(crate::i18n::tr(&lang, "Browse…"))).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Browse…"), "", 60.0, 24.0, false, true).clicked() {
                 let ctx = ui.ctx().clone();
                 let _ = app.ask_open("place", crate::app::file_dialogs::Bound::Document, move |_app, path| {
                     super::with_state(&ctx, |st| st.cover_image_back = path);
@@ -1382,10 +1359,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         (true, "")
     };
 
-    let gen_btn = ui
-        .add_enabled_ui(btn_enabled, |ui| outline_button(ui, btn_label, fw))
-        .inner
-        .on_hover_text(crate::i18n::tr(&lang, "Automatically inserts cover pages and generates layout"));
+    let gen_btn = crate::widgets::action_button(ui, btn_label, crate::i18n::tr(&lang, "Automatically inserts cover pages and generates layout"), fw, 24.0, false, btn_enabled);
 
     let gen_btn = if !btn_enabled && !disabled_hint.is_empty() { gen_btn.on_disabled_hover_text(disabled_hint) } else { gen_btn };
 
@@ -1409,15 +1383,15 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
                         .replace("{n}", &count.to_string()),
                 )
                 .size(11.0)
-                .color(Color32::from_rgb(220, 160, 40)),
+                .color(t.warning),
             );
             ui.horizontal(|ui| {
-                if ui.button(crate::i18n::tr(&lang, "Continue Anyway")).clicked()
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Continue Anyway"), "", 0.0, 24.0, true, true).clicked()
                     && let Some(items) = st.cover_batch_pending.take()
                 {
                     covers::trigger_generate_cover_batch_confirmed(app, st, items, ui.ctx().clone());
                 }
-                if ui.button(crate::i18n::tr(&lang, "Cancel")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Cancel"), "", 0.0, 24.0, false, true).clicked() {
                     st.cover_batch_pending = None;
                     st.cover_status = Some((crate::i18n::tr(&lang, "Batch cover generation cancelled").to_string(), false));
                 }
@@ -1431,7 +1405,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         ui.horizontal(|ui| {
             ui.add(egui::Spinner::new().size(12.0));
             ui.label(RichText::new(crate::i18n::tr(&lang, "Generating AI cover…")).size(10.5).color(t.text));
-            if ui.button(crate::i18n::tr(&lang, "Cancel")).on_hover_text(crate::i18n::tr(&lang, "Cancel AI cover generation")).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Cancel"), crate::i18n::tr(&lang, "Cancel AI cover generation"), 0.0, 24.0, false, true).clicked() {
                 job.cancel();
                 st.cover_status = Some((crate::i18n::tr(&lang, "AI cover generation cancelled").to_string(), false));
             }
@@ -1439,7 +1413,7 @@ pub(crate) fn card_cover_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
     }
 
     if let Some((msg, ok)) = &st.cover_status {
-        let color = if *ok { Color32::from_rgb(80, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(11.0).color(color)).wrap());
     }
 }
@@ -1465,7 +1439,7 @@ pub(crate) fn ai_quota_popup_ui(st: &mut PubgenState, ui: &mut Ui, t: &Tokens, l
         });
         ui.add_space(8.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(crate::i18n::tr(lang, "OK")).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(lang, "OK"), "", 0.0, 24.0, true, true).clicked() {
                 close = true;
             }
         });
@@ -1545,7 +1519,7 @@ pub(crate) fn card_toc_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState
         } else {
             crate::i18n::tr(&lang, "Insert a {kind} on Page {page}").replace("{page}", &cur_label.to_string()).replace("{kind}", crate::i18n::tr(&lang, TOC_KINDS.get(st.toc_kind).copied().unwrap_or(TOC_KINDS[0])))
         };
-        if outline_button(ui, add_toc_text, hw_toc).on_hover_text(tip_toc).clicked() {
+        if crate::widgets::action_button(ui, add_toc_text, &tip_toc, hw_toc, 24.0, false, true).clicked() {
             let res = execute_add_toc(app, st);
             let (msg, ok) = match res {
                 Ok(msg) => (msg, true),
@@ -1557,7 +1531,7 @@ pub(crate) fn card_toc_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState
 
         let rebuild_toc_text = crate::i18n::tr(&app.ui.language, "Rebuild TOC");
         let tip_rebuild = crate::i18n::tr(&lang, "Rebuild the table of contents on this page (its own TOC style, title and page numbers)");
-        if outline_button(ui, rebuild_toc_text, hw_toc).on_hover_text(tip_rebuild).clicked() {
+        if crate::widgets::action_button(ui, rebuild_toc_text, tip_rebuild, hw_toc, 24.0, false, true).clicked() {
             let res = execute_rebuild_toc(app, st);
             let (msg, ok) = match res {
                 Ok(msg) => (msg, true),
@@ -1569,7 +1543,7 @@ pub(crate) fn card_toc_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut PubgenState
     });
 
     if let Some((msg, ok)) = &st.toc_status {
-        let color = if *ok { Color32::from_rgb(80, 200, 120) } else { Color32::from_rgb(220, 80, 80) };
+        let color = if *ok { t.success } else { t.danger };
         ui.add(egui::Label::new(RichText::new(msg).size(11.0).color(color)).wrap());
     }
 }
@@ -1666,20 +1640,17 @@ pub(crate) fn card_chart_body_ui(app: &mut DesignApp, ui: &mut Ui, st: &mut Pubg
         format!("{} (Spread {})", crate::i18n::tr(&lang, "No chart on current spread"), cur_spread + 1)
     };
 
-    ui.label(RichText::new(status_str).size(10.5).color(if has_chart_on_spread { egui::Color32::from_rgb(46, 125, 50) } else { t.text_dim }));
+    ui.label(RichText::new(status_str).size(10.5).color(if has_chart_on_spread { t.success } else { t.text_dim }));
 
     ui.add_space(4.0);
 
     ui.horizontal(|ui| {
-        let add_btn = ui.add_enabled(has_doc, egui::Button::new(RichText::new(crate::i18n::tr(&lang, "➕ Add New Chart…")).size(11.0)));
+        let add_btn = crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Add New Chart…"), "", 0.0, 24.0, true, has_doc);
         if add_btn.clicked() {
             st.chart_dialog = Some(Box::new(super::charts::dialog::ChartDialog::new(app, false)));
         }
 
-        let edit_btn = ui.add_enabled(
-            has_doc && has_chart_on_spread,
-            egui::Button::new(RichText::new(crate::i18n::tr(&lang, "✏️ Edit Current Chart…")).size(11.0)),
-        );
+        let edit_btn = crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Edit Current Chart…"), "", 0.0, 24.0, false, has_doc && has_chart_on_spread);
         if edit_btn.clicked() {
             st.chart_dialog = Some(Box::new(super::charts::dialog::ChartDialog::new(app, true)));
         }

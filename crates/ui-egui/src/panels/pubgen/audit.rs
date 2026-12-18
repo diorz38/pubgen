@@ -152,7 +152,7 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
             ui.painter().circle_filled(
                 r.center(),
                 4.5,
-                if errors == 0 { egui::Color32::from_rgb(60, 200, 90) } else { egui::Color32::from_rgb(235, 50, 50) },
+                if errors == 0 { t.success } else { t.danger },
             );
             crate::rtl::label(
                 ui,
@@ -167,7 +167,7 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                     .size(11.0)
                 },
             );
-            if ui.button(crate::i18n::tr(&lang, "Re-run")).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Re-run"), "", 0.0, 24.0, false, true).clicked() {
                 run_audit(app, st);
             }
         });
@@ -211,7 +211,7 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                 let suggestion = issue.suggestion.clone();
                 let fix = issue.fix.clone();
                 ui.horizontal(|ui| {
-                    let text = format!("{}  {}", if issue.severity == "error" { "â›”" } else { "âš " }, issue.message);
+                    let text = format!("{}: {}", crate::i18n::tr(&lang, if issue.severity == "error" { "Error" } else { "Warning" }), issue.message);
                     let mut text = RichText::new(text).size(11.0);
                     if tagged {
                         text = text.weak();
@@ -225,13 +225,13 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // Cycle: untagged â†’ false positive â†’ ignored â†’ untagged.
-                        if ui.button(tag_label(&tag)).on_hover_text(crate::i18n::tr(&lang, "Tag this finding: false positive, or temporarily ignored")).clicked() {
+                        if crate::widgets::action_button(ui, tag_label(&tag), crate::i18n::tr(&lang, "Tag this finding: false positive, or temporarily ignored"), 0.0, 24.0, false, true).clicked() {
                             let next = TAGS[(TAGS.iter().position(|t| *t == tag).unwrap_or(0) + 1) % TAGS.len()];
                             st.audit_tags.insert(key.clone(), next.to_string());
                         }
                         if let Some(f) = &fix {
                             let label = f.label.clone().unwrap_or_else(|| "Perbaiki".to_string());
-                            let btn = ui.button(&label);
+                            let btn = crate::widgets::action_button(ui, &label, "", 0.0, 24.0, true, true);
                             let tip = suggestion.clone().unwrap_or_else(|| "Terapkan saran perbaikan".to_string());
                             if btn.on_hover_text(tip).clicked() {
                                 match apply_fix(app, issue) {
@@ -247,13 +247,13 @@ pub(crate) fn audit_dialog_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut
                         }
                     });
                 });
-                if let Some(sug) = suggestion {
-                    if !tagged || !st.audit_hide_tagged {
-                        ui.horizontal(|ui| {
-                            ui.add_space(18.0);
-                            crate::rtl::label(ui, RichText::new(format!("Saran: {sug}")).size(10.0).color(t.text_dim));
-                        });
-                    }
+                if let Some(sug) = suggestion
+                    && (!tagged || !st.audit_hide_tagged)
+                {
+                    ui.horizontal(|ui| {
+                        ui.add_space(18.0);
+                        crate::rtl::label(ui, RichText::new(format!("Saran: {sug}")).size(10.0).color(t.text_dim));
+                    });
                 }
             }
             if !issues.is_empty() && issues.iter().all(|i| !tag_of(&st.audit_tags, i).is_empty()) {

@@ -286,7 +286,7 @@ fn review_rows(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool, 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let reject_tip =
                             crate::i18n::tr(lang, "Reject all {n} drafts in {group}").replace("{n}", &items.len().to_string()).replace("{group}", group_label);
-                        if ui.button(crate::i18n::tr(lang, "Reject All")).on_hover_text(reject_tip).clicked() {
+                        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Reject All"), &reject_tip, 0.0, 24.0, false, true).clicked() {
                             let to_reject = items
                                 .iter()
                                 .map(|item| {
@@ -298,7 +298,7 @@ fn review_rows(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool, 
                         }
                         let accept_tip =
                             crate::i18n::tr(lang, "Accept all {n} drafts in {group}").replace("{n}", &items.len().to_string()).replace("{group}", group_label);
-                        if ui.button(crate::i18n::tr(lang, "Accept All")).on_hover_text(accept_tip).clicked() {
+                        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Accept All"), &accept_tip, 0.0, 24.0, true, true).clicked() {
                             let to_accept = items
                                 .iter()
                                 .map(|item| {
@@ -330,10 +330,10 @@ fn review_rows(ui: &mut egui::Ui, tm: &mut TranslationMemory, dirty: &mut bool, 
                     ui.data_mut(|d| d.insert_temp(buffer, draft.clone()));
                 }
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(!draft.trim().is_empty(), egui::Button::new(crate::i18n::tr(lang, "Accept"))).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Accept"), "", 0.0, 24.0, true, !draft.trim().is_empty()).clicked() {
                         action = Some(ReviewAction::Accept { source: item.source.clone(), target: draft.trim().to_string(), buffer });
                     }
-                    if ui.button(crate::i18n::tr(lang, "Reject")).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Reject"), "", 0.0, 24.0, false, true).clicked() {
                         action = Some(ReviewAction::Reject { source: item.source, buffer });
                     }
                 });

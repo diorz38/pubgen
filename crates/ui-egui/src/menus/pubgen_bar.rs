@@ -485,10 +485,10 @@ fn pipeline(app: &mut DesignApp, ui: &mut egui::Ui) {
         .iter()
         .map(|id| {
             let mut it = super::cmd_item(id, serde_json::Value::Null);
-            if let crate::menus::Item::Cmd { label, id, .. } = &mut it {
-                if id == "pubgen.compileProject" && compiling {
-                    *label = format!("●  {label}");
-                }
+            if let crate::menus::Item::Cmd { label, id, .. } = &mut it
+                && id == "pubgen.compileProject" && compiling
+            {
+                *label = format!("●  {label}");
             }
             it
         })
@@ -503,10 +503,10 @@ fn automation_content_items(app: &mut DesignApp, ui: &mut egui::Ui) {
         .iter()
         .map(|id| {
             let mut it = super::cmd_item(id, serde_json::Value::Null);
-            if let crate::menus::Item::Cmd { label, id, .. } = &mut it {
-                if id == "pubgen.publicationCover" && covering {
-                    *label = format!("●  {label}");
-                }
+            if let crate::menus::Item::Cmd { label, id, .. } = &mut it
+                && id == "pubgen.publicationCover" && covering
+            {
+                *label = format!("●  {label}");
             }
             it
         })
@@ -817,10 +817,10 @@ mod framework {
                     .iter()
                     .map(|id| {
                         let mut it = crate::menus::cmd_item(id, serde_json::Value::Null);
-                        if let Item::Cmd { label, id, .. } = &mut it {
-                            if id == "pubgen.compileProject" && compiling {
-                                *label = format!("●  {label}");
-                            }
+                        if let Item::Cmd { label, id, .. } = &mut it
+                            && id == "pubgen.compileProject" && compiling
+                        {
+                            *label = format!("●  {label}");
                         }
                         it
                     })
@@ -842,10 +842,10 @@ mod framework {
                     .iter()
                     .map(|id| {
                         let mut it = crate::menus::cmd_item(id, serde_json::Value::Null);
-                        if let Item::Cmd { label, id, .. } = &mut it {
-                            if id == "pubgen.publicationCover" && covering {
-                                *label = format!("●  {label}");
-                            }
+                        if let Item::Cmd { label, id, .. } = &mut it
+                            && id == "pubgen.publicationCover" && covering
+                        {
+                            *label = format!("●  {label}");
                         }
                         it
                     })

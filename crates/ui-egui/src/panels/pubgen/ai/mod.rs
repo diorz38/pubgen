@@ -226,9 +226,10 @@ pub fn backend_config_from_prefs(app: &DesignApp) -> Option<BackendConfig> {
 
 /// Compact status row (armed state): provider, Configure…, progress, Cancel.
 pub fn header_status_row(app: &DesignApp, st: &mut PubgenState, ui: &mut egui::Ui) {
+    let lang = app.ui.language.clone();
     ui.horizontal(|ui| {
         let provider = provider_label(&app.session.prefs.translation_provider);
-        ui.add(egui::Label::new(RichText::new(format!("Translate with AI ({provider}) — ready")).size(10.5)).wrap());
+        ui.add(egui::Label::new(RichText::new(crate::i18n::tr(&lang, "Translate with AI ({provider}) — ready").replace("{provider}", provider)).size(10.5)).wrap());
         if let Some(job) = &st.translate_job
             && !job.finished
         {
@@ -236,7 +237,7 @@ pub fn header_status_row(app: &DesignApp, st: &mut PubgenState, ui: &mut egui::U
                 let frac = job.done as f32 / job.total.max(1) as f32;
                 ui.add(egui::ProgressBar::new(frac).show_percentage().desired_width(120.0));
             }
-            if ui.button("Cancel").clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Cancel"), "", 0.0, 24.0, false, true).clicked() {
                 job.cancel();
             }
         }

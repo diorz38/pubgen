@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::DesignApp;
 use crate::theme::Tokens;
-use crate::widgets::{divider, full_width, outline_button, rule, section, selection_band};
+use crate::widgets::{divider, full_width, rule, section, selection_band};
 
 pub mod excel;
 
@@ -49,6 +49,7 @@ mod covers;
 mod csv;
 mod header_footer;
 mod helpers;
+mod kit;
 mod page_utils;
 mod pages;
 mod state;

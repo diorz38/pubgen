@@ -64,15 +64,15 @@ pub fn dialog_window(
 /// Paints the title band, handles band-drag and the corner ✕. Returns true when
 /// the ✕ was clicked.
 fn title_band_ui(ui: &mut egui::Ui, ctx: &egui::Context, area_id: egui::Id, title: &str, rtl: bool) -> bool {
-    let visuals = ctx.global_style().visuals.clone();
+    let t = Tokens::get(ctx);
     let (band_rect, band) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), egui::Sense::click_and_drag());
-    let r = visuals.window_corner_radius;
+    let r = egui::CornerRadius::same(t.radius.max(2));
     ui.painter().add(egui::epaint::RectShape::filled(
         band_rect,
         egui::CornerRadius { nw: r.nw, ne: r.ne, sw: 0, se: 0 },
-        visuals.widgets.open.weak_bg_fill,
+        t.panel,
     ));
-    ui.painter().line_segment([band_rect.left_bottom(), band_rect.right_bottom()], visuals.widgets.noninteractive.bg_stroke);
+    ui.painter().line_segment([band_rect.left_bottom(), band_rect.right_bottom()], egui::Stroke::new(1.0, t.border));
 
     // Drag the window by its band: remember the position at drag start, then
     // reposition via `.fixed_pos` next pass (Area::end overwrites any mid-pass
@@ -106,13 +106,14 @@ fn title_band_ui(ui: &mut egui::Ui, ctx: &egui::Context, area_id: egui::Id, titl
     let close = ui.interact(x_rect, ui.auto_id_with("dialog_close"), egui::Sense::click());
     close.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close window"));
     if close.hovered() {
-        ui.painter().rect_filled(x_rect, 3.0, visuals.widgets.hovered.weak_bg_fill);
+        ui.painter().rect_filled(x_rect, egui::CornerRadius::same(t.radius.max(2)), t.hover);
     }
-    let stroke = if close.hovered() { visuals.widgets.hovered.fg_stroke } else { visuals.widgets.noninteractive.fg_stroke };
+    let color = if close.hovered() { t.text_strong } else { t.icon };
+    let stroke = egui::Stroke::new(1.5, color);
     ui.painter().line_segment([egui::pos2(x_mid.x - 4.0, x_mid.y - 4.0), egui::pos2(x_mid.x + 4.0, x_mid.y + 4.0)], stroke);
     ui.painter().line_segment([egui::pos2(x_mid.x + 4.0, x_mid.y - 4.0), egui::pos2(x_mid.x - 4.0, x_mid.y + 4.0)], stroke);
 
-    ui.painter().text(band_rect.center(), Align2::CENTER_CENTER, title, crate::theme::semibold(15.0), visuals.strong_text_color());
+    ui.painter().text(band_rect.center(), Align2::CENTER_CENTER, title, crate::theme::semibold(crate::widgets::TITLE_SIZE), t.text_strong);
 
     close.clicked()
 }
@@ -143,7 +144,7 @@ fn pubgen_dialog_modal(
 
         ui.separator();
         ui.horizontal(|ui| {
-            if ui.button(crate::i18n::tr(lang, "Close")).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Close"), "", 0.0, 24.0, false, true).clicked() {
                 close_btn = true;
             }
         });
@@ -329,7 +330,7 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
             let is_running = st.translate_job.as_ref().is_some_and(|j| !j.finished);
             let can_translate = backend_ready && st.bilingual_output && found_count > 0 && !is_running;
 
-            let trans_btn = ui.add_enabled(can_translate, egui::Button::new(RichText::new(crate::i18n::tr(&lang, "Translate Range")).size(12.0)));
+            let trans_btn = crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Translate Range"), "", 0.0, 24.0, true, can_translate);
             if trans_btn.clicked() && can_translate {
                 ai::execute_translate_table_range(app, st, from, to_inclusive, ui.ctx().clone());
             }
@@ -347,7 +348,7 @@ pub fn dialog_table_range_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut 
 
             if let Some((msg, ok)) = &st.header_status {
                 ui.add_space(8.0);
-                let color = if *ok { egui::Color32::from_rgb(80, 200, 120) } else { egui::Color32::from_rgb(220, 80, 80) };
+                let color = if *ok { t.success } else { t.danger };
                 ui.label(RichText::new(msg).size(11.0).color(color));
             }
         },
@@ -442,11 +443,11 @@ pub fn dialog_profile_customize_ui(app: &mut DesignApp, ctx: &egui::Context, st:
 
             // Tombol Aksi
             ui.horizontal(|ui| {
-                if ui.button(crate::i18n::tr(&lang, "Apply for This Session")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Apply for This Session"), "", 0.0, 24.0, true, true).clicked() {
                     should_apply = Some(prof.clone());
                     should_close = true;
                 }
-                if ui.button(crate::i18n::tr(&lang, "Reset to BPS DDA")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Reset to BPS DDA"), "", 0.0, 24.0, false, true).clicked() {
                     should_reset = true;
                     should_close = true;
                 }

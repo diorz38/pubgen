@@ -17,7 +17,7 @@ use designcraft_doc::build::NewDocument;
 use designcraft_doc::{Align, CharAttrs, Document, ExportTag, Margins, ParaAttrs, ParaFormat, ParagraphStyle, SpreadRef, StoryId};
 use designcraft_engine::DocState;
 use designcraft_geom::Rect;
-use egui::{Align as EAlign, Color32, CornerRadius, FontId, Key, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
+use egui::{Align as EAlign, Color32, FontId, Key, Layout, Margin, RichText, ScrollArea, Stroke, Ui};
 use pubgen_core::workbook::sanitize_sheet_id;
 use pubgen_core::{ColumnNode, FragmentDoc, SheetKind, TableData, TableNoteItem, Workbook, WorkbookSheet, fragment_to_rtf, starter_story};
 use serde_json::json;
@@ -26,6 +26,8 @@ use crate::DesignApp;
 use crate::dock::pubgen::workspace::{CardKind, ContentItem, OrchestratorWorkspaceState, PublicationCard, format_now, get_state, set_state};
 use crate::menus::pubgen_bar::{StudioMode, set_studio_mode};
 use crate::theme::{Tokens, semibold};
+use crate::widgets::{TITLE_SIZE, secondary_button};
+use super::kit::{badge, close_button, icon_button, sheet_tab, toolbar_frame, ui_label};
 
 const SCRATCH_SESSION_ID: &str = "pubgen_workbook_wysiwyg_scratch";
 
@@ -268,40 +270,42 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
     // 1. Top Workbook Action Bar
     egui::Frame::NONE.fill(t.panel).stroke(Stroke::new(1.0, t.border)).inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(crate::i18n::tr(&lang, "Content Workbook")).font(semibold(13.0)).color(t.text_strong));
+            ui.label(RichText::new(crate::i18n::tr(&lang, "Content Workbook")).font(semibold(TITLE_SIZE)).color(t.text_strong));
             ui.separator();
 
-            if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Table"))).clicked() {
+            if secondary_button(ui, &format!("+ {}", crate::i18n::tr(&lang, "Table")), "").clicked() {
                 add_kind = Some(SheetKind::Table);
             }
-            if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Chart"))).clicked() {
+            if secondary_button(ui, &format!("+ {}", crate::i18n::tr(&lang, "Chart")), "").clicked() {
                 add_kind = Some(SheetKind::Chart);
             }
-            if ui.button(format!("+ {}", crate::i18n::tr(&lang, "Rich Doc (WYSIWYG)"))).clicked() {
+            if secondary_button(ui, &format!("+ {}", crate::i18n::tr(&lang, "Rich Doc (WYSIWYG)")), "").clicked() {
                 add_kind = Some(SheetKind::RichDoc);
             }
             if !state.workbook.sheets.iter().any(|s| s.kind == SheetKind::CoverMeta)
-                && ui.button(format!("+ {}", crate::i18n::tr(&lang, "Cover"))).clicked()
+                && secondary_button(ui, &format!("+ {}", crate::i18n::tr(&lang, "Cover")), "").clicked()
             {
                 add_kind = Some(SheetKind::CoverMeta);
             }
 
             ui.separator();
-            if ui
-                .button(RichText::new(crate::i18n::tr(&lang, "Sync Workbook -> Cards")).font(semibold(11.5)).color(t.accent))
-                .on_hover_text(crate::i18n::tr(&lang, "Create or update Orchestrator cards from all sheets in this workbook"))
-                .clicked()
+            if secondary_button(
+                ui,
+                crate::i18n::tr(&lang, "Sync Workbook -> Cards"),
+                crate::i18n::tr(&lang, "Create or update Orchestrator cards from all sheets in this workbook"),
+            )
+            .clicked()
             {
                 request_sync_cards = true;
             }
 
             ui.with_layout(Layout::right_to_left(EAlign::Center), |ui| {
-                if ui.button(crate::i18n::tr(&lang, "<- Orchestrator")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(&lang, "<- Orchestrator"), "").clicked() {
                     switch_to_orchestrator = true;
                 }
                 if let Some((msg, ok)) = &state.status_message {
                     let color = if *ok { t.success } else { t.danger };
-                    ui.label(RichText::new(msg).font(FontId::proportional(11.0)).color(color));
+                    ui.label(ui_label(msg.clone(), color));
                 }
             });
         });
@@ -343,43 +347,37 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
             // Compact sheet header strip (ID, kind badge, reorder/duplicate/delete)
             ui.horizontal(|ui| {
                 let sheet = &mut state.workbook.sheets[active_idx];
-                let (badge, badge_color) = sheet_badge(sheet.kind, &t);
-                egui::Frame::NONE
-                    .fill(badge_color.gamma_multiply(0.18))
-                    .corner_radius(CornerRadius::same(4))
-                    .inner_margin(Margin::symmetric(6, 2))
-                    .show(ui, |ui| {
-                        ui.label(RichText::new(badge).font(semibold(10.5)).color(badge_color));
-                    });
+                let (badge_text, badge_color) = sheet_badge(sheet.kind, &t);
+                badge(ui, crate::i18n::tr(&lang, badge_text), badge_color);
 
-                ui.label(RichText::new(crate::i18n::tr(&lang, "Sheet ID:")).font(FontId::proportional(11.0)).color(t.text_dim));
+                ui.label(ui_label(crate::i18n::tr(&lang, "Sheet ID:"), t.text_dim));
                 if ui.add(egui::TextEdit::singleline(&mut sheet.id).desired_width(110.0)).changed() {
                     state.is_dirty = true;
                 }
-                ui.label(RichText::new(crate::i18n::tr(&lang, "Title (ID):")).font(FontId::proportional(11.0)).color(t.text_dim));
+                ui.label(ui_label(crate::i18n::tr(&lang, "Title (ID):"), t.text_dim));
                 if ui.add(egui::TextEdit::singleline(&mut sheet.title_id).desired_width(240.0)).changed() {
                     state.is_dirty = true;
                 }
                 let mut title_en = sheet.title_en.clone().unwrap_or_default();
-                ui.label(RichText::new(crate::i18n::tr(&lang, "Title (EN):")).font(FontId::proportional(11.0)).color(t.text_dim));
+                ui.label(ui_label(crate::i18n::tr(&lang, "Title (EN):"), t.text_dim));
                 if ui.add(egui::TextEdit::singleline(&mut title_en).desired_width(200.0)).changed() {
                     sheet.title_en = if title_en.trim().is_empty() { None } else { Some(title_en) };
                     state.is_dirty = true;
                 }
 
                 ui.with_layout(Layout::right_to_left(EAlign::Center), |ui| {
-                    if state.workbook.sheets.len() > 1 && ui.button("×").on_hover_text(crate::i18n::tr(&lang, "Delete sheet")).clicked() {
+                    if state.workbook.sheets.len() > 1 && close_button(ui, crate::i18n::tr(&lang, "Delete sheet")).clicked() {
                         delete_active_sheet = true;
                     }
-                    if ui.button(crate::i18n::tr(&lang, "Duplicate")).clicked() {
+                    if secondary_button(ui, crate::i18n::tr(&lang, "Duplicate"), "").clicked() {
                         duplicate_active_sheet = true;
                     }
                     if active_idx + 1 < state.workbook.sheets.len()
-                        && ui.button("▶").on_hover_text(crate::i18n::tr(&lang, "Move sheet right")).clicked()
+                        && icon_button(ui, "chevron-right", crate::i18n::tr(&lang, "Move sheet right")).clicked()
                     {
                         move_sheet_delta = 1;
                     }
-                    if active_idx > 0 && ui.button("◀").on_hover_text(crate::i18n::tr(&lang, "Move sheet left")).clicked() {
+                    if active_idx > 0 && icon_button(ui, "chevron-left", crate::i18n::tr(&lang, "Move sheet left")).clicked() {
                         move_sheet_delta = -1;
                     }
                 });
@@ -423,33 +421,16 @@ pub fn show(app: &mut DesignApp, ui: &mut Ui) {
                 ui.horizontal(|ui| {
                     for (idx, sheet) in state.workbook.sheets.iter().enumerate() {
                         let selected = idx == state.active_workbook_sheet;
-                        let (badge_icon, badge_color) = sheet_short_icon(sheet.kind, &t);
-                        let label = format!("{badge_icon} {}", sheet.id);
-                        let fill = if selected { t.panel } else { Color32::TRANSPARENT };
-                        let stroke = if selected { Stroke::new(1.0, t.accent) } else { Stroke::new(1.0, t.border) };
-                        let resp = egui::Frame::NONE
-                            .fill(fill)
-                            .stroke(stroke)
-                            .corner_radius(CornerRadius::same(4))
-                            .inner_margin(Margin::symmetric(8, 3))
-                            .show(ui, |ui| {
-                                ui.label(
-                                    RichText::new(label)
-                                        .font(if selected { semibold(11.0) } else { FontId::proportional(11.0) })
-                                        .color(if selected { t.text_strong } else { badge_color }),
-                                )
-                            })
-                            .response
-                            .interact(egui::Sense::click());
+                        let (badge_icon, _badge_color) = sheet_short_icon(sheet.kind, &t);
+                        let tab_name = crate::i18n::tr(&lang, "Sheet: {name}").replace("{name}", &sheet.id);
+                        let resp = sheet_tab(ui, &sheet.id, Some(badge_icon), selected, 26.0);
                         if resp.clicked() {
                             state.active_workbook_sheet = idx;
                         }
-                        // W5.2: a sheet tab is a selected control with a spoken name, not a bare badge.
-                        let tab_name = crate::i18n::tr(&lang, "Sheet: {name}").replace("{name}", &sheet.id);
-                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, tab_name.as_str()));
+                        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, tab_name.as_str()));
                     }
-                    let add_sheet = ui.button("+").on_hover_text(crate::i18n::tr(&lang, "Add Table Sheet"));
-                    add_sheet.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(&lang, "Add Table Sheet")));
+                    let add_tip = crate::i18n::tr(&lang, "Add Table Sheet");
+                    let add_sheet = icon_button(ui, "plus", add_tip);
                     if add_sheet.clicked() {
                         let sheet = make_new_sheet(&state.workbook, SheetKind::Table);
                         state.workbook.sheets.push(sheet);
@@ -548,12 +529,7 @@ fn render_wysiwyg_rich_doc_editor(
     let (current_style, current_size) = current_caret_format(app);
 
     // Word-Processor Formatting Toolbar
-    egui::Frame::NONE
-        .fill(t.panel)
-        .stroke(Stroke::new(1.0, t.field_border))
-        .corner_radius(CornerRadius::same(t.radius))
-        .inner_margin(Margin::symmetric(8, 5))
-        .show(ui, |ui| {
+    toolbar_frame(t).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 // Language selector (ID | EN)
                 if ui.selectable_label(!*editing_en, "ID").on_hover_text(crate::i18n::tr(lang, "Indonesian document")).clicked() && *editing_en {
@@ -597,25 +573,25 @@ fn render_wysiwyg_rich_doc_editor(
                 ui.separator();
 
                 // Inline Character Formatting: B / I / U
-                if ui.button(RichText::new("B").font(semibold(11.0))).on_hover_text(crate::i18n::tr(lang, "Bold (Ctrl+Shift+B)")).clicked() {
+                if crate::widgets::action_button(ui, "B", crate::i18n::tr(lang, "Bold (Ctrl+Shift+B)"), 24.0, 24.0, false, true).clicked() {
                     let _ = app.run("type.bold", json!({}));
                 }
-                if ui.button(RichText::new("I").italics()).on_hover_text(crate::i18n::tr(lang, "Italic (Ctrl+Shift+I)")).clicked() {
+                if crate::widgets::action_button(ui, "I", crate::i18n::tr(lang, "Italic (Ctrl+Shift+I)"), 24.0, 24.0, false, true).clicked() {
                     let _ = app.run("type.italic", json!({}));
                 }
-                if ui.button(RichText::new("U").underline()).on_hover_text(crate::i18n::tr(lang, "Underline (Ctrl+Shift+U)")).clicked() {
+                if crate::widgets::action_button(ui, "U", crate::i18n::tr(lang, "Underline (Ctrl+Shift+U)"), 24.0, 24.0, false, true).clicked() {
                     let _ = app.run("type.underline", json!({}));
                 }
 
                 ui.separator();
 
                 // Font Size stepper
-                if ui.button("A-").on_hover_text(crate::i18n::tr(lang, "Decrease font size")).clicked() {
+                if secondary_button(ui, "A-", crate::i18n::tr(lang, "Decrease font size")).clicked() {
                     let next = (current_size - 1.0).max(6.0);
                     let _ = app.run("type.char", json!({ "attrs": { "size": next } }));
                 }
-                ui.label(RichText::new(format!("{:.0} pt", current_size)).font(FontId::proportional(10.5)).color(t.text_dim));
-                if ui.button("A+").on_hover_text(crate::i18n::tr(lang, "Increase font size")).clicked() {
+                ui.label(ui_label(format!("{:.0} pt", current_size), t.text_dim));
+                if secondary_button(ui, "A+", crate::i18n::tr(lang, "Increase font size")).clicked() {
                     let next = (current_size + 1.0).min(72.0);
                     let _ = app.run("type.char", json!({ "attrs": { "size": next } }));
                 }
@@ -623,44 +599,44 @@ fn render_wysiwyg_rich_doc_editor(
                 ui.separator();
 
                 // Paragraph Alignment
-                if ui.button("L").on_hover_text(crate::i18n::tr(lang, "Align Left")).clicked() {
+                if icon_button(ui, "align-left", crate::i18n::tr(lang, "Align Left")).clicked() {
                     let _ = app.run("type.alignLeft", json!({}));
                 }
-                if ui.button("C").on_hover_text(crate::i18n::tr(lang, "Align Center")).clicked() {
+                if icon_button(ui, "align-center", crate::i18n::tr(lang, "Align Center")).clicked() {
                     let _ = app.run("type.alignCenter", json!({}));
                 }
-                if ui.button("R").on_hover_text(crate::i18n::tr(lang, "Align Right")).clicked() {
+                if icon_button(ui, "align-right", crate::i18n::tr(lang, "Align Right")).clicked() {
                     let _ = app.run("type.alignRight", json!({}));
                 }
-                if ui.button("J").on_hover_text(crate::i18n::tr(lang, "Justify")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(lang, "Justify"), "").clicked() {
                     let _ = app.run("type.justify", json!({}));
                 }
 
                 ui.separator();
 
                 // Lists & Page Break
-                if ui.button("• List").on_hover_text(crate::i18n::tr(lang, "Toggle Bulleted List")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(lang, "Bulleted List"), crate::i18n::tr(lang, "Toggle Bulleted List")).clicked() {
                     let _ = app.run("list.bullets", json!({}));
                 }
-                if ui.button("1. List").on_hover_text(crate::i18n::tr(lang, "Toggle Numbered List")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(lang, "Numbered List"), crate::i18n::tr(lang, "Toggle Numbered List")).clicked() {
                     let _ = app.run("list.numbers", json!({}));
                 }
-                if ui.button(crate::i18n::tr(lang, "+ Page Break")).on_hover_text(crate::i18n::tr(lang, "Insert Page Break")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(lang, "+ Page Break"), crate::i18n::tr(lang, "Insert Page Break")).clicked() {
                     let _ = app.run("text.insert", json!({ "text": "\u{000C}", "raw": true }));
                 }
 
                 ui.separator();
 
                 // Undo / Redo
-                if ui.button("↶").on_hover_text(crate::i18n::tr(lang, "Undo")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(lang, "Undo"), "").clicked() {
                     let _ = app.run("edit.undo", json!({}));
                 }
-                if ui.button("↷").on_hover_text(crate::i18n::tr(lang, "Redo")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(lang, "Redo"), "").clicked() {
                     let _ = app.run("edit.redo", json!({}));
                 }
 
                 #[cfg(not(target_arch = "wasm32"))]
-                if ui.button(crate::i18n::tr(lang, "Import .rtf…")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(lang, "Import .rtf…"), "").clicked() {
                     let cb_ctx = ctx.clone();
                     let is_en = *editing_en;
                     let _ = app.ask_open("place", crate::app::file_dialogs::Bound::App, move |app, path| {
@@ -974,19 +950,14 @@ fn render_table_sheet_editor(
     table.title_en = sheet.title_en.clone();
 
     // Toolbar: rows, columns, header grouping, TSV paste, CSV import
-    egui::Frame::NONE
-        .fill(t.panel)
-        .stroke(Stroke::new(1.0, t.field_border))
-        .corner_radius(CornerRadius::same(t.radius))
-        .inner_margin(Margin::symmetric(8, 5))
-        .show(ui, |ui| {
+    toolbar_frame(t).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui.button(format!("+ {}", crate::i18n::tr(lang, "Row"))).clicked() {
+                if secondary_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Row")), "Add Row").clicked() {
                     let cols = table.column_count().max(1);
                     table.rows.push(vec![String::new(); cols]);
                     changed = true;
                 }
-                if ui.button(format!("+ {}", crate::i18n::tr(lang, "Column"))).clicked() {
+                if secondary_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Column")), "Add Column").clicked() {
                     let next_n = table.column_count() + 1;
                     table.header_tree.push(ColumnNode { label_id: format!("Kolom {next_n}"), label_en: None, children: Vec::new() });
                     let cols = table.column_count();
@@ -995,21 +966,21 @@ fn render_table_sheet_editor(
                     }
                     changed = true;
                 }
-                if table.header_tree.len() >= 2 && ui.button(crate::i18n::tr(lang, "Group Last 2 Headers")).clicked() {
+                if table.header_tree.len() >= 2 && secondary_button(ui, crate::i18n::tr(lang, "Group Last 2 Headers"), "Group Last 2 Headers").clicked() {
                     let len = table.header_tree.len();
                     if table.group_columns(len - 2, len - 1, "Grup".into(), Some("Group".into())).is_ok() {
                         changed = true;
                     }
                 }
                 if let Some(g_idx) = table.header_tree.iter().position(|n| !n.children.is_empty())
-                    && ui.button(crate::i18n::tr(lang, "Ungroup")).clicked()
+                    && secondary_button(ui, crate::i18n::tr(lang, "Ungroup"), "Ungroup").clicked()
                     && table.ungroup_column(g_idx).is_ok()
                 {
                     changed = true;
                 }
 
                 ui.separator();
-                ui.label(RichText::new(crate::i18n::tr(lang, "Footer rows:")).font(FontId::proportional(10.5)).color(t.text_dim));
+                ui.label(ui_label(crate::i18n::tr(lang, "Footer rows:"), t.text_dim));
                 if ui.add(egui::DragValue::new(&mut table.footer_row_count).range(0..=5)).changed() {
                     changed = true;
                 }
@@ -1018,7 +989,7 @@ fn render_table_sheet_editor(
                 let paste_id = egui::Id::unique(("wb_tbl_paste", &sheet.id));
                 let mut paste_buf = ui.ctx().data(|d| d.get_temp::<String>(paste_id)).unwrap_or_default();
                 ui.add(egui::TextEdit::singleline(&mut paste_buf).desired_width(210.0).hint_text(crate::i18n::tr(lang, "Paste TSV from Excel/Sheets...")));
-                if ui.button(crate::i18n::tr(lang, "Apply Paste")).clicked() && !paste_buf.trim().is_empty() {
+                if secondary_button(ui, crate::i18n::tr(lang, "Apply Paste"), "").clicked() && !paste_buf.trim().is_empty() {
                     table.from_tsv_paste(&paste_buf);
                     paste_buf.clear();
                     changed = true;
@@ -1026,7 +997,7 @@ fn render_table_sheet_editor(
                 ui.ctx().data_mut(|d| d.insert_temp(paste_id, paste_buf));
 
                 #[cfg(not(target_arch = "wasm32"))]
-                if ui.button(crate::i18n::tr(lang, "Import CSV…")).clicked() {
+                if secondary_button(ui, crate::i18n::tr(lang, "Import CSV…"), "").clicked() {
                     let cb_ctx = ui.ctx().clone();
                     let _ = app.ask_open("dataMerge", crate::app::file_dialogs::Bound::App, move |_app, path| {
                         let mut st = super::workspace::get_state(&cb_ctx);
@@ -1112,7 +1083,7 @@ fn render_table_sheet_editor(
                             }
                         });
                     }
-                    if ui.button("×").clicked() {
+                    if close_button(ui, crate::i18n::tr(lang, "Delete Row")).clicked() {
                         remove_row = Some(r_idx);
                     }
                 });
@@ -1126,7 +1097,7 @@ fn render_table_sheet_editor(
         ui.separator();
         ui.horizontal(|ui| {
             ui.label(RichText::new(crate::i18n::tr(lang, "Notes & Source (Sumber / Catatan):")).font(semibold(10.5)).color(t.text_dim));
-            if ui.button(crate::i18n::tr(lang, "+ Note")).clicked() {
+            if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Add Note"), "", 0.0, 24.0, false, true).clicked() {
                 table.notes.push(TableNoteItem { kind: "Sumber".into(), text_id: String::new(), text_en: None });
                 changed = true;
             }
@@ -1141,7 +1112,7 @@ fn render_table_sheet_editor(
                     if ui.add(egui::TextEdit::singleline(&mut note.text_id).desired_width(360.0)).changed() {
                         changed = true;
                     }
-                    if ui.button("×").clicked() {
+                    if close_button(ui, crate::i18n::tr(lang, "Delete Note")).clicked() {
                         remove_note = Some(n_idx);
                     }
                 });
@@ -1175,14 +1146,9 @@ fn render_chart_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
     chart.title_id = sheet.title_id.clone();
     chart.title_en = sheet.title_en.clone();
 
-    egui::Frame::NONE
-        .fill(t.panel)
-        .stroke(Stroke::new(1.0, t.field_border))
-        .corner_radius(CornerRadius::same(t.radius))
-        .inner_margin(Margin::symmetric(8, 5))
-        .show(ui, |ui| {
+    toolbar_frame(t).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(crate::i18n::tr(lang, "Archetype:")).font(semibold(10.5)).color(t.text_dim));
+                ui.label(ui_label(crate::i18n::tr(lang, "Archetype:"), t.text_dim));
                 crate::widgets::ComboBox::from_id_salt(("wb_chart_arch", &sheet.id)).selected_text(&chart.archetype).width(130.0).show_ui(ui, |ui| {
                     for arch in ["bar", "line", "pie", "grouped_bar", "stacked_bar", "area", "map"] {
                         if ui.selectable_label(chart.archetype == arch, arch).clicked() {
@@ -1193,7 +1159,7 @@ fn render_chart_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
                 });
 
                 ui.separator();
-                if ui.button(format!("+ {}", crate::i18n::tr(lang, "Category"))).clicked() {
+                if secondary_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Category")), "Add Category").clicked() {
                     let idx = chart.categories.len() + 1;
                     chart.categories.push(format!("Item {idx}"));
                     for s in &mut chart.series {
@@ -1201,7 +1167,7 @@ fn render_chart_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
                     }
                     changed = true;
                 }
-                if ui.button(format!("+ {}", crate::i18n::tr(lang, "Series"))).clicked() {
+                if secondary_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Series")), "Add Series").clicked() {
                     let idx = chart.series.len() + 1;
                     let len = chart.categories.len();
                     chart.series.push(pubgen_core::ChartSeries { name: format!("Seri {idx}"), values: vec![0.0; len] });
@@ -1215,7 +1181,7 @@ fn render_chart_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
     ScrollArea::both().id_salt(("wb_chart_grid", &sheet.id)).show(ui, |ui| {
         // Series header row
         ui.horizontal(|ui| {
-            ui.add_sized([120.0, 22.0], egui::Label::new(RichText::new("Kategori").font(semibold(10.5)).color(t.text_dim)));
+            ui.add_sized([120.0, 22.0], egui::Label::new(ui_label(crate::i18n::tr(lang, "Category"), t.text_dim)));
             for (s_idx, s) in chart.series.iter_mut().enumerate() {
                 ui.push_id(("wb_cs_hdr", s_idx), |ui| {
                     if ui.add_sized([110.0, 22.0], egui::TextEdit::singleline(&mut s.name)).changed() {
@@ -1259,7 +1225,7 @@ fn render_chart_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
                             }
                         });
                     }
-                    if ui.button("×").clicked() {
+                    if close_button(ui, crate::i18n::tr(lang, "Delete Category")).clicked() {
                         remove_cat = Some(c_idx);
                     }
                 });
@@ -1289,11 +1255,7 @@ fn render_cover_meta_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &To
     let mut new_key = ui.ctx().data(|d| d.get_temp::<String>(new_key_id)).unwrap_or_default();
 
     ScrollArea::vertical().id_salt("wb_cover_kv_scroll").show(ui, |ui| {
-        ui.label(
-            RichText::new(crate::i18n::tr(lang, "Publication Cover & Metadata Key-Value Sheet (replaces the Cover XLSX worksheet):"))
-                .font(FontId::proportional(11.0))
-                .color(t.text_dim),
-        );
+        ui.label(ui_label(crate::i18n::tr(lang, "Publication Cover & Metadata Key-Value Sheet (replaces the Cover XLSX worksheet):"), t.text_dim));
         ui.add_space(6.0);
 
         let keys: Vec<String> = sheet.meta_kv.keys().cloned().collect();
@@ -1302,11 +1264,11 @@ fn render_cover_meta_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &To
             if let Some(val) = sheet.meta_kv.get_mut(&k) {
                 ui.push_id(("wb_kv", &k), |ui| {
                     ui.horizontal(|ui| {
-                        ui.add_sized([150.0, 22.0], egui::Label::new(RichText::new(&k).font(semibold(11.0)).color(t.text_strong)));
+                        ui.add_sized([150.0, 22.0], egui::Label::new(ui_label(&k, t.text_strong)));
                         if ui.add_sized([360.0, 22.0], egui::TextEdit::singleline(val)).changed() {
                             changed = true;
                         }
-                        if ui.button("×").clicked() {
+                        if close_button(ui, crate::i18n::tr(lang, "Delete Field")).clicked() {
                             remove_key = Some(k.clone());
                         }
                     });
@@ -1321,7 +1283,7 @@ fn render_cover_meta_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &To
         ui.separator();
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut new_key).desired_width(150.0).hint_text(crate::i18n::tr(lang, "new_key (e.g. catalogue)")));
-            if ui.button(format!("+ {}", crate::i18n::tr(lang, "Add Key"))).clicked() && !new_key.trim().is_empty() {
+            if secondary_button(ui, &format!("+ {}", crate::i18n::tr(lang, "Add Key")), "").clicked() && !new_key.trim().is_empty() {
                 sheet.meta_kv.entry(new_key.trim().to_string()).or_default();
                 new_key.clear();
                 changed = true;
@@ -1358,10 +1320,10 @@ fn sheet_badge(kind: SheetKind, t: &Tokens) -> (&'static str, Color32) {
 
 fn sheet_short_icon(kind: SheetKind, t: &Tokens) -> (&'static str, Color32) {
     match kind {
-        SheetKind::CoverMeta => ("📕", t.text_strong),
-        SheetKind::Table => ("📊", t.text),
-        SheetKind::Chart => ("📈", t.success),
-        SheetKind::RichDoc => ("📝", t.accent),
+        SheetKind::CoverMeta => ("panel-book", t.text_strong),
+        SheetKind::Table => ("table", t.text),
+        SheetKind::Chart => ("chart", t.success),
+        SheetKind::RichDoc => ("rich-doc", t.accent),
     }
 }
 

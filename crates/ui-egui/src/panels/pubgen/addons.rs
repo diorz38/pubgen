@@ -316,11 +316,11 @@ fn show_market_preview_popup(
                 if gallery.len() > 1 {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::tr(lang, "← Prev")).clicked() {
+                        if crate::icons::button(ui, "chevron-left", 24.0, false, crate::i18n::tr(lang, "Previous preview")).clicked() {
                             slide_idx = if slide_idx == 0 { gallery.len() - 1 } else { slide_idx - 1 };
                         }
                         ui.label(egui::RichText::new(format!("{} / {}", slide_idx + 1, gallery.len())).size(11.0).color(t.text_dim));
-                        if ui.button(crate::i18n::tr(lang, "Next →")).clicked() {
+                        if crate::icons::button(ui, "chevron-right", 24.0, false, crate::i18n::tr(lang, "Next preview")).clicked() {
                             slide_idx = (slide_idx + 1) % gallery.len();
                         }
                     });
@@ -384,7 +384,7 @@ fn show_market_preview_popup(
                 if entry.is_paid() {
                     let lbl = entry.price_label.as_deref().unwrap_or(crate::i18n::tr(lang, "Buy"));
                     if let Some(ref url) = entry.buy_url
-                        && ui.button(egui::RichText::new(lbl).size(12.0).strong()).clicked()
+                        && crate::widgets::action_button(ui, lbl, "", 0.0, 26.0, true, true).clicked()
                     {
                         ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
                     } else if entry.buy_url.is_none() {
@@ -397,9 +397,6 @@ fn show_market_preview_popup(
                         }
                         MarketStatus::UpToDate => {
                             ui.label(egui::RichText::new(crate::i18n::tr(lang, "✓ Installed")).size(12.0).strong().color(t.success));
-                            if ui.button(crate::i18n::tr(lang, "Remove")).clicked() {
-                                actions.remove_id = Some(entry.id.clone());
-                            }
                         }
                         MarketStatus::UpdateAvailable { ref installed, ref latest } => {
                             let lbl = if is_downloading {
@@ -407,42 +404,23 @@ fn show_market_preview_popup(
                             } else {
                                 crate::i18n::tr(lang, "Update ({installed} → {latest})").replace("{installed}", installed).replace("{latest}", latest)
                             };
-                            if ui
-                                .add_enabled(
-                                    downloading_id.is_none(),
-                                    egui::Button::new(egui::RichText::new(lbl).size(12.0).strong().color(egui::Color32::WHITE)).fill(t.accent),
-                                )
-                                .clicked()
-                            {
+                            if crate::widgets::action_button(ui, &lbl, "", 0.0, 26.0, true, downloading_id.is_none()).clicked() {
                                 actions.install = Some(entry.clone());
-                            }
-                            if ui.button(crate::i18n::tr(lang, "Remove")).clicked() {
-                                actions.remove_id = Some(entry.id.clone());
                             }
                         }
                         MarketStatus::NotInstalled => {
                             let lbl = if is_downloading { crate::i18n::tr(lang, "Downloading…") } else { crate::i18n::tr(lang, "Install") };
-                            if ui
-                                .add_enabled(
-                                    downloading_id.is_none(),
-                                    egui::Button::new(egui::RichText::new(lbl).size(12.0).strong().color(egui::Color32::WHITE)).fill(t.accent),
-                                )
-                                .clicked()
-                            {
+                            if crate::widgets::action_button(ui, lbl, "", 0.0, 26.0, true, downloading_id.is_none()).clicked() {
                                 actions.install = Some(entry.clone());
                             }
                         }
                     }
-                    if ui
-                        .add_enabled(downloading_id.is_none() && entry.download_url.is_some(), egui::Button::new(crate::i18n::tr(lang, "Download (.pgsaddon)")))
-                        .on_hover_text(crate::i18n::tr(lang, "Save the .pgsaddon package file to disk"))
-                        .clicked()
-                    {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Download (.pgsaddon)"), crate::i18n::tr(lang, "Save the .pgsaddon package file to disk"), 0.0, 26.0, false, downloading_id.is_none() && entry.download_url.is_some()).clicked() {
                         actions.download = Some(entry.clone());
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(crate::i18n::tr(lang, "Close")).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Close"), "", 0.0, 26.0, false, true).clicked() {
                         actions.close = true;
                     }
                 });
@@ -1030,14 +1008,14 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
         .default_size([460.0, 320.0])
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                if ui.button(crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…"), "", 0.0, 24.0, false, true).clicked() {
                     should_install = true;
                 }
-                if ui.button(crate::i18n::tr(&lang, "Refresh")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Refresh"), "", 0.0, 24.0, false, true).clicked() {
                     should_reload = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(crate::i18n::tr(&lang, "Close")).clicked() {
+                    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Close"), "", 0.0, 24.0, false, true).clicked() {
                         close = true;
                     }
                 });
@@ -1046,7 +1024,7 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
                 ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Folder: {folder}").replace("{folder}", &dir.display().to_string())).size(10.0).color(t.text_dim));
             }
             if let Some((msg, ok)) = &st.addons_status {
-                let col = if *ok { t.success } else { egui::Color32::from_rgb(220, 80, 80) };
+                let col = if *ok { t.success } else { t.danger };
                 ui.label(egui::RichText::new(msg).size(10.5).color(col));
             }
             ui.separator();
@@ -1070,7 +1048,7 @@ pub fn dialog_addons_ui(app: &mut DesignApp, ctx: &egui::Context, st: &mut super
                                 ui.label(egui::RichText::new(crate::i18n::tr(&lang, "{name} v{version}").replace("{name}", &addon.manifest.name).replace("{version}", &addon.manifest.version)).strong());
                                 ui.label(egui::RichText::new(crate::i18n::tr(&lang, "({id})").replace("{id}", &addon.manifest.id)).size(10.0).color(t.text_dim));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button(crate::i18n::tr(&lang, "Remove")).clicked() {
+                                    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Remove"), "", 0.0, 24.0, false, true).clicked() {
                                         remove_id = Some(addon.manifest.id.clone());
                                     }
                                 });
@@ -1232,12 +1210,7 @@ fn show_market_updates_banner(ui: &mut egui::Ui, count: usize, can_update: bool,
             ui.horizontal(|ui| {
                 ui.label(egui::RichText::new(crate::i18n::tr(lang, "{count} update(s) available").replace("{count}", &count.to_string())).size(12.0).strong().color(t.text_strong));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    clicked = ui
-                        .add_enabled(
-                            can_update,
-                            egui::Button::new(egui::RichText::new(crate::i18n::tr(lang, "Update All")).size(11.5).strong().color(egui::Color32::WHITE)).fill(t.accent),
-                        )
-                        .clicked();
+                    clicked = crate::widgets::action_button(ui, crate::i18n::tr(lang, "Update All"), "", 0.0, 24.0, true, can_update).clicked();
                 });
             });
         });
@@ -1264,20 +1237,20 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
     egui::Frame::NONE.fill(t.pasteboard).inner_margin(egui::Margin::symmetric(28, 22)).show(ui, |ui| {
         // Header bar
         ui.horizontal(|ui| {
-            if ui.button(crate::i18n::tr(&lang, "← Home")).clicked() {
+            if crate::icons::button(ui, "home", 24.0, false, crate::i18n::tr(&lang, "Home")).clicked() {
                 ws.view = super::workspace::OrchestratorView::Home;
             }
-            if !ws.cards.is_empty() && ui.button(crate::i18n::tr(&lang, "Open Studio")).clicked() {
+            if !ws.cards.is_empty() && crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Open Studio"), "", 0.0, 24.0, false, true).clicked() {
                 ws.view = super::workspace::OrchestratorView::Studio;
             }
             ui.add_space(10.0);
             ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Add-ons & Market")).size(20.0).strong().color(t.text_strong));
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(crate::i18n::tr(&lang, "Refresh")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Refresh"), "", 0.0, 24.0, false, true).clicked() {
                     should_reload = true;
                 }
-                if ui.button(crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…")).clicked() {
+                if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…"), "", 0.0, 24.0, false, true).clicked() {
                     should_install = true;
                 }
             });
@@ -1288,7 +1261,7 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
             ui.label(egui::RichText::new(crate::i18n::tr(&lang, "Add-ons folder: {folder}").replace("{folder}", &dir.display().to_string())).size(10.5).color(t.text_dim));
         }
         if let Some((msg, ok)) = &status {
-            let col = if *ok { t.success } else { egui::Color32::from_rgb(220, 80, 80) };
+            let col = if *ok { t.success } else { t.danger };
             ui.label(egui::RichText::new(msg).size(11.0).color(col));
         }
 
@@ -1344,7 +1317,7 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                             .color(t.text_dim),
                         );
                         ui.add_space(8.0);
-                        if ui.button(crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…")).clicked() {
+                        if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Install Add-on (.pgsaddon)…"), "", 0.0, 24.0, false, true).clicked() {
                             should_install = true;
                         }
                     });
@@ -1356,7 +1329,7 @@ pub fn show_addons_page(app: &mut DesignApp, ui: &mut egui::Ui, ws: &mut super::
                                 ui.label(egui::RichText::new(crate::i18n::tr(&lang, "{name} v{version}").replace("{name}", &addon.manifest.name).replace("{version}", &addon.manifest.version)).size(13.0).strong());
                                 ui.label(egui::RichText::new(crate::i18n::tr(&lang, "({id})").replace("{id}", &addon.manifest.id)).size(10.5).color(t.text_dim));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.button(crate::i18n::tr(&lang, "Remove")).clicked() {
+                                    if crate::widgets::action_button(ui, crate::i18n::tr(&lang, "Remove"), "", 0.0, 24.0, false, true).clicked() {
                                         remove_id = Some(addon.manifest.id.clone());
                                     }
                                 });
@@ -1619,13 +1592,10 @@ fn show_addons_market_tab(
                         });
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(egui::RichText::new(crate::i18n::tr(lang, "Local .pgsaddon…")).size(11.5)).clicked() {
+                        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Local .pgsaddon…"), "", 0.0, 24.0, false, true).clicked() {
                             *tab_actions.should_install = true;
                         }
-                        if ui
-                            .add_enabled(!loading, egui::Button::new(egui::RichText::new(if loading { crate::i18n::tr(lang, "Refreshing…") } else { crate::i18n::tr(lang, "Refresh") }).size(11.5)))
-                            .clicked()
-                        {
+                        if crate::widgets::action_button(ui, crate::i18n::tr(lang, if loading { "Refreshing…" } else { "Refresh" }), "", 0.0, 24.0, false, !loading).clicked() {
                             refresh_market = true;
                         }
                     });
@@ -1637,9 +1607,9 @@ fn show_addons_market_tab(
                         ui.label(
                             egui::RichText::new(crate::i18n::tr(lang, "Could not refresh registry (showing cached list): {err}").replace("{err}", err))
                                 .size(11.5)
-                                .color(egui::Color32::from_rgb(220, 140, 60)),
+                                .color(t.warning),
                         );
-                        if !loading && ui.small_button(crate::i18n::tr(lang, "Retry")).clicked() {
+                        if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Retry"), "", 0.0, 24.0, false, !loading).clicked() {
                             refresh_market = true;
                         }
                     });
@@ -1776,13 +1746,7 @@ fn show_addons_market_tab(
                                                     if entry.is_paid() {
                                                         let lbl = entry.price_label.as_deref().unwrap_or(crate::i18n::tr(lang, "Buy"));
                                                         if let Some(ref url) = entry.buy_url
-                                                            && ui
-                                                                .add_sized(
-                                                                    [main_w, 26.0],
-                                                                    egui::Button::new(egui::RichText::new(lbl).size(11.5).strong().color(egui::Color32::WHITE))
-                                                                        .fill(t.accent),
-                                                                )
-                                                                .clicked()
+                                                            && crate::widgets::action_button(ui, lbl, "", main_w, 26.0, true, true).clicked()
                                                         {
                                                             ctx.open_url(egui::OpenUrl::new_tab(url.clone()));
                                                         } else if entry.buy_url.is_none() {
@@ -1808,29 +1772,13 @@ fn show_addons_market_tab(
                                                                 } else {
                                                                     crate::i18n::tr(lang, "Update {latest}").replace("{latest}", latest)
                                                                 };
-                                                                if ui
-                                                                    .add_enabled(
-                                                                        downloading_id.is_none(),
-                                                                        egui::Button::new(egui::RichText::new(lbl).size(11.5).strong().color(egui::Color32::WHITE))
-                                                                            .fill(t.accent)
-                                                                            .min_size(egui::vec2(main_w, 26.0)),
-                                                                    )
-                                                                    .clicked()
-                                                                {
+                                                                if crate::widgets::action_button(ui, &lbl, "", main_w, 26.0, true, downloading_id.is_none()).clicked() {
                                                                     install_entry = Some(entry.clone());
                                                                 }
                                                             }
                                                             MarketStatus::NotInstalled => {
                                                                 let lbl = if is_downloading { crate::i18n::tr(lang, "Downloading…") } else { crate::i18n::tr(lang, "Install") };
-                                                                if ui
-                                                                    .add_enabled(
-                                                                        downloading_id.is_none(),
-                                                                        egui::Button::new(egui::RichText::new(lbl).size(11.5).strong().color(egui::Color32::WHITE))
-                                                                            .fill(t.accent)
-                                                                            .min_size(egui::vec2(main_w, 26.0)),
-                                                                    )
-                                                                    .clicked()
-                                                                {
+                                                                if crate::widgets::action_button(ui, lbl, "", main_w, 26.0, true, downloading_id.is_none()).clicked() {
                                                                     install_entry = Some(entry.clone());
                                                                 }
                                                             }
@@ -1838,16 +1786,15 @@ fn show_addons_market_tab(
                                                     }
                                                     if !entry.is_paid() && entry.download_url.is_some()
                                                         && ui
-                                                            .add_enabled(
-                                                                downloading_id.is_none(),
-                                                                egui::Button::new(egui::RichText::new(crate::i18n::tr(lang, "⬇")).size(12.0)).min_size(egui::vec2(30.0, 26.0)),
-                                                            )
-                                                            .on_hover_text(crate::i18n::tr(lang, "Download .pgsaddon file"))
+                                                            .add_enabled_ui(downloading_id.is_none(), |ui| {
+                                                                crate::icons::button(ui, "download", 26.0, false, crate::i18n::tr(lang, "Download .pgsaddon file"))
+                                                            })
+                                                            .inner
                                                             .clicked()
                                                     {
                                                         *tab_actions.download_entry = Some(entry.clone());
                                                     }
-                                                    if ui.add_sized([preview_w, 26.0], egui::Button::new(egui::RichText::new(crate::i18n::tr(lang, "Preview")).size(11.0))).clicked() {
+                                                    if crate::widgets::action_button(ui, crate::i18n::tr(lang, "Preview"), "", preview_w, 26.0, false, true).clicked() {
                                                         preview_entry_id = Some(entry.id.clone());
                                                     }
                                                 });

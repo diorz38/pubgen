@@ -377,10 +377,10 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
     let t = Tokens::get(ui.ctx());
     ui.label(RichText::new("Cover Templates (.designcraft) & Asset Mapping").size(14.0).strong().color(t.text_strong));
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Generate Clean Starter Cover").clicked() {
+        if crate::widgets::action_button(ui, "Generate Clean Starter Cover", "", 0.0, 24.0, false, true).clicked() {
             draft.generate_starter_cover_in_dir();
         }
-        if ui.button("Import .designcraft Template...").clicked() {
+        if crate::widgets::action_button(ui, "Import .designcraft Template...", "", 0.0, 24.0, false, true).clicked() {
             let shared_ref = Arc::clone(shared);
             let _ = app.ask_open("designcraft", Bound::App, move |_app, path| {
                 if let Ok(mut guard) = shared_ref.lock() {
@@ -389,7 +389,7 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
                 Ok(serde_json::Value::Null)
             });
         }
-        if ui.button("Import GeoJSON Map...").clicked() {
+        if crate::widgets::action_button(ui, "Import GeoJSON Map...", "", 0.0, 24.0, false, true).clicked() {
             let shared_ref = Arc::clone(shared);
             let _ = app.ask_open("geojson", Bound::App, move |_app, path| {
                 if let Ok(mut guard) = shared_ref.lock() {
@@ -409,7 +409,7 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
             ui.horizontal(|ui| {
                 ui.label(RichText::new(name).strong());
                 ui.label(RichText::new(path.display().to_string()).color(t.text_dim));
-                if ui.button("Edit in DesignCraft").clicked() {
+                if crate::widgets::action_button(ui, "Edit in DesignCraft", "", 0.0, 24.0, false, true).clicked() {
                     edit_in_dc = Some(path.clone());
                 }
             });
@@ -447,7 +447,7 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
             if ui.checkbox(&mut slot.required, "Required").changed() {
                 draft.dirty = true;
             }
-            if ui.button("Remove").clicked() {
+            if crate::widgets::action_button(ui, "Remove", "", 0.0, 24.0, false, true).clicked() {
                 remove_slot = Some(idx);
             }
         });
@@ -456,7 +456,7 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
         draft.extensions.slots.remove(idx);
         draft.dirty = true;
     }
-    if ui.button("+ Add Cover Slot").clicked() {
+    if crate::widgets::action_button(ui, "+ Add Cover Slot", "", 0.0, 24.0, false, true).clicked() {
         draft.extensions.slots.push(SlotSpec { name: "subtitle".into(), budget: Some(140), required: false });
         draft.dirty = true;
     }
@@ -473,7 +473,7 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
             color_field(ui, "Primary", &mut theme.primary, &mut draft.dirty);
             color_field(ui, "Accent", &mut theme.accent, &mut draft.dirty);
             color_field(ui, "Dark", &mut theme.dark, &mut draft.dirty);
-            if ui.button("Remove").clicked() {
+            if crate::widgets::action_button(ui, "Remove", "", 0.0, 24.0, false, true).clicked() {
                 remove_theme = Some(idx);
             }
         });
@@ -482,7 +482,7 @@ pub fn show_templates_themes_tab(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<
         draft.themes.remove(idx);
         draft.dirty = true;
     }
-    if ui.button("+ Add Color Theme").clicked() {
+    if crate::widgets::action_button(ui, "+ Add Color Theme", "", 0.0, 24.0, false, true).clicked() {
         draft.themes.push(AddonThemePreset {
             name: format!("Theme {}", draft.themes.len() + 1),
             primary: "#005596".into(),
@@ -558,7 +558,7 @@ pub fn show_content_glossary_tab(ui: &mut Ui, draft: &mut AddonDraft) {
         ui.label(RichText::new("Live Regex Tester — Sheet Name:").strong());
         ui.add(egui::TextEdit::singleline(&mut draft.test_sheet_name).desired_width(140.0));
         match draft.test_sheet_routing() {
-            Ok(matched) => ui.colored_label(Color32::from_rgb(34, 197, 94), format!("-> {matched}")),
+            Ok(matched) => ui.colored_label(t.success, format!("-> {matched}")),
             Err(err) => ui.colored_label(t.danger, err),
         };
     });
@@ -599,7 +599,7 @@ pub fn show_content_glossary_tab(ui: &mut Ui, draft: &mut AddonDraft) {
             if ui.add(egui::TextEdit::singleline(&mut entry.target).desired_width(200.0)).changed() {
                 draft.dirty = true;
             }
-            if ui.button("Remove").clicked() {
+            if crate::widgets::action_button(ui, "Remove", "", 0.0, 24.0, false, true).clicked() {
                 remove_glossary = Some(idx);
             }
         });
@@ -608,7 +608,7 @@ pub fn show_content_glossary_tab(ui: &mut Ui, draft: &mut AddonDraft) {
         draft.glossary_entries.remove(idx);
         draft.dirty = true;
     }
-    if ui.button("+ Add Glossary Term").clicked() {
+    if crate::widgets::action_button(ui, "+ Add Glossary Term", "", 0.0, 24.0, false, true).clicked() {
         draft.glossary_entries.push(GlossaryEntry { source: String::new(), target: String::new() });
         if draft.manifest.glossary.is_none() {
             draft.manifest.glossary = Some("glossary.json".into());
@@ -620,10 +620,10 @@ pub fn show_content_glossary_tab(ui: &mut Ui, draft: &mut AddonDraft) {
     ui.separator();
     ui.label(RichText::new("AI Presets (Non-Secret Only — Never Embed API Keys)").size(13.0).strong().color(t.text_strong));
     ui.horizontal(|ui| {
-        if ui.button("+ Add AI Endpoint Preset").clicked() {
+        if crate::widgets::action_button(ui, "+ Add AI Endpoint Preset", "", 0.0, 24.0, false, true).clicked() {
             draft.add_default_ai_provider();
         }
-        if ui.button("+ Add AI Cover Prompt Preset").clicked() {
+        if crate::widgets::action_button(ui, "+ Add AI Cover Prompt Preset", "", 0.0, 24.0, false, true).clicked() {
             draft.add_default_cover_preset();
         }
     });

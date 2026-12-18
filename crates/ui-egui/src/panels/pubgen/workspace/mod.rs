@@ -1106,7 +1106,7 @@ use card_modal::{auto_detect_chart_columns, build_chart_sheet_csv, chart_linked_
 #[cfg(test)]
 use compile_modals::{generate_from_workspace, next_guard_action, resolve_outputs_dir_from_candidates, resolve_project_outputs_dir};
 use compile_modals::{
-    custom_styled_button, execute_compile, poll_translate_job, render_compile_progress_modal, render_guard_dialog, render_translate_guard_dialog,
+    execute_compile, poll_translate_job, render_compile_progress_modal, render_guard_dialog, render_translate_guard_dialog,
     start_translate_stage,
 };
 #[cfg(test)]

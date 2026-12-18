@@ -83,9 +83,7 @@ fn paint_dock_tab_label(ui: &Ui, rect: Rect, galley: std::sync::Arc<egui::Galley
 const HOME_TITLE: f32 = 24.0;
 const HOME_SECTION: f32 = 15.0;
 const HOME_BODY: f32 = 15.0;
-const HOME_BUTTON: f32 = 14.0;
 const HOME_TILE_RADIUS: f32 = 10.0;
-const HOME_PILL_RADIUS: f32 = 16.0;
 
 /// The width the expanded right dock opens at, and the range the divider may drag it to.
 pub(super) fn default_right_dock_w() -> f32 {
@@ -157,11 +155,10 @@ pub(super) fn render_host_tabs(ui: &mut Ui, t: &Tokens, lang: &str) -> Option<Ho
         let cr = Rect::from_center_size(pos2(r.min.x + 18.0, r.center().y), vec2(14.0, 14.0));
         let cresp = ui.interact(cr, ui.scope_id().with(("orchclose", index)), Sense::click());
         cresp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{close_label} {title}")));
-        ui.painter().text(
-            cr.center(),
-            Align2::CENTER_CENTER,
-            "×",
-            FontId::proportional(14.0),
+        crate::icons::paint(
+            ui.painter(),
+            Rect::from_center_size(cr.center(), vec2(12.0, 12.0)),
+            "close",
             if cresp.hovered() { t.text_strong } else { t.text_dim },
         );
 
@@ -582,35 +579,17 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     let open_label = crate::i18n::tr(lang, "Open file (.pubgen)");
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new(open_label).size(HOME_BUTTON).color(Color32::WHITE))
-                                .fill(t.accent_strong)
-                                .corner_radius(HOME_PILL_RADIUS)
-                                .min_size(vec2(0.0, 32.0)),
-                        )
-                        .clicked()
-                    {
+                    if crate::widgets::action_button(ui, open_label, "", 0.0, 32.0, true, true).clicked() {
                         trigger_host_tab_action(ui.ctx(), HostTabAction::Open);
                     }
 
                     let import_label = crate::i18n::tr(lang, "Import Manifest (XLSX)");
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new(import_label).size(HOME_BUTTON))
-                                .corner_radius(HOME_PILL_RADIUS)
-                                .min_size(vec2(0.0, 32.0)),
-                        )
-                        .clicked()
-                    {
+                    if crate::widgets::action_button(ui, import_label, "", 0.0, 32.0, false, true).clicked() {
                         trigger_host_tab_action(ui.ctx(), HostTabAction::Import);
                     }
 
                     let brs_label = crate::i18n::tr(lang, "Sample BRS");
-                    if ui
-                        .add(egui::Button::new(RichText::new(brs_label).size(HOME_BUTTON)).corner_radius(HOME_PILL_RADIUS).min_size(vec2(0.0, 32.0)))
-                        .clicked()
-                    {
+                    if crate::widgets::action_button(ui, brs_label, "", 0.0, 32.0, false, true).clicked() {
                         let sample = bundled_sample_file("brs/ntp202610.xlsx");
                         if let Some(sample) = sample {
                             trigger_host_tab_action(ui.ctx(), HostTabAction::ImportPath(sample));
@@ -622,10 +601,7 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                     }
 
                     let dda_label = crate::i18n::tr(lang, "Sample DDA");
-                    if ui
-                        .add(egui::Button::new(RichText::new(dda_label).size(HOME_BUTTON)).corner_radius(HOME_PILL_RADIUS).min_size(vec2(0.0, 32.0)))
-                        .clicked()
-                    {
+                    if crate::widgets::action_button(ui, dda_label, "", 0.0, 32.0, false, true).clicked() {
                         let sample = bundled_sample_file("SINGLE_LANG/BAB_02_2025.xlsx");
                         if let Some(sample) = sample {
                             trigger_host_tab_action(ui.ctx(), HostTabAction::ImportPath(sample));
@@ -637,27 +613,13 @@ pub fn render_orchestrator_home(_app: &mut DesignApp, ui: &mut Ui, state: &mut O
                     }
                     if !state.cards.is_empty() {
                         let studio_label = crate::i18n::tr(lang, "Open Active Studio");
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new(studio_label).size(HOME_BUTTON).color(t.success))
-                                    .corner_radius(HOME_PILL_RADIUS)
-                                    .min_size(vec2(0.0, 32.0)),
-                            )
-                            .clicked()
-                        {
+                        if crate::widgets::action_button(ui, studio_label, "", 0.0, 32.0, false, true).clicked() {
                             state.view = OrchestratorView::Studio;
                         }
                     }
 
-                    let addons_label = "Add-ons & Market";
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new(addons_label).size(HOME_BUTTON))
-                                .corner_radius(HOME_PILL_RADIUS)
-                                .min_size(vec2(0.0, 32.0)),
-                        )
-                        .clicked()
-                    {
+                    let addons_label = crate::i18n::tr(lang, "Add-ons & Market");
+                    if crate::widgets::action_button(ui, addons_label, "", 0.0, 32.0, false, true).clicked() {
                         state.view = OrchestratorView::Addons;
                     }
                 });
@@ -895,19 +857,21 @@ fn render_collapsed_dock(
     let tab_bar_height = DOCK_TAB_H;
 
     // Header strip with visible expand button
-    let expand_btn = ui
-        .add_sized(
-            [width, tab_bar_height],
-            egui::Button::new(RichText::new("«").font(semibold(12.0)).color(t.text_strong)).fill(t.tab_strip).frame(false),
-        )
-        .on_hover_text(format!("{} (Expand Panels)", crate::i18n::tr(lang, "Expand Panels")));
+    let (strip_rect, expand_btn) = ui.allocate_exact_size(vec2(width, tab_bar_height), Sense::click());
+    ui.painter().rect_filled(strip_rect, 0.0, t.tab_strip);
+    crate::icons::paint(
+        ui.painter(),
+        Rect::from_center_size(strip_rect.center(), vec2(16.0, 16.0)),
+        "double-chevron-left",
+        if expand_btn.hovered() { t.text_strong } else { t.icon },
+    );
     expand_btn.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, crate::i18n::tr(lang, "Expand Panels")));
+    let expand_btn = expand_btn.on_hover_text(crate::i18n::tr(lang, "Expand Panels"));
     if expand_btn.clicked() {
         state.right_dock_expanded = true;
     }
 
     // Border line below the header
-    let strip_rect = expand_btn.rect;
     ui.painter().line_segment([strip_rect.left_bottom(), strip_rect.right_bottom()], Stroke::new(1.0, t.border));
 
     ui.add_space(4.0);

@@ -4,7 +4,7 @@ use crate::DesignApp;
 use crate::app::file_dialogs::Bound;
 use crate::theme::Tokens;
 use crate::widgets::ComboBox;
-use egui::{Color32, RichText, ScrollArea, TextureOptions, Ui};
+use egui::{RichText, ScrollArea, TextureOptions, Ui};
 use pubgen_core::addon_authoring::CheckSeverity;
 use pubgen_core::workspace::Language;
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ pub fn show_preview_export_tab(
 ) {
     let ctx = ui.ctx().clone();
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Run Validation Check").clicked() {
+        if crate::widgets::action_button(ui, "Run Validation Check", "", 0.0, 24.0, false, true).clicked() {
             draft.run_validate();
         }
         ui.separator();
@@ -37,7 +37,7 @@ pub fn show_preview_export_tab(
             });
 
         let running = runner.is_running();
-        if ui.add_enabled(!running, egui::Button::new(if running { "Compiling Preview..." } else { "Test Compile Sample" })).clicked() {
+        if crate::widgets::action_button(ui, if running { "Compiling Preview..." } else { "Test Compile Sample" }, "", 0.0, 24.0, true, !running).clicked() {
             match draft.save_to_work_dir() {
                 Ok(dir) => {
                     if let Err(err) = runner.start(ctx.clone(), dir, draft.preview_language) {
@@ -63,13 +63,13 @@ fn show_left_column(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<Mutex<AddonDr
     ui.label(RichText::new("Validation Checklist").size(14.0).strong().color(t.text_strong));
     if let Some(ref rep) = draft.check_report {
         let banner = if rep.valid {
-            RichText::new(format!("VALID — {} [{}]", rep.addon_id, rep.kind_hint)).color(Color32::from_rgb(34, 197, 94)).strong()
+            RichText::new(format!("VALID — {} [{}]", rep.addon_id, rep.kind_hint)).color(t.success).strong()
         } else {
             RichText::new(format!("ISSUES FOUND — {}", rep.addon_id)).color(t.danger).strong()
         };
         ui.label(banner);
         for p in &rep.checks_passed {
-            ui.label(RichText::new(format!("  [PASS] {p}")).color(Color32::from_rgb(34, 197, 94)));
+            ui.label(RichText::new(format!("  [PASS] {p}")).color(t.success));
         }
         for issue in &rep.issues {
             let color = match issue.severity {
@@ -90,7 +90,7 @@ fn show_left_column(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<Mutex<AddonDr
         ui.label("Market Base URL:");
         ui.text_edit_singleline(&mut draft.market_base_url);
     });
-    if ui.button("Export .pgsaddon Archive...").clicked() {
+    if crate::widgets::action_button(ui, "Export .pgsaddon Archive...", "", 0.0, 24.0, true, true).clicked() {
         let shared_ref = Arc::clone(shared);
         let _ = app.ask_folder("Select Output Folder for .pgsaddon", Bound::App, move |_app, dir| {
             if let Ok(mut guard) = shared_ref.lock() {
@@ -104,7 +104,7 @@ fn show_left_column(app: &mut DesignApp, ui: &mut Ui, shared: &Arc<Mutex<AddonDr
         ui.add_space(4.0);
         ui.label(format!("Archive: {} ({} bytes, {} files)", pack.archive_path.display(), pack.size_bytes, pack.file_count));
         ui.label(format!("SHA-256: {}", pack.sha256));
-        if ui.button("Copy registry.json Snippet").clicked() {
+        if crate::widgets::action_button(ui, "Copy registry.json Snippet", "", 0.0, 24.0, false, true).clicked() {
             ui.ctx().copy_text(draft.registry_json_buf.clone());
             draft.status_message = "Copied registry.json snippet to clipboard.".into();
         }
@@ -155,11 +155,11 @@ fn show_right_column(ctx: &egui::Context, ui: &mut Ui, draft: &mut AddonDraft) {
     }
 
     ui.horizontal(|ui| {
-        if ui.add_enabled(draft.current_page_idx > 0, egui::Button::new("<< Prev")).clicked() {
+        if crate::icons::button(ui, "chevron-left", 24.0, false, "Previous page").clicked() && draft.current_page_idx > 0 {
             draft.current_page_idx -= 1;
         }
         ui.label(format!("Page {} of {total}", draft.current_page_idx + 1));
-        if ui.add_enabled(draft.current_page_idx + 1 < total, egui::Button::new("Next >>")).clicked() {
+        if crate::icons::button(ui, "chevron-right", 24.0, false, "Next page").clicked() && draft.current_page_idx + 1 < total {
             draft.current_page_idx += 1;
         }
     });
