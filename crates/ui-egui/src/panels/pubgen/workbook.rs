@@ -1238,8 +1238,24 @@ fn render_chart_sheet_editor(ui: &mut Ui, sheet: &mut WorkbookSheet, t: &Tokens,
                             s.values.resize(c_idx + 1, 0.0);
                         }
                         ui.push_id(("wb_cval", c_idx, s_idx), |ui| {
-                            if ui.add_sized([110.0, 22.0], egui::DragValue::new(&mut s.values[c_idx]).speed(0.5)).changed() {
-                                changed = true;
+                            let val_id = ui.scope_id().with("buf");
+                            let mut buf = ui.ctx().data(|d| d.get_temp::<String>(val_id)).unwrap_or_else(|| {
+                                let v = s.values[c_idx];
+                                if (v - v.round()).abs() < 1e-9 { format!("{}", v as i64) } else { format!("{v}") }
+                            });
+                            let resp = ui.add_sized([110.0, 22.0], egui::TextEdit::singleline(&mut buf));
+                            if resp.gained_focus() {
+                                ui.ctx().data_mut(|d| d.insert_temp(val_id, buf.clone()));
+                            }
+                            if resp.changed() {
+                                if let Ok(v) = buf.trim().replace(',', ".").parse::<f64>() {
+                                    s.values[c_idx] = v;
+                                    changed = true;
+                                }
+                                ui.ctx().data_mut(|d| d.insert_temp(val_id, buf));
+                            }
+                            if resp.lost_focus() {
+                                ui.ctx().data_mut(|d| d.remove::<String>(val_id));
                             }
                         });
                     }
