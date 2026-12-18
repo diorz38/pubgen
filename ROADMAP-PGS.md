@@ -7,6 +7,14 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-18** · **Pubgen (`feat/pgs-addons-maker-bridge`)**: **Lima test ui-egui gagal sebelum PRD dirapikan/diperbaiki**:
+  - ***Urutan menu Table (`menus/tests.rs`):*** ekspektasi test lama tidak mengenal submenu "Table Options >" yang memang ada di menu Table InDesign (`menus/tables.rs`); ditambahkan ke larik harapan, setelah "Cell Options >".
+  - ***Label Swedia (`i18n/sv.rs`):*** kunci hilang untuk `"Adjust Layout…"` (dengan elipsis) → diterjemahkan "Anpassa layout…".
+  - ***Footnote glyph (`dialogs/text_forms.rs`):*** test memakai `U+2726` (✦) yang tidak ada di set font uji; `set_missing_glyph_policy(Tofu)` seperti preseden test `panels/pubgen/workspace/tests.rs` (yang diuji ialah pemotongan `MAX_MARK_CHARS`, bukan rendernya).
+  - ***App bar sempit (`chrome/tests.rs`):*** dengan mode switch + cluster Share di 640 pt, tidak ada judul menu yang muat → overflow berupa satu "Menu" (perilaku `bar.rs`), bukan "…" plus judul; test menerima keduanya, memeriksa tidak tumpang tindih dengan kontrol workspace, dan Help ada di menu overflow.
+  - ***`searched_ui_commands` (`menus/tests.rs`, `menus/run.rs`, `panels/pubgen/addons.rs`):*** `pg_view_orch` (ganti mode studio) dan `window.pubgenPanel` (membuka panel) masuk daftar pengecualian perubahan tata letak, seperti `window.collapseToIcons`; `window.pubgenPanel` kini punya arm dispatch ke `window.panel {"panel":"pubgen"}` (sebelumnya "unknown command"); `pubgen.removeAddon` tanpa `id` (Quick Apply) membuka halaman Add-ons alih-alih galat "missing id".
+  - ***Diverifikasi:*** `cargo test -p designcraft-ui-egui --features pubgen` — 2431 lulus, 0 gagal; `cargo clippy -p designcraft-ui-egui --features pubgen --all-targets -- -D warnings` bersih; templat biner yang ditulis ulang test sudah dikembalikan (`git checkout`).
+
 - **2026-12-18** · **Pubgen (`feat/pgs-addons-maker-bridge`)**: **Verifikasi add-on `bps_brs` terpasang + presisi geometri f64**:
   - ***Pemasangan add-on:*** `bps_brs.pgsaddon` (`pgs-addons-market/addons/`) dipasang ke `%APPDATA%\DesignCraft\Addons\bps_brs` (`default_addons_dir`) — kedua test `menus::pubgen_bar::tests` BRS yang tadinya gagal kini lulus (11/11).
   - ***Root-cause test workspace BRS (`tests.rs:1448`):*** `mm_to_pt`/`page_size_pt` di `crates/pubgen-compile/src/executor.rs:23` menghitung f32 sehingga halaman badan & parent spread 595.2755737304688 ≠ templat cover f64 595.2755905511812 (Δ1.7e-5 pt > toleransi 1e-6). Kedua kini f64; cabang warisan menghitung dari `width_mm`/`height_mm`/margin via `f64::from` (cast `as f32` dihapus), `normalize_last_page_geometry` menerima nilai langsung.

@@ -408,6 +408,8 @@ fn run_ui_part1(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
         "app.headerFooterDialog" => crate::header_footer::open(app),
         "app.cellOptionsDialog" => crate::dialogs::open_cell_options(app),
         #[cfg(feature = "pubgen")]
+        "window.pubgenPanel" => run_ui(app, "window.panel", &json!({"panel": "pubgen"}))?,
+        #[cfg(feature = "pubgen")]
         "pubgen.compileProject" => crate::dock::pubgen::compile_project(app, p),
         #[cfg(feature = "pubgen")]
         "pg_view_dc" => crate::dock::pubgen::set_studio_mode_cmd(app, &json!({"mode": "designcraft"})),

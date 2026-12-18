@@ -1224,6 +1224,9 @@ mod tests {
         let mut app = kit::app(1, false);
         app.run("app.footnoteOptionsDialog", json!({})).unwrap();
         let mut h = kit::harness(app);
+        // The kittest font set lacks U+2726 (✦) a custom mark may use; the real app
+        // draws tofu for it. This test is about the MAX_MARK_CHARS truncation.
+        h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
         kit::pick(&mut h, "Style:", "Custom…");
         kit::steps(&mut h, 3);
         kit::type_into(&mut h, "Mark", 0, &"\u{2726}".repeat(designcraft_doc::MAX_MARK_CHARS + 8));

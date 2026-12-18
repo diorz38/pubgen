@@ -995,10 +995,14 @@ pub fn cmd_install_addon(app: &mut DesignApp, p: &serde_json::Value) -> Result<s
     Ok(serde_json::json!({ "dialog": "pubgenAddon", "open": true }))
 }
 
-/// Remove an installed add-on by `id` (`pubgen.removeAddon`).
+/// Remove an installed add-on by `id` (`pubgen.removeAddon`). Without an `id` (Quick Apply runs
+/// entries with no parameters) it opens the Add-ons page, where the installed add-ons are listed
+/// and picked one at a time — removing needs a target the caller names.
 pub fn cmd_remove_addon(app: &mut DesignApp, p: &serde_json::Value) -> Result<serde_json::Value, String> {
     let lang = app.ui.language.clone();
-    let id = p.get("id").and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()).ok_or("missing id")?;
+    let Some(id) = p.get("id").and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+        return cmd_manage_addons(app);
+    };
     remove_addon(id)?;
     if let Some(ctx) = app.egui_ctx.clone() {
         super::with_state(&ctx, |st| {

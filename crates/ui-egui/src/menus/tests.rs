@@ -2654,6 +2654,9 @@ fn searched_ui_commands_run_without_parameters_and_keep_preferences() {
         "app.glyphsPanel",
         "app.tablePanel",
         "window.collapseToIcons",
+        // The studio mode switch rearranges the whole window, as a view switch should.
+        "pg_view_orch",
+        "window.pubgenPanel",
     ];
     let arrangement = ["docking", "dockingHidden", "floating"];
     let mut failed = Vec::new();
@@ -2888,6 +2891,7 @@ fn the_table_menu_follows_indesigns_order() {
         "Convert Table to Text…",
         "-",
         "Cell Options >",
+        "Table Options >",
         "-",
         "Insert >",
         "Delete >",
