@@ -436,6 +436,76 @@ fn saving_a_project_overlays_the_panel_state_on_the_opened_manifest() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// Opening a `.pubgen` that carries native workbook sheets (table/chart/richdoc) restores them
+/// into the panel: the workbook sheets AND the UI card grid (`state.cards`) both come back, so
+/// the publication is not empty after a package open. The regression was that `open_project` only
+/// hydrated csv/text/assets into the ingest report and rebuilt the workbook from that — the
+/// workbook sheets from the package's embedded `workbook.json` were never synced into `state.cards`.
+///
+/// This test fails without the fix because `state.cards` stays empty after clearing the workspace
+/// and reopening a package that has native workbook sheets.
+#[test]
+fn opening_pubgen_restores_native_workbook_cards() {
+    let dir = temp_dir("pubgen-native-cards");
+    let pkg_path = dir.join("native.pubgen");
+    let ctx = egui::Context::default();
+    let mut app = app();
+    app.egui_ctx = Some(ctx.clone());
+
+    let mut orch = crate::dock::pubgen::workspace::OrchestratorWorkspaceState::default();
+    orch.meta_title = "Native Workbook Package".into();
+    let table_sheet = pubgen_core::WorkbookSheet::new_table("T1_01".into(), "Tabel 1.1".into());
+    let chart_sheet = pubgen_core::WorkbookSheet::new_chart("C1_01".into(), "Grafik 1.1".into());
+    let mut doc_sheet = pubgen_core::WorkbookSheet::new_rich_doc("R01".into(), "Ringkasan".into());
+    doc_sheet.doc_id = Some(pubgen_core::FragmentDoc {
+        story: pubgen_core::starter_story("Ringkasan", "Isi ringkasan."),
+        assets: vec![],
+    });
+    orch.workbook.sheets = vec![pubgen_core::WorkbookSheet::new_cover_meta(), table_sheet, chart_sheet, doc_sheet];
+    crate::dock::pubgen::workspace::set_state(&ctx, orch);
+
+    let res = save_package_as(&mut app, &serde_json::json!({"path": pkg_path.to_string_lossy()})).unwrap();
+    assert!(pkg_path.is_file(), "package saved: {res:?}");
+
+    // Clear workspace state completely, then reopen the package.
+    let fresh = crate::dock::pubgen::workspace::OrchestratorWorkspaceState::default();
+    crate::dock::pubgen::workspace::set_state(&ctx, fresh);
+
+    let open_res = open_project(&mut app, &serde_json::json!({"path": pkg_path.to_string_lossy()})).unwrap();
+    assert_eq!(open_res["package"], pkg_path.to_string_lossy().as_ref());
+
+    let restored = crate::dock::pubgen::workspace::get_state(&ctx);
+    // Workbook sheets restored from the package's embedded workbook.json.
+    assert!(
+        restored.workbook.sheets.iter().any(|s| s.id == "T1_01" && s.kind == pubgen_core::SheetKind::Table),
+        "table sheet restored in workbook after .pubgen open"
+    );
+    assert!(
+        restored.workbook.sheets.iter().any(|s| s.id == "C1_01" && s.kind == pubgen_core::SheetKind::Chart),
+        "chart sheet restored in workbook after .pubgen open"
+    );
+    assert!(
+        restored.workbook.sheets.iter().any(|s| s.id == "R01" && s.kind == pubgen_core::SheetKind::RichDoc),
+        "rich doc sheet restored in workbook after .pubgen open"
+    );
+    // UI card grid rebuilt from the workbook sheets (the actual regression).
+    assert!(
+        restored.cards.iter().any(|c| c.chapter_id.eq_ignore_ascii_case("T1_01") && c.kind == crate::dock::pubgen::workspace::CardKind::Table),
+        "table card restored in UI card grid: {:?}",
+        restored.cards.iter().map(|c| (&c.chapter_id, c.kind)).collect::<Vec<_>>()
+    );
+    assert!(
+        restored.cards.iter().any(|c| c.chapter_id.eq_ignore_ascii_case("C1_01") && c.kind == crate::dock::pubgen::workspace::CardKind::Chart),
+        "chart card restored in UI card grid"
+    );
+    assert!(
+        restored.cards.iter().any(|c| c.chapter_id.eq_ignore_ascii_case("R01") && c.kind == crate::dock::pubgen::workspace::CardKind::Narrative),
+        "rich doc card restored in UI card grid"
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// An asset opened under both its folder path and its bare alias saves once, so a package that was
 /// opened can be saved again (the container reader refuses duplicate names).
 #[test]

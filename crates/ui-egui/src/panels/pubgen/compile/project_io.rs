@@ -188,6 +188,9 @@ pub(crate) fn open_project(app: &mut DesignApp, p: &Value) -> Result<Value, Stri
             let mut orch = crate::dock::pubgen::workspace::get_state(&ctx);
             orch.workbook = pubgen_core::Workbook::from_project_content(&opened.metadata, &opened.content);
             orch.active_workbook_sheet = 0;
+            // Rebuild UI cards from the workbook sheets so tables/charts/fragments saved in the
+            // package reappear in the card grid after a .pubgen open (workbook alone was not enough).
+            crate::dock::pubgen::workbook::sync_workbook_into_state(&mut orch);
             crate::dock::pubgen::workspace::set_state(&ctx, orch);
             ctx.request_repaint();
         }
@@ -243,6 +246,7 @@ pub(super) fn ask_for_manifest(app: &mut DesignApp) {
                 let mut orch = crate::dock::pubgen::workspace::get_state(ctx);
                 orch.workbook = pubgen_core::Workbook::from_project_content(&opened.metadata, &opened.content);
                 orch.active_workbook_sheet = 0;
+                crate::dock::pubgen::workbook::sync_workbook_into_state(&mut orch);
                 crate::dock::pubgen::workspace::set_state(ctx, orch);
                 ctx.request_repaint();
             }
