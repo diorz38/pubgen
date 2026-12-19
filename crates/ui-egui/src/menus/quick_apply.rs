@@ -318,6 +318,8 @@ const NOT_SEARCHED: &[&str] = &[
     "view.zoom",
     // Where to pin the Contextual Task Bar.
     "window.taskBarPin",
+    // Remove needs an add-on id Quick Apply can't supply.
+    "pubgen.removeAddon",
     // Shared docking commands DesignCraft doesn't provide, those that need a panel or a name,
     // and older ids that share a label with a searched docking command.
     "window.panel",

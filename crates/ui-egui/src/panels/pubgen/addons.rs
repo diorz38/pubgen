@@ -803,6 +803,7 @@ pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
         return cached.clone();
     }
     let mut out = stock_maps::list_stock_map_charts();
+    let base_len = out.len();
     for dir in addon_maps_dirs() {
         let Ok(entries) = std::fs::read_dir(dir) else { continue };
         for entry in entries.flatten() {
@@ -822,7 +823,9 @@ pub fn list_stock_map_charts_with_addons() -> Vec<StockMapEntry> {
             }
         }
     }
-    out.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    // Keep built-in maps in their shipped order so their indices stay stable; only sort
+    // appended add-on maps among themselves.
+    out[base_len..].sort_by(|a, b| a.display_name.cmp(&b.display_name));
     *guard = Some(out.clone());
     out
 }

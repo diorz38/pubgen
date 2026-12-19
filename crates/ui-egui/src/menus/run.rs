@@ -1121,6 +1121,8 @@ fn run_ui_part4(app: &mut DesignApp, id: &str, p: &Value) -> Option<Result<Value
             run_ui(app, "window.panel", &json!({"panel": panel})).unwrap_or(Ok(Value::Null))
         }
         "app.insertCurrentPageNumber" => app.run("text.insert", json!({"text": "\u{e000}", "raw": true})),
+        #[cfg(feature = "pubgen")]
+        "window.pubgenPanel" => run_ui(app, "window.panel", &json!({"panel": "pubgen"})).unwrap_or(Ok(Value::Null)),
         "app.insertEmSpace" | "app.insertEnSpace" => {
             if !menu_enabled(app, id) {
                 return Some(Err("place the insertion point in text to insert a space".into()));

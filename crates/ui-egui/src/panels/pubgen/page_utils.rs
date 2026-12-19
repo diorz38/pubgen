@@ -61,7 +61,7 @@ pub fn execute_set_page_margins(app: &mut DesignApp) -> Result<String, String> {
             (m.top, m.bottom, m.inside, m.outside)
         })
     } else {
-        (20.20, 20.0, 17.0, 17.0)
+        (20.20, 20.0, 19.0, 15.0)
     };
     let top_pt = top_mm * PT_PER_MM;
     let bottom_pt = bottom_mm * PT_PER_MM;
@@ -814,8 +814,8 @@ pub(crate) mod tests {
         const PT_PER_MM: f64 = 72.0 / 25.4;
         let expected_top = 20.20 * PT_PER_MM;
         let expected_bottom = 20.0 * PT_PER_MM;
-        let expected_inside = 17.0 * PT_PER_MM;
-        let expected_outside = 17.0 * PT_PER_MM;
+        let expected_inside = 19.0 * PT_PER_MM;
+        let expected_outside = 15.0 * PT_PER_MM;
 
         assert!((page.margins.top - expected_top).abs() < 1e-6, "Top margin mismatch: got {}, expected {}", page.margins.top, expected_top);
         assert!(

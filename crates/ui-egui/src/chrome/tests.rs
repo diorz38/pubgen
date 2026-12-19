@@ -1106,7 +1106,13 @@ fn a_narrow_window_scrolls_the_app_bar() {
         Some(help) => help,
         None => {
             // Help does not fit: it is in the overflow menu, which is the last title of the bar.
-            let more = h.query_all_by_label("…").map(|n| n.rect()).next().expect("the menus that do not fit are reached through the overflow title");
+            // The overflow title is "…" when some titles fit, else "Menu" when none fit.
+            let more = h
+                .query_all_by_label("…")
+                .chain(h.query_all_by_label("Menu"))
+                .map(|n| n.rect())
+                .next()
+                .expect("the menus that do not fit are reached through the overflow title");
             assert!(more.max.x <= share.min.x, "the overflow title ({more:?}) and the workspace controls ({share:?}) overlap");
             test_window::click_at(&mut h, more.center());
             h.run_steps(3);
