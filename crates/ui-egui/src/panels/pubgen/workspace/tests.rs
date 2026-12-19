@@ -1,4 +1,11 @@
 use super::*;
+use crate::dock::pubgen::{open_project, save_package_as};
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("dc-pubgen-workspace-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
 
 /// The dock opens at 320 px, and the divider can drag it only within
 /// [`RIGHT_DOCK_MIN_W`] and 60% of the window; collapsing gives the 38 px icon strip and no divider.
@@ -2521,4 +2528,66 @@ fn cover_style_update_applies_to_generated_pages_and_back_cover_keeps_front_desi
         last_sp.items.iter().any(|it| !it.label.contains("#slot:back_cover:")),
         "back cover must mirror front cover artwork rather than generating a blank/generic layout"
     );
+}
+
+/// End-to-end: opening a `.pubgen` that carries native workbook sheets restores table/chart/fragment
+/// cards into the workspace AND those sheets load into the generated document. Regression: `.pubgen`
+/// open used to hydrate only csv/text/assets into the ingest report, so tables/charts/fragments from
+/// the embedded workbook.json never reached `state.cards` and nothing rendered from them.
+#[test]
+fn opening_pubgen_generates_pages_from_native_workbook_sheets() {
+    let dir = temp_dir("pubgen-open-generate");
+    let pkg_path = dir.join("native.pubgen");
+    let ctx = egui::Context::default();
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    app.egui_ctx = Some(ctx.clone());
+
+    let mut orch = crate::dock::pubgen::workspace::OrchestratorWorkspaceState::default();
+    orch.meta_title = "Native Workbook Generate".into();
+    let table_sheet = pubgen_core::WorkbookSheet::new_table("T1_01".into(), "Tabel 1.1".into());
+    let chart_sheet = pubgen_core::WorkbookSheet::new_chart("C1_01".into(), "Grafik 1.1".into());
+    let mut doc_sheet = pubgen_core::WorkbookSheet::new_rich_doc("R01".into(), "Ringkasan".into());
+    doc_sheet.doc_id = Some(pubgen_core::FragmentDoc {
+        story: pubgen_core::starter_story("Ringkasan", "Isi ringkasan uji coba."),
+        assets: vec![],
+    });
+    orch.workbook.sheets = vec![
+        pubgen_core::WorkbookSheet::new_cover_meta(),
+        table_sheet,
+        chart_sheet,
+        doc_sheet,
+    ];
+    crate::dock::pubgen::workspace::set_state(&ctx, orch);
+
+    let res = save_package_as(&mut app, &serde_json::json!({"path": pkg_path.to_string_lossy()})).unwrap();
+    assert!(pkg_path.is_file(), "package saved: {res:?}");
+
+    // Clear workspace state completely, then reopen the package.
+    let fresh = crate::dock::pubgen::workspace::OrchestratorWorkspaceState::default();
+    crate::dock::pubgen::workspace::set_state(&ctx, fresh);
+
+    let open_res = open_project(&mut app, &serde_json::json!({"path": pkg_path.to_string_lossy()})).unwrap();
+    assert_eq!(open_res["package"], pkg_path.to_string_lossy().as_ref());
+
+    let restored = crate::dock::pubgen::workspace::get_state(&ctx);
+    assert!(
+        !restored.cards.is_empty(),
+        "workspace cards must be rebuilt from native workbook sheets: {:?}",
+        restored.cards.iter().map(|c| (&c.chapter_id, c.kind)).collect::<Vec<_>>()
+    );
+
+    // Generate from the restored workspace — this is where content must actually load into the
+    // panel/workbook and render into pages and stories.
+    let msg = compile_modals::generate_from_workspace(&mut app, &restored).expect("generate from reopened package");
+    let doc = &app.session.active().expect("active doc after generate").doc;
+    assert!(
+        doc.page_count() > 0,
+        "generated document must have pages from table/chart/fragment cards: {msg}"
+    );
+    assert!(
+        !doc.stories.is_empty(),
+        "generated document must have stories (content loaded into the workbook): {msg}"
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
 }
