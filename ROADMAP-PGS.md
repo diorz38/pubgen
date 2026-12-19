@@ -7,6 +7,13 @@ For upstream DesignCraft engine and core application roadmap, see [ROADMAP.md](R
 
 ## Log
 
+- **2026-12-19** · **Pubgen UI unification + Bahasa Indonesia lengkap**: Menggabungkan semua panel PubGen ke primitive desain bersama dan menyelesaikan terjemahan Bahasa Indonesia (`crates/ui-egui`).
+  - ***Primitive baru:*** `crates/ui-egui/src/panels/pubgen/kit.rs` (`toolbar_frame`, `ui_label`, `badge`, `icon_button`, `close_button`, `sheet_tab`), widget tombol `action_button`/`primary_button`/`secondary_button`, ikon bersama (close/check/table/chart/rich-doc/download/spark/warning/info/refresh), dan token tema (`warning`, `info`, `on_accent`) dengan pemeriksaan kontras.
+  - ***Migrasi:*** Orchestrator, Workbook, dialog, add-on maker, AI, chart, compile, excel, header/footer, dan panel translate dipakai primitive/token/ikon bersama.
+  - ***Bahasa Indonesia:*** memperbaiki ~30 entri berantakan dan menambah 22 kunci hilang di `crates/ui-egui/src/i18n/id.rs` → 0 hilang dari 4162 string.
+  - ***Perbaikan 6 tes lama:*** judul overflow menu bar sempit terima "…" atau "Menu" (`crates/ui-egui/src/chrome/tests.rs`); indeks peta chart tetap (`crates/ui-egui/src/panels/pubgen/addons.rs` urutkan hanya entri add-on); urutan menu Table sesuai InDesign (`crates/ui-egui/src/menus/tables.rs`); katalog Sweden `Adjust Layout…` (`crates/ui-egui/src/i18n/sv.rs`); fallback margin headless Inside 19.00 / Outside 15.00 mm (`crates/ui-egui/src/panels/pubgen/page_utils.rs`); Quick Apply buang `pubgen.removeAddon`, allowlist `pg_view_orch` & `window.pubgenPanel`, dispatch `window.pubgenPanel` (`crates/ui-egui/src/menus/quick_apply.rs`, `crates/ui-egui/src/menus/run.rs`, `crates/ui-egui/src/menus/tests.rs`).
+  - ***Diverifikasi:*** `cargo clippy -p designcraft-ui-egui --features pubgen --all-targets -- -D warnings` bersih; `cargo test -p designcraft-ui-egui --features pubgen --lib` 2432 lulus, 0 gagal, 4 diabaikan. Commit `77765f607` dan `427396445` pada branch `unify-ui` (dipush ke `origin/unify-ui`).
+
 - **2026-12-18** · **UI i18n (Bahasa Indonesia)**: Melengkapi katalog Bahasa Indonesia `crates/ui-egui` (`crates/ui-egui/src/i18n/id.rs`, kabel `id` di `crates/ui-egui/src/i18n.rs`).
   - ***Perubahan:*** Menambah terjemahan untuk key antarmuka yang sebelumnya hilang (laporan i18n: `id` 2966/4094 hilang -> 0 hilang).
   - ***Cakupan:*** Katalog UI terpusat `crates/ui-egui/src/i18n`; `apps/pubgen-studio` belum punya wiring `tr()`/i18n (string masih hardcoded) sehingga perlu pekerjaan terpisah.
