@@ -2022,7 +2022,9 @@ fn toc(
                                             }]);
                                         });
                                     } else {
-                                        let is_chap_hdr = is_chart_toc && story.text[r.clone()].split('\t').count() == 2;
+                                        let tab_count = story.text[r.clone()].split('\t').count();
+                                        let is_chap_hdr = is_chart_toc && tab_count == 2;
+                                        let has_num_col = is_chap_hdr || tab_count >= 3;
                                         story.format_chars(r.clone(), |f| {
                                             f.over.size = Some(if is_chap_hdr { 9.0 } else { 9.5 });
                                             if is_chap_hdr {
@@ -2037,23 +2039,26 @@ fn toc(
                                             });
                                         }
                                         story.format_paras(r, |p| {
-                                            p.para.left_indent = Some(52.0);
-                                            p.para.first_line_indent = Some(-52.0);
+                                            let indent = if has_num_col { 52.0 } else { 0.0 };
+                                            p.para.left_indent = Some(indent);
+                                            p.para.first_line_indent = Some(-indent);
                                             p.para.space_after = Some(4.0);
-                                            p.para.tabs = Some(vec![
-                                                designcraft_doc::TabStop {
+                                            let mut tabs = Vec::new();
+                                            if has_num_col {
+                                                tabs.push(designcraft_doc::TabStop {
                                                     position: 52.0,
                                                     align: designcraft_doc::TabAlign::Left,
                                                     leader: String::new(),
                                                     align_on: String::new(),
-                                                },
-                                                designcraft_doc::TabStop {
-                                                    position: (width - 2.0).max(100.0),
-                                                    align: designcraft_doc::TabAlign::Right,
-                                                    leader: ".".to_string(),
-                                                    align_on: String::new(),
-                                                },
-                                            ]);
+                                                });
+                                            }
+                                            tabs.push(designcraft_doc::TabStop {
+                                                position: (width - 2.0).max(100.0),
+                                                align: designcraft_doc::TabAlign::Right,
+                                                leader: ".".to_string(),
+                                                align_on: String::new(),
+                                            });
+                                            p.para.tabs = Some(tabs);
                                         });
                                     }
                                 }

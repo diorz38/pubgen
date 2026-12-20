@@ -189,23 +189,28 @@ pub fn sync_workbook_into_state(state: &mut OrchestratorWorkspaceState) -> pubge
 
         if let Some(idx) = existing_idx {
             let card = &mut state.cards[idx];
-            if !sheet.title_id.trim().is_empty() {
+            let preserve_kind = matches!(card.kind, CardKind::Toc | CardKind::Divider | CardKind::Image | CardKind::MapChart);
+            let title_is_bare_id = sheet.title_id.trim().eq_ignore_ascii_case(&sheet.id);
+            let card_has_real_title = !card.title.trim().is_empty() && !card.title.trim().eq_ignore_ascii_case(&card.chapter_id);
+            if !sheet.title_id.trim().is_empty() && !(title_is_bare_id && card_has_real_title) {
                 card.title = sheet.title_id.clone();
             }
             if let Some(en) = &sheet.title_en {
                 card.title_en = en.clone();
             }
-            if sheet.kind != SheetKind::CoverMeta {
+            if sheet.kind != SheetKind::CoverMeta && !preserve_kind {
                 card.source = source_path.clone();
             }
-            if let Some(tbl) = &sheet.table {
-                card.table_data = Some(tbl.clone());
-            }
-            if let Some(frag) = &sheet.doc_id {
-                card.fragment_doc = Some(frag.clone());
-            }
-            if let Some(theme) = &sheet.theme_override {
-                card.table_theme = theme.clone();
+            if !preserve_kind {
+                if let Some(tbl) = &sheet.table {
+                    card.table_data = Some(tbl.clone());
+                }
+                if let Some(frag) = &sheet.doc_id {
+                    card.fragment_doc = Some(frag.clone());
+                }
+                if let Some(theme) = &sheet.theme_override {
+                    card.table_theme = theme.clone();
+                }
             }
             report.updated += 1;
         } else {

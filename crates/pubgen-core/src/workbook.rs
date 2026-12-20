@@ -316,15 +316,27 @@ impl Workbook {
         let mut seen_ids = std::collections::HashSet::new();
         seen_ids.insert("cover".to_string());
 
+        let meta_card_for = |id: &str| metadata.cards.iter().find(|c| c.id.eq_ignore_ascii_case(id));
+        let title_from_meta = |id: &str, fallback: &str| -> (String, Option<String>) {
+            if let Some(c) = meta_card_for(id) {
+                let t = if !c.title.trim().is_empty() { c.title.clone() } else { fallback.to_string() };
+                let en = c.settings.get("title_en").and_then(|v| v.as_str()).map(str::to_string).filter(|s| !s.trim().is_empty());
+                (t, en)
+            } else {
+                (fallback.to_string(), None)
+            }
+        };
+
         // 1. Native v3 tables
         for (name, bytes) in &content.tables {
             let id = name.trim_end_matches(".json").to_string();
             if let Ok(tbl) = serde_json::from_slice::<TableData>(bytes)
                 && seen_ids.insert(id.to_ascii_lowercase())
             {
+                let (meta_t, meta_en) = title_from_meta(&id, &id);
                 sheets.push(WorkbookSheet {
-                    title_id: if tbl.title_id.is_empty() { id.clone() } else { tbl.title_id.clone() },
-                    title_en: tbl.title_en.clone(),
+                    title_id: if tbl.title_id.is_empty() { meta_t } else { tbl.title_id.clone() },
+                    title_en: tbl.title_en.clone().or(meta_en),
                     chapter_id: id.clone(),
                     theme_override: tbl.theme_override.clone(),
                     id,
@@ -344,9 +356,10 @@ impl Workbook {
             if let Ok(chart) = serde_json::from_slice::<ChartData>(bytes)
                 && seen_ids.insert(id.to_ascii_lowercase())
             {
+                let (meta_t, meta_en) = title_from_meta(&id, &id);
                 sheets.push(WorkbookSheet {
-                    title_id: if chart.title_id.is_empty() { id.clone() } else { chart.title_id.clone() },
-                    title_en: chart.title_en.clone(),
+                    title_id: if chart.title_id.is_empty() { meta_t } else { chart.title_id.clone() },
+                    title_en: chart.title_en.clone().or(meta_en),
                     chapter_id: id.clone(),
                     theme_override: None,
                     id,
@@ -366,9 +379,10 @@ impl Workbook {
             if let Ok(frag) = serde_json::from_slice::<FragmentDoc>(bytes)
                 && seen_ids.insert(id.to_ascii_lowercase())
             {
+                let (meta_t, meta_en) = title_from_meta(&id, &id);
                 sheets.push(WorkbookSheet {
-                    title_id: id.clone(),
-                    title_en: None,
+                    title_id: meta_t,
+                    title_en: meta_en,
                     chapter_id: id.clone(),
                     theme_override: None,
                     id,
@@ -392,9 +406,10 @@ impl Workbook {
             if let Ok(frag) = import_rtf_to_fragment(name, bytes)
                 && seen_ids.insert(id.to_ascii_lowercase())
             {
+                let (meta_t, meta_en) = title_from_meta(&id, &id);
                 sheets.push(WorkbookSheet {
-                    title_id: id.clone(),
-                    title_en: None,
+                    title_id: meta_t,
+                    title_en: meta_en,
                     chapter_id: id.clone(),
                     theme_override: None,
                     id,
@@ -408,22 +423,28 @@ impl Workbook {
             }
         }
 
-        // 5. Legacy CSV entries not already represented
+        // 5. Legacy CSV entries not already represented (skip non-tabular card kinds like TOC/Cover/Divider/Image/MapChart).
         for (name, bytes) in &content.csv {
             let id = clean_entry_stem(name, &[".csv"]);
             if seen_ids.contains(&id.to_ascii_lowercase()) {
+                continue;
+            }
+            if let Some(c) = meta_card_for(&id)
+                && matches!(c.kind, CardKind::Toc | CardKind::Cover | CardKind::Divider | CardKind::Image | CardKind::MapChart)
+            {
                 continue;
             }
             if is_chart_sheet_id(&id)
                 && let Ok(mut chart) = ChartData::from_csv_bytes(bytes)
                 && seen_ids.insert(id.to_ascii_lowercase())
             {
+                let (meta_t, meta_en) = title_from_meta(&id, &id);
                 if chart.title_id.is_empty() {
-                    chart.title_id = id.clone();
+                    chart.title_id = meta_t.clone();
                 }
                 sheets.push(WorkbookSheet {
-                    title_id: id.clone(),
-                    title_en: None,
+                    title_id: meta_t,
+                    title_en: chart.title_en.clone().or(meta_en),
                     chapter_id: id.clone(),
                     theme_override: None,
                     id,
@@ -437,9 +458,10 @@ impl Workbook {
             } else if let Ok(tbl) = TableData::from_csv_bytes(bytes)
                 && seen_ids.insert(id.to_ascii_lowercase())
             {
+                let (meta_t, meta_en) = title_from_meta(&id, &id);
                 sheets.push(WorkbookSheet {
-                    title_id: id.clone(),
-                    title_en: None,
+                    title_id: meta_t,
+                    title_en: meta_en,
                     chapter_id: id.clone(),
                     theme_override: None,
                     id,
@@ -518,16 +540,21 @@ impl Workbook {
             });
 
             if let Some(card) = existing {
-                if !sheet.title_id.trim().is_empty() {
+                let preserve_kind = matches!(card.kind, CardKind::Toc | CardKind::Divider | CardKind::Image | CardKind::MapChart);
+                let title_is_bare_id = sheet.title_id.trim().eq_ignore_ascii_case(&sheet.id);
+                let card_has_real_title = !card.title.trim().is_empty() && !card.title.trim().eq_ignore_ascii_case(&card.id);
+                if !sheet.title_id.trim().is_empty() && !(title_is_bare_id && card_has_real_title) {
                     card.title = sheet.title_id.clone();
                 }
                 if let Some(en) = &sheet.title_en {
                     card.settings.insert("title_en".into(), serde_json::Value::String(en.clone()));
                 }
-                card.kind = card_kind;
-                if sheet.kind != SheetKind::CoverMeta {
-                    card.source = Some(source_path);
-                    card.card_source = card_source;
+                if !preserve_kind {
+                    card.kind = card_kind;
+                    if sheet.kind != SheetKind::CoverMeta {
+                        card.source = Some(source_path);
+                        card.card_source = card_source;
+                    }
                 }
                 if let Some(theme) = &sheet.theme_override {
                     card.settings.insert("theme".into(), serde_json::Value::String(theme.clone()));
@@ -685,5 +712,58 @@ mod tests {
         assert_eq!(story.paras.len(), 2);
         assert_eq!(story.paras[0].style, "Heading 1");
         assert_eq!(story.paras[1].style, "Body");
+    }
+
+    #[test]
+    fn from_project_content_and_sync_cards_preserve_toc_and_table_titles() {
+        let mut content = ProjectContent::default();
+        content.csv.push(("TCT.csv".into(), b"content_type,Table of Contents\ntoc_style,TOC Table\n".to_vec()));
+        content.csv.push(("01_01.csv".into(), b"Desa,Luas\nWarungbambu,1.65\n".to_vec()));
+        let mut cards = vec![
+            PublicationCard {
+                id: "TCT".into(),
+                kind: CardKind::Toc,
+                title: "Daftar Tabel".into(),
+                source: Some("csv/TCT.csv".into()),
+                card_source: None,
+                scope: CardScope::NewPage,
+                settings: BTreeMap::from([("toc_style".into(), serde_json::Value::String("TOC Table".into()))]),
+            },
+            PublicationCard {
+                id: "01_01".into(),
+                kind: CardKind::Table,
+                title: "Tabel 01.01 Luas Daerah Menurut Desa/Kelurahan, 2025".into(),
+                source: Some("csv/01_01.csv".into()),
+                card_source: None,
+                scope: CardScope::NewPage,
+                settings: BTreeMap::new(),
+            },
+        ];
+        let meta = PublicationMetadata {
+            profile_id: "bps_dda".into(),
+            layout: PageLayout::Double,
+            language: Language::IdEn,
+            title: "KCDA 2026".into(),
+            title_en: None,
+            cards: cards.clone(),
+            extra: BTreeMap::new(),
+        };
+
+        let hydrated = Workbook::from_project_content(&meta, &content);
+        assert!(hydrated.sheets.iter().all(|s| !s.id.eq_ignore_ascii_case("TCT")), "TOC csv must not become a Table sheet");
+        let tbl_sheet = hydrated.sheets.iter().find(|s| s.id == "01_01").expect("table sheet");
+        assert_eq!(tbl_sheet.title_id, "Tabel 01.01 Luas Daerah Menurut Desa/Kelurahan, 2025");
+
+        // Even if a workbook sheet carries a bare id as its title_id, sync_cards must not clobber real titles or TOC kind.
+        let bare = Workbook {
+            sheets: vec![
+                WorkbookSheet::new_table("TCT".into(), "TCT".into()),
+                WorkbookSheet::new_table("01_01".into(), "01_01".into()),
+            ],
+        };
+        bare.sync_cards(&mut cards);
+        assert_eq!(cards[0].kind, CardKind::Toc);
+        assert_eq!(cards[0].title, "Daftar Tabel");
+        assert_eq!(cards[1].title, "Tabel 01.01 Luas Daerah Menurut Desa/Kelurahan, 2025");
     }
 }
