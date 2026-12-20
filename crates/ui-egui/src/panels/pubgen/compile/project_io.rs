@@ -410,6 +410,32 @@ fn keep_first_name(group: &mut Vec<(String, Vec<u8>)>) {
     group.retain(|(name, _)| seen.insert(name.clone()));
 }
 
+/// Card `source` files the package being saved cannot satisfy: neither the workspace's cached
+/// content nor a readable `content_files` sidecar staged a file for them, so reopening the
+/// package renders those cards as `input.missing` diagnostics instead of content. The executor
+/// reads a card's `source` from the staged content (image and map cards also accept its
+/// `assets/` alias), while a chart with an embedded CSV renders the payload, not the file.
+fn unsatisfied_card_sources(opened: &pubgen_core::OpenedProject) -> Vec<String> {
+    let Ok(stage) = pubgen_compile::StagedProject::stage(opened) else {
+        return Vec::new();
+    };
+    opened
+        .metadata
+        .cards
+        .iter()
+        .filter(|card| !matches!(card.card_source.as_ref(), Some(pubgen_core::CardSource::EmbeddedCsv(_))))
+        .filter_map(|card| {
+            let source = card.source.as_deref().map(str::trim).filter(|s| !s.is_empty())?;
+            let rel = source.replace('\\', "/");
+            let mut candidates = vec![rel.clone()];
+            if matches!(card.kind, pubgen_core::CardKind::Image | pubgen_core::CardKind::MapChart) {
+                candidates.push(format!("assets/{rel}"));
+            }
+            (!candidates.iter().any(|c| stage.path(c).is_file())).then(|| source.to_string())
+        })
+        .collect()
+}
+
 pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> Result<Value, String> {
     let ctx = app.egui_ctx.clone();
     let Some(ctx) = ctx else {
@@ -429,6 +455,10 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
     pubgen_core::container::save_pubgen(save_path, manifest, metadata, glossary, &orch.tm, content)
         .map_err(|e| format!("failed to save .pubgen package: {e}"))?;
 
+    // Saving a demo or stale workspace would otherwise silently ship cards whose sidecars never
+    // made it into the package; say so here instead of letting the first generate fail them.
+    let missing = unsatisfied_card_sources(&opened);
+
     let path_str = save_path.to_string_lossy().to_string();
     remember_manifest(app, &path_str)?;
 
@@ -437,7 +467,28 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
     let lang = app.ui.language.clone();
     orch.execution_log.push(format!("[{now}] {}", crate::i18n::tr(&lang, "Publication package exported to {path}").replace("{path}", &path_str)));
     let fname = save_path.file_name().and_then(|s| s.to_str()).unwrap_or("publication.pubgen");
-    orch.status_message = Some((crate::i18n::tr(&lang, "Package {name} saved").replace("{name}", fname), true));
+    if missing.is_empty() {
+        orch.status_message = Some((crate::i18n::tr(&lang, "Package {name} saved").replace("{name}", fname), true));
+    } else {
+        let shown: Vec<&str> = missing.iter().take(3).map(String::as_str).collect();
+        let list = if missing.len() > shown.len() {
+            format!("{} (+{} more)", shown.join(", "), missing.len() - shown.len())
+        } else {
+            shown.join(", ")
+        };
+        orch.execution_log.push(format!(
+            "[{now}] {}",
+            crate::i18n::tr(&lang, "Package saved without {n} card source file(s): {list}. Re-open the source workbook so its content files load, then save again.")
+                .replace("{n}", &missing.len().to_string())
+                .replace("{list}", &list)
+        ));
+        orch.status_message = Some((
+            crate::i18n::tr(&lang, "Package {name} saved missing {n} card source file(s)")
+                .replace("{name}", fname)
+                .replace("{n}", &missing.len().to_string()),
+            false,
+        ));
+    }
     if !orch.recent_documents.contains(&path_str) {
         orch.recent_documents.insert(0, path_str.clone());
     }
@@ -449,7 +500,8 @@ pub(crate) fn save_pubgen_package_to(app: &mut DesignApp, save_path: &Path) -> R
         "package": path_str,
         "cards": metadata.cards.len(),
         "csv_count": content.csv.len(),
-        "text_count": content.text.len()
+        "text_count": content.text.len(),
+        "missing_card_sources": missing.len()
     }))
 }
 
@@ -686,4 +738,37 @@ pub(super) fn merge_project_dialog(manifest: &mut ProjectManifest, dialog: &NewP
     };
     manifest.header_footer.preset = dialog.header_footer_preset.clone();
     manifest.build.export_pdf = dialog.export_pdf;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{unsatisfied_card_sources, workspace_to_opened_project};
+    use std::sync::Arc;
+
+    /// The demo workspace lists relative sidecar paths no working directory holds, so a package
+    /// saved from it cannot render 13 of its 14 cards — the save must say so.
+    #[test]
+    fn demo_workspace_reports_missing_card_sources() {
+        let orch = crate::dock::pubgen::workspace::OrchestratorWorkspaceState::default();
+        let opened = workspace_to_opened_project(&orch);
+        let missing = unsatisfied_card_sources(&opened);
+        assert!(missing.iter().any(|m| m == "csv/POINT.csv"), "missing: {missing:?}");
+        assert_eq!(missing.len(), 13);
+    }
+
+    /// Caching the sidecars the demo cards name makes every source satisfiable.
+    #[test]
+    fn cached_sidecars_satisfy_card_sources() {
+        let mut orch = crate::dock::pubgen::workspace::OrchestratorWorkspaceState::default();
+        let keys = [
+            "csv/POINT.csv", "csv/C1_line.csv", "csv/T1.csv", "csv/T2.csv", "csv/T3.csv", "csv/T4.csv",
+            "rtf/U1.rtf", "rtf/U2.rtf", "rtf/U4.rtf", "rtf/U4_5.rtf", "rtf/U5.rtf", "rtf/U6.rtf", "G1.png",
+        ];
+        let cache = Arc::get_mut(&mut orch.cached_content).expect("sole owner");
+        for key in keys {
+            cache.insert(key.to_string(), b"demo".to_vec());
+        }
+        let opened = workspace_to_opened_project(&orch);
+        assert_eq!(unsatisfied_card_sources(&opened), Vec::<String>::new());
+    }
 }
