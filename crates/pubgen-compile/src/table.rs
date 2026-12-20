@@ -773,10 +773,29 @@ fn setting_str<'a>(card: &'a PublicationCard, key: &str) -> Option<&'a str> {
     card.settings.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
 }
 
-fn format_table_number(card: &PublicationCard) -> String {
-    let src_name = card.source.as_deref().unwrap_or(&card.id);
-    let f = src_name.trim().rsplit('/').next().unwrap_or("").strip_suffix(".csv").unwrap_or(src_name.trim());
-    let f_clean = f.strip_suffix("_L").or_else(|| f.strip_suffix("_l")).unwrap_or(f);
+pub(crate) fn format_code_number(raw: &str) -> String {
+    let f = raw.trim().rsplit('/').next().unwrap_or("").strip_suffix(".csv").unwrap_or(raw.trim());
+    let f = f
+        .strip_suffix("_L")
+        .or_else(|| f.strip_suffix("_l"))
+        .unwrap_or_else(|| {
+            if f.len() > 1
+                && matches!(f.as_bytes().last(), Some(b'L' | b'l'))
+                && f.as_bytes().get(f.len() - 2).is_some_and(u8::is_ascii_digit)
+            {
+                &f[..f.len() - 1]
+            } else {
+                f
+            }
+        });
+    let f_clean = if f.len() > 1
+        && matches!(f.as_bytes().first(), Some(b'C' | b'c' | b'G' | b'g'))
+        && f.as_bytes().get(1).is_some_and(u8::is_ascii_digit)
+    {
+        &f[1..]
+    } else {
+        f
+    };
     if f_clean.contains('_') {
         let parts: Vec<&str> = f_clean.split('_').collect();
         if parts.len() == 2
@@ -789,6 +808,26 @@ fn format_table_number(card: &PublicationCard) -> String {
         {
             return format!("{p1:02}.{p2:02}.{p3:02}");
         }
+    }
+    if f_clean.contains('.')
+        && f_clean.chars().all(|c| c.is_ascii_digit() || c == '.')
+        && f_clean.chars().any(|c| c.is_ascii_digit())
+    {
+        return f_clean.to_string();
+    }
+    String::new()
+}
+
+pub(crate) fn format_table_number(card: &PublicationCard) -> String {
+    if let Some(src) = card.source.as_deref() {
+        let n = format_code_number(src);
+        if !n.is_empty() {
+            return n;
+        }
+    }
+    let n = format_code_number(&card.id);
+    if !n.is_empty() {
+        return n;
     }
     for tok in card.title.split_whitespace() {
         let clean = tok.trim_end_matches('.');
@@ -836,7 +875,7 @@ fn extract_trailing_year(s: &str) -> Option<&str> {
     None
 }
 
-fn harmonize_table_titles(title_id_raw: &str, title_en_raw: Option<&str>) -> (String, Option<String>) {
+pub(crate) fn harmonize_table_titles(title_id_raw: &str, title_en_raw: Option<&str>) -> (String, Option<String>) {
     let id_cleaned = strip_table_title_prefix(title_id_raw);
     let Some(en_raw) = title_en_raw.map(str::trim).filter(|s| !s.is_empty()) else {
         return (id_cleaned.to_string(), None);

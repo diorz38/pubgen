@@ -1541,6 +1541,111 @@ fn wrap_paragraph_toc_title(clean_title: &str, max_line_w: f64) -> String {
     lines.join("\u{2028}")
 }
 
+fn resolved_toc_title(card: &PublicationCard, is_table_toc: bool, is_chart_toc: bool) -> String {
+    let raw = card.title.trim();
+    let is_raw_code = raw.is_empty()
+        || raw.eq_ignore_ascii_case(card.id.trim())
+        || raw.eq_ignore_ascii_case("TCT")
+        || raw.eq_ignore_ascii_case("TCF")
+        || raw.eq_ignore_ascii_case("TCP")
+        || raw.eq_ignore_ascii_case("TOC");
+    if is_raw_code {
+        if is_table_toc {
+            "Daftar Tabel".to_string()
+        } else if is_chart_toc {
+            "Daftar Gambar".to_string()
+        } else {
+            "Daftar Isi".to_string()
+        }
+    } else {
+        raw.to_string()
+    }
+}
+
+type TocEntryMeta = (Option<String>, String, Option<String>);
+
+struct TocLookups {
+    en_by_title: std::collections::HashMap<String, String>,
+    meta_by_title: std::collections::HashMap<String, TocEntryMeta>,
+    chap_by_num: std::collections::HashMap<u32, (String, Option<String>)>,
+}
+
+fn build_toc_lookups(project: &OpenedProject, is_table_toc: bool, is_chart_toc: bool, bilingual: bool) -> TocLookups {
+    let mut en_by_title: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut meta_by_title: std::collections::HashMap<String, TocEntryMeta> = std::collections::HashMap::new();
+    let mut chap_by_num: std::collections::HashMap<u32, (String, Option<String>)> = std::collections::HashMap::new();
+    for c in &project.metadata.cards {
+        if c.kind == CardKind::Divider {
+            let (_, ch_num_str, ch_title) = split_chapter_title(&c.title);
+            if let Ok(n) = ch_num_str.trim_end_matches('.').parse::<u32>() {
+                let ch_en = c.settings.get("title_en").and_then(Value::as_str).map(|s| {
+                    let (_, _, en_t) = split_chapter_title(s);
+                    if en_t.is_empty() { s.trim().to_string() } else { en_t }
+                });
+                chap_by_num.insert(n, (ch_title, ch_en));
+            }
+        }
+        let tid = c.title.trim();
+        let en_opt = if bilingual {
+            c.settings
+                .get("title_en")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|ten| split_toc_prefix(ten).map(|(_, b)| b.to_string()).unwrap_or_else(|| crate::table::strip_table_title_prefix(ten).to_string()))
+        } else {
+            None
+        };
+        if let Some(ref clean_en) = en_opt
+            && !tid.is_empty()
+        {
+            en_by_title.insert(tid.to_string(), clean_en.clone());
+        }
+        if is_table_toc && c.kind == CardKind::Table && !tid.is_empty() {
+            let (num_opt, id_body) = match split_toc_prefix(tid) {
+                Some((num, body)) => (Some(num.to_string()), body.to_string()),
+                None => {
+                    let num = crate::table::format_table_number(c);
+                    let n_opt = (!num.is_empty()).then_some(num);
+                    (n_opt, crate::table::strip_table_title_prefix(tid).to_string())
+                }
+            };
+            let raw_en = if bilingual { c.settings.get("title_en").and_then(Value::as_str) } else { None };
+            let (harmonized_id, _) = crate::table::harmonize_table_titles(tid, raw_en);
+            let meta_val = (num_opt, id_body.clone(), en_opt.clone());
+            meta_by_title.insert(tid.to_string(), meta_val.clone());
+            meta_by_title.insert(id_body, meta_val.clone());
+            if !harmonized_id.is_empty() {
+                meta_by_title.insert(harmonized_id, meta_val);
+            }
+        } else if is_chart_toc && matches!(c.kind, CardKind::Chart | CardKind::MapChart | CardKind::Image) && !tid.is_empty() {
+            let (num_opt, raw_body) = match split_toc_prefix(tid) {
+                Some((num, body)) => (Some(num.to_string()), body.to_string()),
+                None => {
+                    let from_id = crate::table::format_code_number(&c.id);
+                    let from_src = c.source.as_deref().map(crate::table::format_code_number).unwrap_or_default();
+                    let num = if !from_id.is_empty() { from_id } else { from_src };
+                    let n_opt = (!num.is_empty()).then_some(num);
+                    (n_opt, crate::table::strip_table_title_prefix(tid).to_string())
+                }
+            };
+            // If the Indonesian title is merely a raw sheet code (e.g. "C03_01"),
+            // avoid duplicating it in the title column when we already have the formatted code (e.g. "03.01").
+            let id_body = if num_opt.is_some() && !crate::table::format_code_number(&raw_body).is_empty() && raw_body.eq_ignore_ascii_case(c.id.trim()) {
+                String::new()
+            } else {
+                raw_body
+            };
+            let meta_val = (num_opt, id_body.clone(), en_opt.clone());
+            meta_by_title.insert(tid.to_string(), meta_val.clone());
+            if !id_body.is_empty() {
+                meta_by_title.insert(id_body, meta_val);
+            }
+        }
+    }
+    TocLookups { en_by_title, meta_by_title, chap_by_num }
+}
+
 fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCard, page: usize, add_cont_headers: bool) -> Result<usize, String> {
     let toc_style = card.settings.get("toc_style").and_then(Value::as_str).unwrap_or("");
     let title_lower = card.title.to_ascii_lowercase();
@@ -1554,7 +1659,7 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
         || title_lower.contains("daftar grafik")
         || title_lower.contains("list of figure")
         || title_lower.contains("list of chart");
-    let title = if card.title.trim().is_empty() { "Daftar Isi".to_string() } else { card.title.clone() };
+    let title = resolved_toc_title(card, is_table_toc, is_chart_toc);
     let bilingual = project.metadata.language == Language::IdEn;
     let include_self = card.settings.get("toc_include_self").and_then(Value::as_bool).unwrap_or(false);
     let toc_params = if is_table_toc {
@@ -1581,47 +1686,11 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
             .and_then(|d| d.doc.page_loc(page.saturating_sub(1)).map(|(si, pi)| d.doc.spreads[si].pages[pi].margin_rect().width()))
             .unwrap_or(498.0);
         // Build lookup map of Indonesian card title -> English title_en, plus chapter_num -> "ID/EN" for Daftar Gambar.
-        let mut en_by_title: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-        let mut table_meta_by_title: std::collections::HashMap<String, (Option<String>, String, Option<String>)> = std::collections::HashMap::new();
-        let mut chap_by_num: std::collections::HashMap<u32, (String, Option<String>)> = std::collections::HashMap::new();
-        if is_table_toc || is_chart_toc {
-            for c in &project.metadata.cards {
-                if c.kind == CardKind::Divider {
-                    let (_, ch_num_str, ch_title) = split_chapter_title(&c.title);
-                    if let Ok(n) = ch_num_str.trim_end_matches('.').parse::<u32>() {
-                        let ch_en = c.settings.get("title_en").and_then(Value::as_str).map(|s| {
-                            let (_, _, en_t) = split_chapter_title(s);
-                            if en_t.is_empty() { s.trim().to_string() } else { en_t }
-                        });
-                        chap_by_num.insert(n, (ch_title, ch_en));
-                    }
-                }
-                let tid = c.title.trim();
-                let en_opt = if bilingual {
-                    c.settings
-                        .get("title_en")
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(|ten| split_toc_prefix(ten).map(|(_, b)| b.to_string()).unwrap_or_else(|| crate::table::strip_table_title_prefix(ten).to_string()))
-                } else {
-                    None
-                };
-                if let Some(ref clean_en) = en_opt
-                    && !tid.is_empty()
-                {
-                    en_by_title.insert(tid.to_string(), clean_en.clone());
-                }
-                if is_table_toc && c.kind == CardKind::Table && !tid.is_empty() {
-                    let (num_opt, id_body) = match split_toc_prefix(tid) {
-                        Some((num, body)) => (Some(num.to_string()), body.to_string()),
-                        None => (None, crate::table::strip_table_title_prefix(tid).to_string()),
-                    };
-                    table_meta_by_title.insert(tid.to_string(), (num_opt.clone(), id_body.clone(), en_opt.clone()));
-                    table_meta_by_title.insert(id_body.clone(), (num_opt, id_body, en_opt));
-                }
-            }
-        }
+        let TocLookups { en_by_title, meta_by_title: table_meta_by_title, chap_by_num } = if is_table_toc || is_chart_toc {
+            build_toc_lookups(project, is_table_toc, is_chart_toc, bilingual)
+        } else {
+            TocLookups { en_by_title: Default::default(), meta_by_title: Default::default(), chap_by_num: Default::default() }
+        };
         if let Some(session) = host.session_mut() {
             session
                 .edit(|doc, _| {
@@ -1632,16 +1701,17 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                             if let Some(first_r) = old_ranges.first() {
                                 let title_line = story.text[first_r.clone()].trim().to_string();
                                 let mut new_text = format!("{title_line}\n");
-                                let mut meta: Vec<(bool, Option<usize>, Option<usize>)> = Vec::new();
-                                meta.push((true, None, None));
+                                // (is_title, en_span_start, en_span_end, has_num_col)
+                                let mut meta: Vec<(bool, Option<usize>, Option<usize>, bool)> = Vec::new();
+                                meta.push((true, None, None, false));
                                 let (col_id, col_en) = if is_table_toc { ("Tabel", "Table") } else { ("Grafik", "Chart") };
                                 if bilingual {
                                     new_text.push_str(&format!("{col_id}\tHalaman\n{col_en}\tPage\n"));
-                                    meta.push((false, None, Some(0)));
-                                    meta.push((false, None, Some(1)));
+                                    meta.push((false, None, Some(0), false));
+                                    meta.push((false, None, Some(1), false));
                                 } else {
                                     new_text.push_str(&format!("{col_id}\tHalaman\n"));
-                                    meta.push((false, None, Some(0)));
+                                    meta.push((false, None, Some(0), false));
                                 }
                                 let mut last_chap: Option<u32> = None;
                                 for r in old_ranges.into_iter().skip(1) {
@@ -1659,7 +1729,12 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                                         let (n, b) = if let Some((num, body)) = split_toc_prefix(raw_left) {
                                             (Some(num.to_string()), body.to_string())
                                         } else {
-                                            (None, raw_left.to_string())
+                                            let code = crate::table::format_code_number(raw_left);
+                                            if !code.is_empty() && raw_left.split_whitespace().count() == 1 {
+                                                (Some(code), String::new())
+                                            } else {
+                                                (None, raw_left.to_string())
+                                            }
                                         };
                                         (n, b, en)
                                     };
@@ -1683,14 +1758,16 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                                                 None
                                             };
                                             new_text.push('\n');
-                                            meta.push((false, en_s.map(|x| x.0), en_s.map(|x| x.1)));
+                                            meta.push((false, en_s.map(|x| x.0), en_s.map(|x| x.1), true));
                                         }
                                     }
                                     let line_start = new_text.len();
                                     let wrapped_id = wrap_toc_entry(id_body, 72);
                                     let (wrapped, en_span_start) = if let Some(ref en) = en_part {
                                         let wrapped_en = wrap_toc_entry(en, 72);
-                                        if is_chart_toc {
+                                        if id_body.is_empty() {
+                                            (wrapped_en, Some(0))
+                                        } else if is_chart_toc {
                                             let w = format!("{wrapped_id}\u{2028}{wrapped_en}");
                                             let s = wrapped_id.len() + "\u{2028}".len();
                                             (w, Some(s))
@@ -1714,6 +1791,7 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                                     } else {
                                         (wrapped_id, None)
                                     };
+                                    let has_num_col = num_col.is_some();
                                     if let Some(num) = num_col {
                                         new_text.push_str(num);
                                         new_text.push('\t');
@@ -1727,7 +1805,7 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                                         new_text.push_str(raw_page);
                                     }
                                     new_text.push('\n');
-                                    meta.push((false, en_span_start, en_span_end));
+                                    meta.push((false, en_span_start, en_span_end, has_num_col));
                                 }
                                 if new_text.ends_with('\n') {
                                     new_text.pop();
@@ -1736,7 +1814,7 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                                 story.replace(0..old_len, &new_text);
                                 let new_ranges = story.para_ranges();
                                 for (pi, r) in new_ranges.into_iter().enumerate() {
-                                    let (is_title, en_s, en_e) = meta.get(pi).copied().unwrap_or((false, None, None));
+                                    let (is_title, en_s, en_e, has_num_col) = meta.get(pi).copied().unwrap_or((false, None, None, false));
                                     if is_title {
                                         story.format_paras(r.clone(), |p| {
                                             p.para.align = Some(designcraft_doc::Align::Center);
@@ -1751,9 +1829,7 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                                         let is_en_hdr = en_e == Some(1);
                                         story.format_chars(r.clone(), |f| {
                                             f.over.size = Some(9.0);
-                                            if is_en_hdr {
-                                                f.over.font_style = Some("Italic".into());
-                                            }
+                                            f.over.font_style = Some(if is_en_hdr { "Italic".into() } else { "Bold".into() });
                                         });
                                         story.format_paras(r, |p| {
                                             p.para.space_after = Some(if is_en_hdr { 6.0 } else { 1.0 });
@@ -1768,9 +1844,7 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                                         let is_chap_hdr = is_chart_toc && story.text[r.clone()].split('\t').count() == 2;
                                         story.format_chars(r.clone(), |f| {
                                             f.over.size = Some(if is_chap_hdr { 9.0 } else { 9.5 });
-                                            if is_chap_hdr {
-                                                f.over.font_style = Some("Bold".into());
-                                            }
+                                            f.over.font_style = Some("Bold".into());
                                         });
                                         if let (Some(s), Some(e)) = (en_s, en_e)
                                             && r.start + e <= r.end
@@ -1780,23 +1854,35 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
                                             });
                                         }
                                         story.format_paras(r, |p| {
-                                            p.para.left_indent = Some(52.0);
-                                            p.para.first_line_indent = Some(-52.0);
-                                            p.para.space_after = Some(4.0);
-                                            p.para.tabs = Some(vec![
-                                                designcraft_doc::TabStop {
+                                            if has_num_col {
+                                                p.para.left_indent = Some(52.0);
+                                                p.para.first_line_indent = Some(-52.0);
+                                                let mut tabs = vec![designcraft_doc::TabStop {
                                                     position: 52.0,
                                                     align: designcraft_doc::TabAlign::Left,
                                                     leader: String::new(),
                                                     align_on: String::new(),
-                                                },
-                                                designcraft_doc::TabStop {
+                                                }];
+                                                if !is_chap_hdr {
+                                                    tabs.push(designcraft_doc::TabStop {
+                                                        position: (width - 2.0).max(100.0),
+                                                        align: designcraft_doc::TabAlign::Right,
+                                                        leader: ".".to_string(),
+                                                        align_on: String::new(),
+                                                    });
+                                                }
+                                                p.para.tabs = Some(tabs);
+                                            } else {
+                                                p.para.left_indent = Some(0.0);
+                                                p.para.first_line_indent = Some(0.0);
+                                                p.para.tabs = Some(vec![designcraft_doc::TabStop {
                                                     position: (width - 2.0).max(100.0),
                                                     align: designcraft_doc::TabAlign::Right,
                                                     leader: ".".to_string(),
                                                     align_on: String::new(),
-                                                },
-                                            ]);
+                                                }]);
+                                            }
+                                            p.para.space_after = Some(4.0);
                                         });
                                     }
                                 }
@@ -1818,7 +1904,7 @@ fn toc(host: &mut dyn CompileHost, project: &OpenedProject, card: &PublicationCa
     if add_cont_headers && let Some(sid) = res.get("story").and_then(Value::as_u64) {
         let is_column_toc = is_table_toc || is_chart_toc;
         let (hdr_text, hdr_h) = if is_column_toc {
-            let (col_id, col_en) = if is_table_toc { ("Tabel", "Table") } else { ("Gambar", "Figure") };
+            let (col_id, col_en) = if is_table_toc { ("Tabel", "Table") } else { ("Grafik", "Chart") };
             let text = if bilingual {
                 format!("{col_id}\tHalaman\n{col_en}\tPage")
             } else {
@@ -3054,4 +3140,145 @@ fn base64_encode(input: &[u8]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod toc_tests {
+    use super::{resolved_toc_title, toc};
+    use crate::host::{CompileHost, HeadlessHost};
+    use pubgen_core::{
+        CardKind, CardScope, Language, OpenedProject, PUBGEN_FORMAT_VERSION, PageLayout, ProjectContent, ProjectManifest, PublicationCard,
+        PublicationMetadata, TranslationMemory,
+    };
+    use serde_json::json;
+
+    fn make_card(id: &str, kind: CardKind, title: &str, source: Option<&str>) -> PublicationCard {
+        PublicationCard {
+            id: id.into(),
+            kind,
+            scope: CardScope::NewPage,
+            source: source.map(str::to_string),
+            card_source: None,
+            title: title.into(),
+            settings: Default::default(),
+        }
+    }
+
+    #[test]
+    fn toc_title_replaces_raw_sheet_codes_with_proper_headings() {
+        let tct_card = make_card("TCT", CardKind::Toc, "TCT", None);
+        assert_eq!(resolved_toc_title(&tct_card, true, false), "Daftar Tabel");
+
+        let tcf_card = make_card("TCF", CardKind::Toc, "TCF", None);
+        assert_eq!(resolved_toc_title(&tcf_card, false, true), "Daftar Gambar");
+
+        let tcp_card = make_card("TCP", CardKind::Toc, "TCP", None);
+        assert_eq!(resolved_toc_title(&tcp_card, false, false), "Daftar Isi");
+
+        let custom = make_card("TCT", CardKind::Toc, "Daftar Lampiran", None);
+        assert_eq!(resolved_toc_title(&custom, true, false), "Daftar Lampiran");
+    }
+
+    #[test]
+    fn code_number_formats_tables_continuations_and_charts() {
+        assert_eq!(crate::table::format_code_number("csv/01_01.csv"), "01.01");
+        assert_eq!(crate::table::format_code_number("02_01_01"), "02.01.01");
+        assert_eq!(crate::table::format_code_number("03_01L"), "03.01");
+        assert_eq!(crate::table::format_code_number("03_01_L"), "03.01");
+        assert_eq!(crate::table::format_code_number("C03_01"), "03.01");
+        assert_eq!(crate::table::format_code_number("G04_01"), "04.01");
+        assert_eq!(crate::table::format_code_number("04.02.01"), "04.02.01");
+    }
+
+    #[test]
+    fn tct_and_tcf_render_formatted_codes_chapter_headers_and_leaders() {
+        let mut metadata = PublicationMetadata {
+            profile_id: "bps_dda".into(),
+            layout: PageLayout::Double,
+            language: Language::IdEn,
+            title: "Uji DDA".into(),
+            title_en: None,
+            cards: Vec::new(),
+            extra: Default::default(),
+        };
+
+        let mut div = make_card("DIV3", CardKind::Divider, "BAB 3 Kependudukan", None);
+        div.settings.insert("title_en".into(), json!("Population"));
+
+        let mut tbl = make_card("01_01", CardKind::Table, "01_01", Some("csv/01_01.csv"));
+        tbl.settings.insert("title_en".into(), json!("Area Size, 2025"));
+
+        let tbl_no_en = make_card("04_03_01", CardKind::Table, "04_03_01", Some("csv/04_03_01.csv"));
+
+        let mut chart = make_card("C03_01", CardKind::Chart, "C03_01", None);
+        chart.settings.insert("title_en".into(), json!("Ratio Sex Population East Karawang, 2025"));
+
+        let tct = make_card("TCT", CardKind::Toc, "TCT", None);
+        let tcf = make_card("TCF", CardKind::Toc, "TCF", None);
+
+        metadata.cards = vec![tct.clone(), tcf.clone(), div, tbl, tbl_no_en, chart];
+        let project = OpenedProject {
+            manifest: ProjectManifest {
+                format_version: PUBGEN_FORMAT_VERSION,
+                name: "uji-toc".into(),
+                template: false,
+                slots: Vec::new(),
+                catalog: None,
+            },
+            metadata,
+            glossary: Default::default(),
+            tm: TranslationMemory::default(),
+            content: ProjectContent::default(),
+        };
+
+        let mut host = HeadlessHost::new();
+        host.run("file.new", json!({"width": 419.53, "height": 595.28, "pages": 4, "facingPages": false})).expect("file.new");
+        host.run("style.paragraph.create", json!({"name": "Table Title", "size": 10.0})).expect("Table Title");
+        host.run("style.paragraph.create", json!({"name": "Figure Title", "size": 10.0})).expect("Figure Title");
+
+        // Place harmonized Table Title paragraphs (like emit_dda_table_header does) and Figure Title paragraph.
+        let place_styled = |h: &mut HeadlessHost, spread: usize, text: &str, style: &str| {
+            let res = h
+                .run(
+                    "frame.create",
+                    json!({"spread": {"kind": "doc", "index": spread}, "rect": [40, 40, 380, 100], "content": "text", "text": text, "caret": false}),
+                )
+                .expect("frame.create");
+            let sid = res.get("story").and_then(|v| v.as_u64()).expect("story id");
+            let s = h.session_mut();
+            s.edit(|doc, _| {
+                if let Some(st) = doc.story_mut(designcraft_doc::StoryId(sid)) {
+                    let len = st.text.len();
+                    st.format_paras(0..len, |p| p.style = style.into());
+                }
+                Ok(serde_json::Value::Null)
+            })
+            .expect("style");
+        };
+        place_styled(&mut host, 2, "01_01, 2025", "Table Title");
+        place_styled(&mut host, 2, "04_03_01", "Table Title");
+        place_styled(&mut host, 3, "C03_01", "Figure Title");
+
+        toc(&mut host, &project, &tct, 1, false).expect("tct");
+        toc(&mut host, &project, &tcf, 2, false).expect("tcf");
+
+        let doc = &host.doc().expect("doc").doc;
+        let tct_story = doc.stories.values().find(|s| s.text.starts_with("Daftar Tabel\n")).expect("Daftar Tabel story");
+        assert!(tct_story.text.contains("01.01\t"), "expected formatted 01.01 code, got:\n{}", tct_story.text);
+        assert!(tct_story.text.contains("Area Size, 2025"), "expected English title after harmonized lookup, got:\n{}", tct_story.text);
+        assert!(tct_story.text.contains("04.03.01\t"), "expected formatted 04.03.01 code, got:\n{}", tct_story.text);
+        for (pi, p) in tct_story.paras.iter().enumerate().skip(3) {
+            let tabs = p.para.tabs.as_ref().expect("tabs on TCT entry");
+            assert!(
+                tabs.iter().any(|t| t.align == designcraft_doc::TabAlign::Right && t.leader == "."),
+                "TCT entry {pi} missing right dot-leader tab: {tabs:?}"
+            );
+        }
+
+        let tcf_story = doc.stories.values().find(|s| s.text.starts_with("Daftar Gambar\n")).expect("Daftar Gambar story");
+        assert!(tcf_story.text.contains("3\tKEPENDUDUKAN/POPULATION"), "expected chapter header in TCF, got:\n{}", tcf_story.text);
+        assert!(tcf_story.text.contains("03.01\t"), "expected formatted 03.01 code instead of C03_01, got:\n{}", tcf_story.text);
+        assert!(!tcf_story.text.contains("C03_01"), "raw sheet id C03_01 leaked into TCF:\n{}", tcf_story.text);
+        assert!(tcf_story.text.contains("Ratio Sex Population East Karawang, 2025"), "expected chart English title, got:\n{}", tcf_story.text);
+    }
 }
