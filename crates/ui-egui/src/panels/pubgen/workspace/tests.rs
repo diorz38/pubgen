@@ -977,6 +977,37 @@ fn test_dynamic_dda_page_structure_cards() {
     }
 }
 
+/// The English half of a narrative (`R01_en.rtf`) is the `doc_en` of the `R01` sheet. Minted as a
+/// sheet of its own it synced into a second narrative card, whose pages landed before the back cover.
+#[test]
+fn english_narrative_companions_never_become_sheets_or_cards() {
+    let sample = ["../../plan/pubgen/samples/DUAL_LANG/KCDA_KARTIM_2026.xlsx", "../../plan/pubgen/samples/DUAL_LANG/BAB_01_2025_ai_translate.xlsx"]
+        .iter()
+        .map(std::path::Path::new)
+        .find(|p| p.is_file());
+    let Some(sample) = sample else { return };
+    let report = pubgen_core::excel::ingest_workbook(sample).expect("ingest the dual-language sample");
+    let mut state = OrchestratorWorkspaceState::default();
+    apply_ingest_report_to_state(&mut state, &sample.to_string_lossy(), &report, &[]);
+    assert!(report.text.iter().any(|(name, _)| name.ends_with("_en.rtf")), "the sample carries English companions");
+
+    crate::dock::pubgen::workbook::sync_workbook_into_state(&mut state);
+
+    let sheets: Vec<&str> = state.workbook.sheets.iter().map(|s| s.id.as_str()).filter(|id| id.ends_with("_en")).collect();
+    assert!(sheets.is_empty(), "English companions became sheets: {sheets:?}");
+    let cards: Vec<&str> = state.cards.iter().map(|c| c.chapter_id.as_str()).filter(|id| id.ends_with("_en")).collect();
+    assert!(cards.is_empty(), "English companions became cards: {cards:?}");
+
+    // So no page carries one as its heading: those were the extra pages before the back cover.
+    let mut app = DesignApp::new(designcraft_engine::Session::new(), crate::Services::default());
+    app.run("file.new", serde_json::json!({})).expect("new doc");
+    generate_from_workspace(&mut app, &state).expect("generate the dual-language pages");
+    let companions: Vec<String> = report.text.iter().filter_map(|(name, _)| name.strip_prefix("rtf/")?.strip_suffix(".rtf")).filter(|n| n.ends_with("_en")).map(str::to_string).collect();
+    let doc = &app.session.active().expect("active document").doc;
+    let titled: Vec<String> = doc.stories.values().map(|s| s.text.lines().next().unwrap_or("").trim().to_string()).filter(|l| companions.contains(l)).collect();
+    assert!(titled.is_empty(), "English companions got pages of their own: {titled:?}");
+}
+
 #[test]
 fn test_dda_bab01_dual_lang_full_generation() {
     let mut state = OrchestratorWorkspaceState::default();

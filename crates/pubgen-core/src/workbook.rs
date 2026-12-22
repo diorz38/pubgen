@@ -297,7 +297,9 @@ impl Workbook {
         if let Some(wb) = &content.workbook
             && !wb.sheets.is_empty()
         {
-            return wb.clone();
+            let mut wb = wb.clone();
+            fold_en_companions(&mut wb.sheets);
+            return wb;
         }
 
         let mut sheets = Vec::new();
@@ -453,6 +455,7 @@ impl Workbook {
             }
         }
 
+        fold_en_companions(&mut sheets);
         Self { sheets }
     }
 
@@ -700,6 +703,26 @@ fn clean_entry_stem(raw: &str, exts: &[&str]) -> String {
     s.to_string()
 }
 
+/// An `<id>_en` rich document is the English half of the `<id>` sheet, not a sheet of its own: as a
+/// sheet it mints a second narrative card whose pages land before the back cover.
+fn fold_en_companions(sheets: &mut Vec<WorkbookSheet>) {
+    let is_rich = |s: &WorkbookSheet| s.kind == SheetKind::RichDoc;
+    let companions: Vec<(String, String)> = sheets
+        .iter()
+        .filter_map(|s| {
+            let base = s.id.strip_suffix("_en").filter(|b| !b.is_empty())?;
+            (is_rich(s) && sheets.iter().any(|b| is_rich(b) && b.id.eq_ignore_ascii_case(base))).then(|| (s.id.clone(), base.to_string()))
+        })
+        .collect();
+    for (id, base) in companions {
+        let Some(at) = sheets.iter().rposition(|s| s.id == id) else { continue };
+        let Some(frag) = sheets.remove(at).doc_id else { continue };
+        if let Some(b) = sheets.iter_mut().find(|b| is_rich(b) && b.id.eq_ignore_ascii_case(&base)) {
+            b.doc_en.get_or_insert(frag);
+        }
+    }
+}
+
 fn is_chart_sheet_id(id: &str) -> bool {
     let mut chars = id.chars();
     matches!(chars.next(), Some('C' | 'c')) && chars.next().is_some_and(|c| c.is_ascii_digit())
@@ -778,6 +801,46 @@ mod tests {
         assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::Table));
         assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::Chart));
         assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::RichDoc));
+    }
+
+    /// An `<id>_en.rtf` is the English half of the `<id>` narrative. Hydrated as a sheet of its own
+    /// it minted a second narrative card whose pages landed before the back cover.
+    #[test]
+    fn an_english_companion_folds_into_its_base_sheet_instead_of_becoming_a_sheet() {
+        let rtf = |text: &str| designcraft_textimport::to_rtf("n.txt", text.as_bytes()).unwrap_or_default();
+        let mut content = ProjectContent {
+            text: vec![
+                ("rtf/R01.rtf".into(), rtf("Kecamatan Karawang Timur")),
+                ("rtf/R01_en.rtf".into(), rtf("East Karawang District")),
+                ("rtf/Solo_en.rtf".into(), rtf("Standalone English")),
+            ],
+            ..Default::default()
+        };
+        let meta = PublicationMetadata {
+            profile_id: "bps_dda".into(),
+            layout: PageLayout::Double,
+            language: Language::IdEn,
+            title: String::new(),
+            title_en: None,
+            cards: Vec::new(),
+            extra: BTreeMap::new(),
+        };
+        let english_of = |wb: &Workbook| wb.sheets.iter().find(|s| s.id == "R01").and_then(|s| s.doc_en.as_ref()).map(|d| d.story.text.clone());
+
+        content.workbook = None;
+        let hydrated = Workbook::from_project_content(&meta, &content);
+        assert!(hydrated.sheets.iter().all(|s| s.id != "R01_en"), "R01_en must not be a sheet");
+        assert!(english_of(&hydrated).is_some_and(|t| t.contains("East Karawang District")), "R01 lacks its English half");
+        assert!(hydrated.sheets.iter().any(|s| s.id == "Solo_en"), "an English document with no base keeps its own sheet");
+
+        // A package that already stored the English half as a sheet opens folded too.
+        let poisoned = Workbook {
+            sheets: vec![WorkbookSheet::new_rich_doc("R01".into(), "Ulasan".into()), WorkbookSheet::new_rich_doc("R01_en".into(), "Ulasan".into())],
+        };
+        content.workbook = Some(poisoned);
+        let stored = Workbook::from_project_content(&meta, &content);
+        assert!(stored.sheets.iter().all(|s| s.id != "R01_en"), "a stored R01_en sheet folds away");
+        assert!(english_of(&stored).is_some(), "the stored English half moves onto R01");
     }
 
     #[test]
