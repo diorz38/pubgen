@@ -598,35 +598,20 @@ fn chart_from_csv_bytes_with_linked(id: &str, bytes: &[u8], csv_entries: &[(Stri
     // CXX definition sheet may point to a data sheet (data/table/...). Prefer linked data values.
     if let Some(linked) = find_chart_linked_csv(&kv, csv_entries)
         && let Ok(linked_table) = TableData::from_csv_bytes(&linked)
+        && let Some((categories, series)) = chart_matrix_from_linked_table(&linked_table)
     {
-        let headers = linked_table.stacked_leaf_headers_id();
-        let mut categories = Vec::new();
-        let mut series: Vec<ChartSeries> = headers
-            .iter()
-            .skip(1)
-            .map(|name| ChartSeries { name: name.clone(), values: Vec::new() })
-            .collect();
-        for row in &linked_table.rows {
-            categories.push(row.first().cloned().unwrap_or_default());
-            for (idx, s) in series.iter_mut().enumerate() {
-                let raw = row.get(idx + 1).map(|v| v.replace(',', ".")).unwrap_or_default();
-                s.values.push(raw.parse::<f64>().unwrap_or(0.0));
-            }
+        let mut chart = ChartData { archetype: "bar".into(), categories, series, ..ChartData::default() };
+        if let Some(t) = kv.get("title").or_else(|| kv.get("judul")).filter(|s| !s.trim().is_empty()) {
+            chart.title_id = t.trim().to_string();
         }
-        if !categories.is_empty() && !series.is_empty() {
-            let mut chart = ChartData { archetype: "bar".into(), categories, series, ..ChartData::default() };
-            if let Some(t) = kv.get("title").or_else(|| kv.get("judul")).filter(|s| !s.trim().is_empty()) {
-                chart.title_id = t.trim().to_string();
-            }
-            if let Some(te) = kv.get("title_en").or_else(|| kv.get("judul_en")).filter(|s| !s.trim().is_empty()) {
-                chart.title_en = Some(te.trim().to_string());
-            }
-            if let Some(tp) = kv.get("type").or_else(|| kv.get("chart_type")).or_else(|| kv.get("tipe_grafik")).filter(|s| !s.trim().is_empty()) {
-                chart.archetype = tp.trim().to_string();
-            }
-            if chart.title_id.is_empty() { chart.title_id = id.to_string(); }
-            return Ok(chart);
+        if let Some(te) = kv.get("title_en").or_else(|| kv.get("judul_en")).filter(|s| !s.trim().is_empty()) {
+            chart.title_en = Some(te.trim().to_string());
         }
+        if let Some(tp) = kv.get("type").or_else(|| kv.get("chart_type")).or_else(|| kv.get("tipe_grafik")).filter(|s| !s.trim().is_empty()) {
+            chart.archetype = tp.trim().to_string();
+        }
+        if chart.title_id.is_empty() { chart.title_id = id.to_string(); }
+        return Ok(chart);
     }
 
     // Fallback: regular CSV chart matrix.
@@ -648,6 +633,44 @@ fn chart_from_csv_bytes_with_linked(id: &str, bytes: &[u8], csv_entries: &[(Stri
     }
     if chart.title_id.is_empty() { chart.title_id = id.to_string(); }
     Ok(chart)
+}
+
+/// The category column and numeric series of a linked data sheet, or `None` when it holds none.
+///
+/// A DDA data sheet starts with a caption row (`Tabel 03.01`) and may hold blank or section
+/// rows (`Desa`, `Kelurahan`): none is a chart row, and a non-number must not become a fake `0`.
+fn chart_matrix_from_linked_table(table: &TableData) -> Option<(Vec<String>, Vec<ChartSeries>)> {
+    let headers = table.stacked_leaf_headers_id();
+    let mut series: Vec<ChartSeries> = headers.iter().skip(1).map(|name| ChartSeries { name: name.clone(), values: Vec::new() }).collect();
+    if series.is_empty() {
+        return None;
+    }
+    let mut rows = table.rows.iter();
+    if let Some(first) = rows.clone().next()
+        && first.iter().skip(1).all(|c| parse_number(c).is_none())
+        && (first.first().is_none_or(|c| c.trim().is_empty()) || first.first().is_some_and(|c| c.trim().to_ascii_lowercase().starts_with("tabel")))
+    {
+        rows.next();
+    }
+    let mut categories = Vec::new();
+    for row in rows {
+        let Some(cat) = row.first().map(|c| c.trim()).filter(|c| !c.is_empty()) else { continue };
+        let values: Vec<Option<f64>> = (0..series.len()).map(|i| row.get(i + 1).and_then(|v| parse_number(v))).collect();
+        if values.iter().all(Option::is_none) {
+            continue;
+        }
+        categories.push(cat.to_string());
+        for (s, v) in series.iter_mut().zip(values) {
+            if let Some(v) = v {
+                s.values.push(v);
+            }
+        }
+    }
+    (!categories.is_empty() && series.iter().all(|s| s.values.len() == categories.len())).then_some((categories, series))
+}
+
+fn parse_number(raw: &str) -> Option<f64> {
+    raw.trim().replace(',', ".").parse::<f64>().ok()
 }
 
 fn parse_csv_sheet(bytes: &[u8]) -> Vec<Vec<String>> {
@@ -680,10 +703,10 @@ fn find_chart_linked_csv(kv: &BTreeMap<String, String>, csv_entries: &[(String, 
             let target = v.trim();
             if target.is_empty() { continue; }
             let target_norm = target.to_ascii_lowercase();
-            let target_stem = clean_entry_stem(target, &["csv"]);
+            let target_stem = clean_entry_stem(target, &[".csv"]);
             for (name, bytes) in csv_entries {
                 let name_norm = name.to_ascii_lowercase();
-                let stem = clean_entry_stem(name, &["csv"]);
+                let stem = clean_entry_stem(name, &[".csv"]);
                 if name_norm == target_norm || stem == target_norm || name_norm == target_stem.to_ascii_lowercase() || stem == target_stem {
                     return Some(bytes.clone());
                 }
@@ -801,6 +824,35 @@ mod tests {
         assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::Table));
         assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::Chart));
         assert!(hydrated.sheets.iter().any(|s| s.kind == SheetKind::RichDoc));
+    }
+
+    /// A `CXX` chart sheet names its data in a `data` row. Read as a chart matrix instead, the
+    /// definition rows (`title_en`, `file`, `data`, `type`) became categories with value 0.
+    #[test]
+    fn a_chart_sheet_reads_its_linked_data_sheet_not_its_definition_rows() {
+        let content = ProjectContent {
+            csv: vec![
+                ("csv/C03_01.csv".into(), b"title,Grafik 03.01 Rasio Jenis Kelamin\ntitle_en,\nfile,\ndata,03_01L\ntype,horizontal_bar\n".to_vec()),
+                ("csv/03_01L.csv".into(), b"Tabel 03.01 Lanjutan\nDesa/Kelurahan,Distribusi,Rasio\nDesa,,\nWarungbambu,8.55,133.2\nKondangjaya,17.89,105.68\nKelurahan,,\nAdiarsa Timur,9.23,95.26\n".to_vec()),
+            ],
+            ..Default::default()
+        };
+        let meta = PublicationMetadata {
+            profile_id: "bps_dda".into(),
+            layout: PageLayout::Double,
+            language: Language::IdEn,
+            title: String::new(),
+            title_en: None,
+            cards: Vec::new(),
+            extra: BTreeMap::new(),
+        };
+        let wb = Workbook::from_project_content(&meta, &content);
+        let chart = wb.sheets.iter().find(|s| s.id == "C03_01").and_then(|s| s.chart.as_ref()).expect("C03_01 chart sheet");
+        assert_eq!(chart.categories, vec!["Warungbambu", "Kondangjaya", "Adiarsa Timur"], "categories are data rows of the linked sheet, not its caption or section rows");
+        assert_eq!(chart.series.len(), 2, "one series per data column");
+        assert_eq!(chart.series[1].values, vec![133.2, 105.68, 95.26]);
+        assert_eq!(chart.archetype, "horizontal_bar");
+        assert_eq!(chart.title_id, "Grafik 03.01 Rasio Jenis Kelamin");
     }
 
     /// An `<id>_en.rtf` is the English half of the `<id>` narrative. Hydrated as a sheet of its own
